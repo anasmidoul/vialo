@@ -150,7 +150,7 @@ npm run build
 npm start             # MCP server on stdio
 ```
 
-Node 22.12 and 22.13 are **not** supported. The SQLite driver (`better-sqlite3` 13.2.0) needs Node-API 10, which Node 22 ships from 22.14.0; on older versions it crashes with a segmentation fault the first time it opens a database. npm only warns about this (`npm warn EBADENGINE … package: 'transit-mcp@0.1.0'`); it does not stop the install.
+Node 22.12 and 22.13 are **not** supported. The SQLite driver (`better-sqlite3` 13.2.0) needs Node-API 10, which Node 22 ships from 22.14.0; on older versions it crashes with a segmentation fault the first time it opens a database. npm only warns about this (`npm warn EBADENGINE … package: 'transit-mcp@0.2.0'`); it does not stop the install.
 
 On any Node below 24.22.3 (so on every Node 22), `npm ci` also prints `npm warn EBADENGINE … package: 'gtfs-realtime-bindings@3.0.0', required: { node: '>=24.22.3' }`. This is upstream policy, not a code requirement. The package's 3.0.0 README says it requires Node 24.22.3 or later because of the November 2026 Node.js security releases, and recommends version 2.x on Node 22. The code in 3.0.0 is byte-identical to 2.2.0 (`engines: >=22`, same dependencies); only `engines`, the Dockerfile and the README changed (compared on 2026-12-12). The GTFS-Realtime decoding tests pass on every version listed above. Do not set `engine-strict=true`: with it, `npm ci` refuses this package on every Node 22 and on Node 24 below 24.22.3.
 
@@ -191,6 +191,19 @@ Use absolute paths. If Node comes from nvm, GUI clients usually do not see nvm's
 The server starts with no credentials and with no ingested data. It then answers honestly about what it cannot do.
 
 Static data changes daily. Re-run `npm run ingest`: a new store version is built next to the old one and switched in atomically, and a running server picks it up on its next call. Add `-- --prune` to keep only the last two versions.
+
+### Remote server (Streamable HTTP)
+
+Vialo can also run as a remote MCP server, so that people can add it to Claude as a **custom connector** by pasting a URL instead of installing anything. The tools are the same 10, with the same answers; only the transport differs.
+
+```bash
+npm run build
+npm run start:http                 # MCP at http://127.0.0.1:3000/mcp, health at /health
+docker compose up --build          # same, in a container with a persistent volume (builds the store on first start)
+docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build   # public: Vialo + Caddy (automatic HTTPS)
+```
+
+To make it reachable from Claude you need your own public HTTPS host on port 443: Claude connects from Anthropic's cloud, not from your computer. This project does not run a public server, and `https://mcp.vialo.dev/mcp` is only an example URL. Deployment, configuration (`TRANSIT_MCP_HTTP_*`), security, data refresh, health checks and the Claude connector steps are in [docs/remote-mcp.md](docs/remote-mcp.md). Access is anonymous, with limits per session, per address and server-wide that are sized for Claude's shared infrastructure, or uses an optional static bearer token. OAuth is not implemented.
 
 ## Configuration
 
@@ -276,9 +289,10 @@ src/journey               JourneyPlanner interface; in-process Connection Scan A
 src/disruption            on-demand journey disruption check and replanning
 src/stops                 stop resolution, stop boards, nearby, alerts
 src/mcp                   MCP tools (thin) over the modules above
+src/remote                Streamable HTTP server (src/http.ts): sessions, limits, health, scheduled refresh
 ```
 
-Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md).
+Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md), [remote MCP](docs/remote-mcp.md).
 
 ## Data provenance and freshness
 
@@ -314,7 +328,7 @@ npm run coverage:geo -- --fetch             # regenerate docs/coverage/ for your
 
 The maintainer also runs real-data checks that this repository cannot carry (ATM, FGC, TMB and AMB fixtures, real keyed captures, and recordings of a specific full store). They are not needed to build, test or run the server.
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, lint, `test:evidence` and build on ubuntu-latest with Node 22.14.0, 22, 24 and 26.
+CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, lint, `test:evidence` and build on ubuntu-latest with Node 22.14.0, 22, 24 and 26. The suite covers both transports: stdio, and Streamable HTTP through the official SDK client (all 10 tools, sessions, limits, security, refresh under load). A separate job builds the Docker image and checks that its `/health` answers.
 
 ## Contributing
 

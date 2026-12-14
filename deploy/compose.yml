@@ -1,0 +1,49 @@
+# First public deployment: Vialo + Caddy (automatic HTTPS) on one Docker host with persistent volumes.
+# See docs/remote-mcp.md ("Deploying it publicly"). From the repository root:
+#   cp deploy/.env.example deploy/.env      # then set VIALO_DOMAIN (DNS A/AAAA record → this host)
+#   docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
+# Ports 80 and 443 must be reachable from the internet (Let's Encrypt and Claude's connectors).
+services:
+  vialo:
+    build: ..
+    environment:
+      TRANSIT_MCP_HTTP_ALLOWED_HOSTS: ${VIALO_DOMAIN:?set VIALO_DOMAIN in deploy/.env}
+      TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS: "1" # exactly one proxy (Caddy) in front
+      TRANSIT_MCP_INGEST_ON_START: "1"
+      TRANSIT_MCP_REFRESH_INTERVAL_HOURS: ${VIALO_REFRESH_INTERVAL_HOURS:-24}
+      # Optional; empty means unset. Never commit real values.
+      TRANSIT_MCP_HTTP_AUTH_TOKEN: ${TRANSIT_MCP_HTTP_AUTH_TOKEN:-}
+      TMB_APP_ID: ${TMB_APP_ID:-}
+      TMB_APP_KEY: ${TMB_APP_KEY:-}
+    volumes:
+      - vialo-data:/data
+    expose:
+      - "3000" # reachable only through Caddy
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  caddy:
+    image: caddy:2
+    environment:
+      VIALO_DOMAIN: ${VIALO_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates: keep this volume
+      - caddy-config:/config
+    depends_on:
+      - vialo
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  vialo-data:
+  caddy-data:
+  caddy-config:

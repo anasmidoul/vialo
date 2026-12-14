@@ -14,13 +14,13 @@
  * parent stations). On multi-feed id collisions the earlier feed's stop row wins (counted as merged).
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import type { PlannerConfig, RegionConfig, StaticFeedConfig, StopNameVocabulary } from "../config/types.js";
 import { parseGtfsTime } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
-import { DB_FILE_NAME, pruneStores, regionStoreDir, writePointer } from "./layout.js";
+import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
@@ -985,8 +985,27 @@ function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFe
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);
 }
 
-/** Resolve, stream and build a region's store; then atomically switch current.json to it. */
+/**
+ * Resolve, stream and build a region's store; then atomically switch current.json to it. Holds the
+ * region's ingest lock throughout: a second ingest of the same data dir fails with IngestBusyError.
+ */
 export async function ingestRegion(opts: IngestOptions): Promise<IngestResult> {
+  const release = acquireIngestLock(opts.dataDir, opts.region.id);
+  try {
+    return await ingestUnlocked(opts);
+  } finally {
+    release();
+  }
+}
+
+/** --prune: keep the two newest store versions and the newest download of each feed. Returns removed store versions. */
+function pruneAll(opts: IngestOptions, log: (msg: string) => void): string[] {
+  const downloads = pruneDownloads(opts.dataDir, opts.region.staticFeeds.map((f) => f.id));
+  if (downloads.length) log(`pruned ${downloads.length} old download folder(s)`);
+  return pruneStores(opts.dataDir, opts.region.id, 2);
+}
+
+async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
   const t0 = Date.now();
   const log = opts.log ?? (() => {});
   const { region } = opts;
@@ -1015,13 +1034,14 @@ export async function ingestRegion(opts: IngestOptions): Promise<IngestResult> {
     if (existing && existing.storeVersion === storeVersion) {
       log(`store ${storeVersion} already built; reusing`);
       if (!opts.noSwitch) writePointer(opts.dataDir, region.id, storeVersion);
-      const pruned = opts.prune ? pruneStores(opts.dataDir, region.id, 2) : [];
+      const pruned = opts.prune ? pruneAll(opts, log) : [];
       return { regionId: region.id, storeVersion, dbPath, reused: true, durationMs: Date.now() - t0, meta: existing, pruned };
     }
 
     mkdirSync(versionDir, { recursive: true });
+    // Partial builds of interrupted runs (any pid): safe to remove, this run holds the ingest lock.
+    for (const name of readdirSync(versionDir)) if (name.startsWith(`${DB_FILE_NAME}.building-`)) rmSync(join(versionDir, name), { force: true });
     const tmpPath = `${dbPath}.building-${process.pid}`;
-    rmSync(tmpPath, { force: true });
     const db = new Database(tmpPath);
     let meta: StoreMeta;
     try {
@@ -1074,7 +1094,7 @@ export async function ingestRegion(opts: IngestOptions): Promise<IngestResult> {
     renameSync(tmpPath, dbPath);
     log(`built ${dbPath} (${(statSync(dbPath).size / 1e6).toFixed(1)} MB)`);
     if (!opts.noSwitch) writePointer(opts.dataDir, region.id, storeVersion);
-    const pruned = opts.prune ? pruneStores(opts.dataDir, region.id, 2) : [];
+    const pruned = opts.prune ? pruneAll(opts, log) : [];
     return { regionId: region.id, storeVersion, dbPath, reused: false, durationMs: Date.now() - t0, meta, pruned };
   } finally {
     for (const r of resolved) r.src.close();

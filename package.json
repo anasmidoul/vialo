@@ -1,6 +1,6 @@
 {
   "name": "transit-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Vialo: an open-source Model Context Protocol server for public transport in Catalonia (stops, journeys, fares, live disruptions), honest about coverage.",
   "keywords": [
@@ -21,7 +21,8 @@
     "node": ">=22.14"
   },
   "bin": {
-    "transit-mcp": "dist/src/index.js"
+    "transit-mcp": "dist/src/index.js",
+    "transit-mcp-http": "dist/src/http.js"
   },
   "files": [
     "dist/src",
@@ -45,6 +46,8 @@
     "ingest": "tsx --env-file-if-exists=.env scripts/ingest.ts",
     "start": "node --env-file-if-exists=.env dist/src/index.js",
     "dev": "tsx --env-file-if-exists=.env src/index.ts",
+    "start:http": "node --env-file-if-exists=.env dist/src/http.js",
+    "dev:http": "tsx --env-file-if-exists=.env src/http.ts",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {

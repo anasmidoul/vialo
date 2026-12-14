@@ -86,6 +86,31 @@
       "file": "test/coverage/amb-outcomes.test.ts",
       "minTests": 3,
       "evidence": "guards that AMB's public coverage baseline gives outcomes only: no counts, rates, feed times or AMB ids"
+    },
+    {
+      "file": "test/remote/http-transport.test.ts",
+      "minTests": 22,
+      "evidence": "Streamable HTTP via the official SDK client (synthetic Renfe fixture): initialize + protocol negotiation, all 10 tools equal to the in-memory server, concurrent clients, session delete/expiry, client abort, invalid requests and status codes, graceful shutdown"
+    },
+    {
+      "file": "test/remote/http-security.test.ts",
+      "minTests": 21,
+      "evidence": "remote MCP security: body limits, slow-request timeout, per-client rate limit and session caps, Host/Origin allowlists (DNS rebinding), CORS without wildcard, optional bearer token, session isolation, no secret/path/stack leakage, stale and offline answers stay honest over HTTP, config validation"
+    },
+    {
+      "file": "test/remote/refresh.test.ts",
+      "minTests": 12,
+      "evidence": "data lifecycle: ingest lock (no overlap, stale takeover, CLI exit 75), partial build cleanup, refresh scheduler outcomes/no overlap/timeout, /health degraded and unavailable, store switch under live HTTP traffic with zero failed calls (demo feed); --prune also removes old feed downloads (keeps the newest, never hand-placed files)"
+    },
+    {
+      "file": "test/remote/entrypoints.test.ts",
+      "minTests": 2,
+      "evidence": "stdio and HTTP entry processes list the same 10 tools and give the same answer; SIGTERM exits 0; unsafe HTTP config exits 2"
+    },
+    {
+      "file": "test/remote/limits.test.ts",
+      "minTests": 10,
+      "evidence": "public-beta limits: 40 concurrent Claude-like conversations from one Anthropic outbound address succeed with defaults; same traffic from an ordinary address is throttled; per-session limit, shared-address allowance, concurrency cap (503), LRU idle-session eviction at the cap, tool-call log without arguments, X-Forwarded-For warning, keep-alive past the header timeout, CIDR config validation"
     }
   ]
 }

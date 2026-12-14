@@ -21,12 +21,12 @@ jobs:
         node: ["22.14.0", "22", "24", "26"]
     timeout-minutes: 20
     steps:
-      # Actions pinned to full commit SHAs (a tag can be moved; a SHA cannot). These are what the v4
-      # tags pointed to on 2026-12-14 (git ls-remote). Update both together, deliberately.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Actions pinned to full commit SHAs (a tag can be moved; a SHA cannot): checkout v7.0.1 and setup-node
+      # v7.2.0 as of 2026-12-14 (git ls-remote; both run on Node 24). Update both together, deliberately.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -37,3 +37,33 @@ jobs:
       # skipped, or if required regression evidence (test/fixtures/evidence-manifest.json) is missing or altered.
       - run: npm run test:evidence
       - run: npm run build
+
+  docker:
+    # The remote server's image (Dockerfile): it must build (including loading the native SQLite module on
+    # linux/amd64), refuse an unsafe config, start without a store, answer /health honestly and speak MCP.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t vialo:ci .
+      - name: Unsafe config is refused (public bind without a host allowlist → exit 2)
+        run: |
+          set +e; docker run --rm vialo:ci; code=$?; set -e
+          test "$code" = 2
+      - name: Container smoke (no store, offline)
+        run: |
+          docker run -d --name vialo -p 127.0.0.1:3000:3000 -e TRANSIT_MCP_HTTP_ALLOWED_HOSTS=localhost -e TRANSIT_MCP_OFFLINE=1 vialo:ci
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3000/health && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/health)" = 503   # no store yet: unavailable, not "ok"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://127.0.0.1:3000/health)" = 403
+          curl -s -D headers.txt -o body.txt -X POST http://localhost:3000/mcp \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          grep -qi '^mcp-session-id:' headers.txt
+          grep -q '"protocolVersion":"2025-11-25"' body.txt
+          docker stop vialo
+          test "$(docker inspect -f '{{.State.ExitCode}}' vialo)" = 0
+      - if: failure()
+        run: docker logs vialo || true

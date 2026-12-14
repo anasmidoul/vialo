@@ -1,0 +1,23 @@
+# Local test of the remote MCP server in a container (not a production deployment; see docs/remote-mcp.md).
+#   docker compose up --build
+# The first start downloads the public static feeds and builds the store (a few minutes);
+# /health answers 503 until then. MCP endpoint: http://localhost:3000/mcp
+services:
+  vialo:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - vialo-data:/data
+    environment:
+      TRANSIT_MCP_HTTP_ALLOWED_HOSTS: localhost
+      TRANSIT_MCP_INGEST_ON_START: "1"
+      TRANSIT_MCP_REFRESH_INTERVAL_HOURS: "24"
+      # Optional real-time credentials, passed through from your shell (or a .env next to this file);
+      # never written into the image.
+      TMB_APP_ID: ${TMB_APP_ID:-}
+      TMB_APP_KEY: ${TMB_APP_KEY:-}
+    stop_grace_period: 30s
+    restart: unless-stopped
+volumes:
+  vialo-data:

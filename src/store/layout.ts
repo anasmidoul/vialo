@@ -3,8 +3,9 @@
  *
  *   <dataDir>/store/<regionId>/<storeVersion>/transit.sqlite
  *   <dataDir>/store/<regionId>/current.json   ← atomically switched pointer (temp file + rename)
+ *   <dataDir>/store/<regionId>/ingest.lock    ← held while an ingest runs (acquireIngestLock)
  */
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 export const DB_FILE_NAME = "transit.sqlite";
@@ -78,4 +79,88 @@ export function pruneStores(dataDir: string, regionId: string, keep = 2): string
     }
   }
   return removed;
+}
+
+/**
+ * Delete old download folders (<dataDir>/downloads/<feedId>/<UTC stamp>/), keeping the newest `keep` per
+ * feed: every online ingest downloads into a new folder, so a scheduled refresh would otherwise fill the
+ * disk. Only folders named like a download stamp are touched (never a zip or folder put there by hand).
+ */
+export function pruneDownloads(dataDir: string, feedIds: string[], keep = 1): string[] {
+  const removed: string[] = [];
+  for (const id of feedIds) {
+    const dir = join(dataDir, "downloads", id);
+    if (!existsSync(dir)) continue;
+    const stamps = readdirSync(dir)
+      .filter((name) => /^\d{8}T\d{6}Z$/.test(name) && statSync(join(dir, name)).isDirectory())
+      .sort()
+      .reverse();
+    for (const name of stamps.slice(keep)) {
+      rmSync(join(dir, name), { recursive: true, force: true });
+      removed.push(join(id, name));
+    }
+  }
+  return removed;
+}
+
+/** Another ingest of the same region and data dir is running. */
+export class IngestBusyError extends Error {
+  override name = "IngestBusyError";
+}
+
+/** Exit code of the ingest CLI when another ingest holds the lock (EX_TEMPFAIL: try again later). */
+export const EXIT_INGEST_BUSY = 75;
+
+/** A lock older than this is taken over even if its pid looks alive (a recycled pid after a restart). */
+export const INGEST_LOCK_STALE_MS = 6 * 3600_000;
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Take the region's ingest lock (an O_EXCL file) or throw IngestBusyError. Two ingests of one data dir
+ * would share downloads and race on current.json; this makes a manual `npm run ingest`, a container's
+ * first ingest and the HTTP server's scheduled refresh exclude each other. A lock whose process is gone,
+ * or older than INGEST_LOCK_STALE_MS, is stale and taken over. Returns an idempotent release function.
+ */
+export function acquireIngestLock(dataDir: string, regionId: string, staleMs = INGEST_LOCK_STALE_MS): () => void {
+  const dir = regionStoreDir(dataDir, regionId);
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, "ingest.lock");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = openSync(path, "wx");
+      try {
+        writeFileSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + "\n");
+      } finally {
+        closeSync(fd);
+      }
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        rmSync(path, { force: true });
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      let holder: { pid?: unknown; startedAt?: unknown } = {};
+      try {
+        holder = JSON.parse(readFileSync(path, "utf8")) as typeof holder;
+      } catch {
+        // unreadable or half-written: treated as stale below
+      }
+      const age = typeof holder.startedAt === "string" ? Date.now() - Date.parse(holder.startedAt) : Infinity;
+      if (typeof holder.pid === "number" && pidAlive(holder.pid) && age < staleMs) {
+        throw new IngestBusyError(`another ingest of region '${regionId}' is running (pid ${holder.pid}, since ${String(holder.startedAt)})`);
+      }
+      rmSync(path, { force: true });
+    }
+  }
+  throw new IngestBusyError(`could not take the ingest lock of region '${regionId}'`);
 }

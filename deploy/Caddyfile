@@ -1,0 +1,12 @@
+# Caddy obtains and renews the TLS certificate for {$VIALO_DOMAIN} automatically (ports 80 and 443).
+# It replaces any client-sent X-Forwarded-For with the real client address, keeps the Host header,
+# and adds no buffering of the MCP SSE responses (flush_interval -1).
+{$VIALO_DOMAIN} {
+	reverse_proxy vialo:3000 {
+		flush_interval -1
+		transport http {
+			# Shorter than Vialo's 75 s keep-alive, so Caddy never reuses a connection Vialo is closing.
+			keepalive 60s
+		}
+	}
+}
