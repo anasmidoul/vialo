@@ -1,0 +1,241 @@
+/**
+ * StaticStore contract — the query interface over ingested static GTFS (+ Fares v2).
+ *
+ * Implemented by src/store/sqlite-store.ts over a SQLite file built by streaming ingestion.
+ * Every method must be index-backed: no per-query scan of large tables (stop_times,
+ * connections, stop_areas). Region-agnostic: no operator/product ids appear here.
+ *
+ * Times: GTFS service-day seconds (seconds since local midnight of the service date; may be
+ * >= 86400). Dates: "YYYYMMDD" strings in the region's timezone.
+ */
+import type { StaticProvenance } from "../core/types.js";
+
+export interface StopRow {
+  stopId: string;
+  /** User-facing code (static stop_code) or null — FGC/Renfe stops have none. */
+  stopCode: string | null;
+  name: string;
+  lat: number;
+  lon: number;
+  /** GTFS location_type (0 stop/platform, 1 station, ...). */
+  locationType: number;
+  parentStation: string | null;
+  /** Static feed that provided the row. */
+  feedId: string;
+}
+
+export interface RouteRow {
+  routeId: string;
+  agencyId: string;
+  agencyName: string;
+  shortName: string | null;
+  longName: string | null;
+  routeType: number;
+  color: string | null;
+  feedId: string;
+}
+
+export interface TripRow {
+  tripId: string;
+  routeId: string;
+  serviceId: string;
+  headsign: string | null;
+  directionId: number | null;
+  feedId: string;
+}
+
+export interface StopTimeRow {
+  tripId: string;
+  stopId: string;
+  stopSequence: number;
+  arrivalSeconds: number;
+  departureSeconds: number;
+  /** True if the times are estimates interpolated at ingest (the feed published no time for this stop). */
+  interpolated: boolean;
+}
+
+/** A scheduled departure from a stop on a specific service date. */
+export interface ScheduledDeparture {
+  tripId: string;
+  routeId: string;
+  stopId: string;
+  stopSequence: number;
+  serviceDate: string;
+  /**
+   * Seconds since local midnight of the QUERY date passed to departuresAtStops (previous-service-day
+   * trips are shifted by -86400, as in connectionsInWindow) — not of serviceDate.
+   */
+  arrivalSeconds: number;
+  departureSeconds: number;
+  headsign: string | null;
+  /** True if this is the last stop of the trip (an arrival, not a departure). */
+  isLastStop: boolean;
+  /** True if the time is an estimate interpolated at ingest, not a published timetable time. */
+  timeInterpolated: boolean;
+}
+
+/**
+ * Elementary connections (consecutive stop pairs of a trip) for the CSA router, as parallel
+ * typed arrays sorted by departure time. Stops/trips are dense integer indexes; translate with
+ * StaticStore.stopIdOf / tripIdOf. Times are seconds relative to local midnight of the QUERY date
+ * (previous-service-day trips past midnight are shifted by -86400).
+ */
+export interface ConnectionBatch {
+  length: number;
+  depStop: Int32Array;
+  arrStop: Int32Array;
+  depTime: Int32Array;
+  arrTime: Int32Array;
+  trip: Int32Array;
+  /** stop_sequence of the departure stop within the trip. */
+  depSeq: Int32Array;
+  /** Service date each connection's trip runs on (YYYYMMDD), per trip index. */
+  serviceDateOfTrip: Map<number, string>;
+}
+
+/** Walking link between two stops (synthesized from distance, parent/child, or transfers.txt). */
+export interface Footpath {
+  toStop: number;
+  seconds: number;
+  /** seconds is an operator-published minimum transfer time, not a straight-line walking estimate. */
+  published: boolean;
+}
+
+/** Raw GTFS-Fares v2 tables (all small; stop_areas ~68k rows). Ids are as ingested. */
+export interface FareTables {
+  areas: Array<{ areaId: string; areaName: string | null }>;
+  stopAreas: Array<{ areaId: string; stopId: string }>;
+  networks: Array<{ networkId: string; networkName: string | null }>;
+  routeNetworks: Array<{ networkId: string; routeId: string }>;
+  fareMedia: Array<{ fareMediaId: string; fareMediaName: string | null; fareMediaType: number | null }>;
+  riderCategories: Array<{
+    riderCategoryId: string;
+    riderCategoryName: string;
+    isDefault: boolean;
+    eligibilityUrl: string | null;
+  }>;
+  fareProducts: Array<{
+    fareProductId: string;
+    fareProductName: string | null;
+    riderCategoryId: string | null;
+    fareMediaId: string | null;
+    /** Amount in minor units (cents), parsed exactly from the decimal string. */
+    amountCents: number;
+    currency: string;
+  }>;
+  fareLegRules: Array<{
+    legGroupId: string | null;
+    networkId: string | null;
+    fromAreaId: string | null;
+    toAreaId: string | null;
+    fromTimeframeGroupId: string | null;
+    toTimeframeGroupId: string | null;
+    fareProductId: string;
+    rulePriority: number | null;
+  }>;
+  fareLegJoinRules: Array<{
+    fromNetworkId: string;
+    toNetworkId: string;
+    fromStopId: string | null;
+    toStopId: string | null;
+  }>;
+  fareTransferRules: Array<{
+    fromLegGroupId: string | null;
+    toLegGroupId: string | null;
+    transferCount: number | null;
+    durationLimit: number | null;
+    durationLimitType: number | null;
+    fareTransferType: number;
+    fareProductId: string | null;
+  }>;
+}
+
+/** Service-date horizon of one static feed (YYYYMMDD, region timezone). */
+export interface FeedServiceRange {
+  feedId: string;
+  /** The feed's configured idPrefix (stop/trip/route ids of this feed start with it); null = none. */
+  idPrefix: string | null;
+  /** Earliest / latest date covered by the feed's calendar (null when it has no calendar data). */
+  firstServiceDate: string | null;
+  lastServiceDate: string | null;
+}
+
+export interface StaticStore {
+  readonly regionId: string;
+  provenance(): StaticProvenance;
+
+  // --- stops ---
+  getStop(stopId: string): StopRow | undefined;
+  /** All stops whose stop_code equals `code` (codes repeat across operators). */
+  findStopsByCode(code: string): StopRow[];
+  /** Case/accent-insensitive name search, best matches first. */
+  searchStopsByName(query: string, limit: number): StopRow[];
+  /** Stops within radiusM of a point, nearest first (R*Tree backed). */
+  nearbyStops(lat: number, lon: number, radiusM: number, limit: number): Array<StopRow & { distanceM: number }>;
+  childStops(parentStopId: string): StopRow[];
+
+  // --- routes / trips ---
+  getRoute(routeId: string): RouteRow | undefined;
+  /** Routes with at least one trip calling at any of the given stops. */
+  routesServingStops(stopIds: string[]): RouteRow[];
+  /**
+   * Routes whose route_short_name equals `shortName` exactly (all feeds/operators; callers filter).
+   * Optional so test fakes need not implement it; SqliteStore always does.
+   */
+  routesByShortName?(shortName: string): RouteRow[];
+  getTrip(tripId: string): TripRow | undefined;
+  tripStopTimes(tripId: string): StopTimeRow[];
+  isServiceActive(serviceId: string, serviceDate: string): boolean;
+
+  /**
+   * Scheduled departures at any of `stopIds` for the given local date, between fromSeconds and
+   * toSeconds (seconds since local midnight of `date`), including previous-service-day trips that
+   * run past midnight. Sorted by departure time, at most `limit`.
+   */
+  departuresAtStops(
+    stopIds: string[],
+    date: string,
+    fromSeconds: number,
+    toSeconds: number,
+    limit: number,
+  ): ScheduledDeparture[];
+
+  // --- routing graph ---
+  stopCount(): number;
+  stopIndexOf(stopId: string): number | undefined;
+  stopIdOf(index: number): string;
+  tripIdOf(index: number): string;
+  tripIndexOf(tripId: string): number | undefined;
+  /** Connections departing in [fromSeconds, toSeconds] (relative to `date` midnight) on active services. */
+  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch;
+  /** Walking links from a stop index (precomputed at ingest). */
+  footpathsFrom(stopIndex: number): Footpath[];
+
+  // --- fares ---
+  fareTables(): FareTables;
+
+  /**
+   * Service-date range per static feed. A query date after a feed's lastServiceDate is beyond its
+   * static horizon (no scheduled service is known, which is not the same as "no service"). Map
+   * ids to feeds with StopRow/RouteRow/TripRow.feedId or the range's idPrefix. Optional so test
+   * fakes need not implement it; SqliteStore always does.
+   */
+  feedServiceRanges?(): FeedServiceRange[];
+
+  /**
+   * Service-date range of the services whose service_id starts with `prefix` (any feed), or null
+   * when no service has that prefix. Lets an operator inside an un-namespaced multi-operator feed
+   * (ids like "FGC_...") get its own horizon instead of the whole feed's. Optional so test fakes
+   * need not implement it; SqliteStore always does (cached per prefix).
+   */
+  serviceRangeForIdPrefix?(prefix: string): { firstServiceDate: string | null; lastServiceDate: string | null } | null;
+
+  /**
+   * Last service date (YYYYMMDD) of each route whose route_id starts with `prefix`, over the services of its
+   * trips. Lets one line's timetable end be reported when another line of the same operator runs longer.
+   * Optional so test fakes need not implement it; SqliteStore caches it per prefix.
+   */
+  routeServiceEndsForIdPrefix?(prefix: string): Array<{ routeId: string; shortName: string | null; lastServiceDate: string }>;
+
+  close(): void;
+}

@@ -1,0 +1,253 @@
+/** Stop resolution (id → code → name) and lines serving a stop. Never picks silently among candidates. */
+import { toLocal } from "../core/time.js";
+import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
+import type { RouteRow, StopRow } from "../store/types.js";
+import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopCandidate, StopsDeps } from "./types.js";
+import { clean, expiredNote, haversineM, modeOf, operatorOf, sortLines, stopFamily, stopOperatorIds } from "./util.js";
+
+/** Departures in a row that add no new destination before a line counts as fully described. */
+const SATURATED = 12;
+
+/** Candidates within this distance of each other are one place (e.g. metro + FGC + Rodalies at Pl. Catalunya). */
+export const CO_LOCATED_M = 500;
+/** Beyond this the nearest candidate is not "near" the known endpoint: distance order is no evidence. */
+const NEAR_HINT_MAX_M = 30_000;
+
+/** A known point (the other end of a journey) used only to ORDER same-named candidates, never to pick one. */
+export interface NearPoint {
+  lat: number;
+  lon: number;
+  label: string;
+}
+
+/**
+ * Candidates nearest to `near` first, with distance hints and a note. Exact name matches (`exact`) come
+ * first: a stop merely mentioning the name (a street named after a town) must not outrank the town.
+ * Stops co-located with the nearest exact match join it (e.g. "Barcelona - Plaça Catalunya"). Stable.
+ */
+function rankNear(cands: StopCandidate[], near: NearPoint, exact: (c: StopCandidate) => boolean = () => true): { cands: StopCandidate[]; note: string } {
+  const located = (c: { lat: number; lon: number }) => Number.isFinite(c.lat) && Number.isFinite(c.lon);
+  const byDist = cands
+    .map((c) => ({ c, m: located(c) ? haversineM(near.lat, near.lon, c.lat, c.lon) : Infinity }))
+    .sort((a, b) => (a.m === b.m ? 0 : a.m - b.m));
+  for (const r of byDist) r.c.distanceHint = Number.isFinite(r.m) ? `${(r.m / 1000).toFixed(1)} km from ${near.label}` : "location not published";
+  const nearest = byDist.find((r) => Number.isFinite(r.m) && exact(r.c)) ?? byDist[0];
+  if (!nearest || !Number.isFinite(nearest.m)) {
+    return { cands: byDist.map((r) => r.c), note: `None of them has published coordinates, so they could not be ordered by distance from ${near.label}.` };
+  }
+  const withNearest = (r: (typeof byDist)[number]) => Number.isFinite(r.m) && haversineM(nearest.c.lat, nearest.c.lon, r.c.lat, r.c.lon) <= CO_LOCATED_M;
+  const front = byDist.filter((r) => exact(r.c) || withNearest(r));
+  const ranked = [...front, ...byDist.filter((r) => !front.includes(r))];
+  const partialFirst = byDist[0] !== nearest && !front.includes(byDist[0]!);
+  const after = partialFirst ? " Stops whose name only mentions it (e.g. a street named after it) are listed after the exact matches." : "";
+  const km = (nearest.m / 1000).toFixed(1);
+  if (nearest.m > NEAR_HINT_MAX_M) {
+    return { cands: ranked.map((r) => r.c), note: `Listed nearest to ${near.label} first, but even the nearest is ${km} km away, so distance does not tell which one is meant.${after}` };
+  }
+  const names = byDist.filter(withNearest).map((r) => `${r.c.name} [${r.c.stopId}]`).join(", ");
+  const group = byDist.filter(withNearest).length;
+  return {
+    cands: ranked.map((r) => r.c),
+    note: `Listed nearest to ${near.label} first; closest: ${names} (${km} km away${group > 1 ? ", co-located" : ""}).${after} The nearest is not necessarily the one meant: confirm with the rider.`,
+  };
+}
+
+/** Agency name(s) from the timetable for stops of operators not in the region config. */
+const agencyLabel = (routes: RouteRow[]): string | null => {
+  const names = [...new Set(routes.map((r) => r.agencyName).filter(Boolean))];
+  return names.length ? `${names.join(" / ")} (no live data configured)` : null;
+};
+
+/** Group stops under their parent station, preserving first-seen order. */
+function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate["matchedBy"]): StopCandidate[] {
+  const { store, region } = deps;
+  const groups = new Map<string, { station: StopRow; matched: StopRow }>();
+  for (const r of rows) {
+    const station = (r.parentStation ? store.getStop(r.parentStation) : undefined) ?? r;
+    if (!groups.has(station.stopId)) groups.set(station.stopId, { station, matched: r });
+  }
+  const out = [...groups.values()].map(({ station, matched }): StopCandidate => {
+    const platformIds = stopFamily(store, station);
+    const routes = sortLines(store.routesServingStops(platformIds));
+    // Route agency first (operators may share an id prefix, e.g. ""), then the stop's own prefix.
+    const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, station.stopId, store);
+    return {
+      stopId: station.stopId,
+      name: station.name,
+      stopCode: matched.stopCode ?? station.stopCode,
+      operatorId: op?.id ?? null,
+      operatorName: op?.name ?? agencyLabel(routes),
+      lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))],
+      lat: station.lat,
+      lon: station.lon,
+      platformIds,
+      matchedBy,
+      distanceHint: null,
+    };
+  });
+  if (out.length > 1) {
+    const first = out[0]!;
+    for (const c of out.slice(1)) {
+      const km = haversineM(first.lat, first.lon, c.lat, c.lon) / 1000;
+      c.distanceHint = `${km.toFixed(1)} km from ${first.name} (${first.operatorName ?? first.stopId})`;
+    }
+  }
+  return out;
+}
+
+const describe = (c: StopCandidate) =>
+  `${c.name} [${c.stopId}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${c.operatorName ?? "unknown operator"}${c.lines.length ? `, lines ${c.lines.join(", ")}` : ", no lines in the timetable"}`;
+
+function result(
+  status: ResolveStopResult["status"],
+  candidates: StopCandidate[],
+  message: string,
+  suggestions: StopCandidate[] = [],
+  operatorGiven = false,
+): ResolveStopResult {
+  const list = (cs: StopCandidate[]) => cs.slice(0, 5).map((c, i) => `${i + 1}. ${describe(c)}`).join("; ");
+  const summary =
+    status === "resolved"
+      ? `Resolved to ${describe(candidates[0]!)}.`
+      : status === "ambiguous"
+        ? `${message} Candidates: ${list(candidates)}. Ask the rider which one${operatorGiven ? "" : ", or call resolve_stop again with operator_id"}.`
+        : `${message}${suggestions.length ? ` Did you mean: ${list(suggestions)}?` : ""}`;
+  return { status, candidates, suggestions, message, summary };
+}
+
+const NAME_SEARCH_LIMIT = 30;
+
+export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?: string; near?: NearPoint }): ResolveStopResult {
+  const { store, region } = deps;
+  const query = args.query.trim();
+  const op = args.operatorId ? region.operators.find((o) => o.id === args.operatorId) : undefined;
+  if (args.operatorId && !op) {
+    return result("not-found", [], `Unknown operator '${args.operatorId}'. Known: ${region.operators.map((o) => o.id).join(", ")}.`);
+  }
+  if (!query) return result("not-found", [], "Empty stop query.");
+  // A stop belongs to an operator if that operator runs a line there (agency-aware), prefix as fallback.
+  const ofOp = (r: StopRow) => !op || stopOperatorIds(region, store, r).has(op.id);
+
+  // 1. Exact (operator-prefixed) stop id; with an operator, a bare id gets its prefix.
+  const ids = [query, ...(op?.staticIdPrefixes.map((p) => p + query) ?? [])];
+  const byId = ids.map((id) => store.getStop(id)).filter((r): r is StopRow => !!r && ofOp(r));
+  if (byId.length > 0) return result("resolved", toCandidates(deps, byId.slice(0, 1), "stop-id"), `Stop id ${byId[0]!.stopId}.`);
+
+  // 2. User-facing stop code (codes repeat across operators).
+  const byCode = store.findStopsByCode(query).filter(ofOp);
+  if (byCode.length > 0) {
+    let cands = toCandidates(deps, byCode, "stop-code");
+    if (cands.length === 1) return result("resolved", cands, `Stop code ${query}.`);
+    const ops = [...new Set(cands.map((c) => c.operatorName ?? "unknown operator"))];
+    const ranked = args.near ? rankNear(cands, args.near) : null;
+    if (ranked) cands = ranked.cands;
+    return result("ambiguous", cands, `Stop code ${query} exists at ${cands.length} stops (${ops.join(", ")}); ${ranked ? `${ranked.note} ` : ""}not picking one.`, [], !!op);
+  }
+  const looksLikeCode = /^\d{1,8}$/.test(query);
+
+  // 3. Name search.
+  const found = store.searchStopsByName(query, NAME_SEARCH_LIMIT);
+  const byName = found.filter(ofOp);
+  if (looksLikeCode || byName.length === 0) {
+    const suggestions = looksLikeCode ? toCandidates(deps, byName, "name").slice(0, 5) : [];
+    const scope = op ? ` for ${op.name}` : "";
+    return result(
+      "not-found",
+      [],
+      `No stop with id or code '${query}'${scope}${looksLikeCode ? "" : " and no stop name matches"}. Check the code on the stop sign (codes are operator-specific) or search by stop name.`,
+      suggestions,
+    );
+  }
+  const all = toCandidates(deps, byName, "name");
+  // The search returns at most NAME_SEARCH_LIMIT stops, so a full page means "at least".
+  const total = `${found.length >= NAME_SEARCH_LIMIT ? "at least " : ""}${all.length}`;
+  if (!args.near || all.length < 2) {
+    const cands = all.slice(0, 10);
+    if (cands.length === 1) return result("resolved", cands, `Name match for '${query}'.`);
+    const shown = cands.length < all.length ? `the ${cands.length} best are listed, best first` : "all are listed, best first";
+    return result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${shown}; not picking one.`, [], !!op);
+  }
+  // A known point reorders ALL name matches (not just the 10 best by name), so the plausible ones come
+  // first; the 3 best by name always stay listed (a distant main station must not drop out). The rider chooses.
+  // "Exact": the name has every significant query word and no other (the store's own strongest match).
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const qTokens = nameTokens(query, vocab);
+  const sig = qTokens.some((t) => !isGenericToken(t, vocab)) ? qTokens.filter((t) => !isGenericToken(t, vocab)) : qTokens;
+  const exact = (c: StopCandidate) => {
+    const n = nameTokens(c.name, vocab);
+    return sig.every((t) => n.includes(t)) && n.every((t) => isGenericToken(t, vocab) || sig.includes(t));
+  };
+  const ranked = rankNear(all, args.near, exact);
+  const keep = all.slice(0, 3).filter((c) => !ranked.cands.slice(0, 10).includes(c));
+  const cands = [...ranked.cands.slice(0, 10 - keep.length), ...keep];
+  return result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${cands.length} are listed. ${ranked.note} Not picking one.`, [], !!op);
+}
+
+export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: number }): LinesAtStopResult {
+  const { store, region } = deps;
+  const stop = store.getStop(args.stopId);
+  const staticProvenance = store.provenance();
+  if (!stop) {
+    return { status: "not-found", stop: null, lines: [], destinationsAreSample: true, notes: [], staticProvenance, summary: `Unknown stop id '${args.stopId}'. Use resolve_stop first to find a valid stop id.` };
+  }
+  const platformIds = stopFamily(store, stop);
+  // Destinations: from the timetable of the local service day (headsign, or the trip's last stop).
+  const nowS = args.now ?? Math.floor(Date.now() / 1000);
+  const { date } = toLocal(nowS, region.timezone);
+  // Scan the service day in 2-hour slices and stop once every line is saturated (no new destination in
+  // its last SATURATED departures, or 3 per direction): busy stations need a fraction of the day.
+  const serving = store.routesServingStops(platformIds);
+  const dests = new Map<string, Map<number | null, Set<string>>>();
+  const sinceNew = new Map<string, number>();
+  const lastStopName = new Map<string, string | null>();
+  const saturated = () => serving.every((r) => (sinceNew.get(r.routeId) ?? 0) >= SATURATED);
+  for (let from = 0; from < 30 * 3600 && !saturated(); from += 2 * 3600) {
+    for (const d of store.departuresAtStops(platformIds, date, from, from + 2 * 3600 - 1, 1000)) {
+      if (d.isLastStop || (sinceNew.get(d.routeId) ?? 0) >= SATURATED) continue;
+      const byDir = dests.get(d.routeId) ?? new Map<number | null, Set<string>>();
+      dests.set(d.routeId, byDir);
+      const dir = store.getTrip(d.tripId)?.directionId ?? null;
+      const set = byDir.get(dir) ?? new Set<string>();
+      byDir.set(dir, set);
+      let dest = d.headsign;
+      if (!dest && set.size < 3) {
+        if (!lastStopName.has(d.tripId)) {
+          const st = store.tripStopTimes(d.tripId);
+          lastStopName.set(d.tripId, st.length ? (store.getStop(st[st.length - 1]!.stopId)?.name ?? null) : null);
+        }
+        dest = lastStopName.get(d.tripId) ?? null;
+      }
+      if (dest && set.size < 3 && !set.has(dest)) {
+        set.add(dest);
+        sinceNew.set(d.routeId, 0);
+      } else sinceNew.set(d.routeId, (sinceNew.get(d.routeId) ?? 0) + 1);
+    }
+  }
+  const lines: LineAtStop[] = sortLines(serving).map((r) => {
+    const op = operatorOf(region, r.routeId, store) ?? operatorOf(region, stop.stopId, store);
+    return {
+      routeId: r.routeId,
+      shortName: r.shortName,
+      longName: clean(r.longName),
+      mode: modeOf(r.routeType),
+      routeType: r.routeType,
+      operatorId: op?.id ?? null,
+      operatorName: op?.name ?? `${r.agencyName || r.agencyId} (no live data configured)`,
+      agencyName: r.agencyName,
+      color: r.color,
+      directions: [...(dests.get(r.routeId) ?? new Map<number | null, Set<string>>())].map(([directionId, s]) => ({
+        directionId,
+        destinations: [...s],
+      })),
+    };
+  });
+  const names = lines.map((l) => `${l.mode} ${l.shortName ?? l.routeId}${l.directions.length ? ` (towards e.g. ${[...new Set(l.directions.flatMap((d) => d.destinations))].join(", ")})` : ""}`);
+  const expired = expiredNote(region, store, stopOperatorIds(region, store, stop), nowS);
+  const notes = expired ? [expired] : [];
+  const summary = `${expired ? `${expired} ` : ""}${
+    lines.length
+      ? `${stop.name} is served by ${lines.length} line(s): ${names.join("; ")}. Destinations are examples from the timetable, not a complete list.`
+      : `No line in the timetable serves ${stop.name}.`
+  }`;
+  return { status: "ok", stop: { stopId: stop.stopId, name: stop.name, platformIds }, lines, destinationsAreSample: true, notes, staticProvenance, summary };
+}

@@ -1,0 +1,329 @@
+/**
+ * Plan + fare comparison: plans alternatives with the CSA planner, prices each one with the fare
+ * engine (on the itinerary's transit legs: stop ids, route ids, effective epochs) and recommends
+ * one, explaining why in natural language. Results are plain JSON-serializable data.
+ *
+ * Ranking: among alternatives arriving within TIME_TOLERANCE_SECONDS of the earliest arrival, the
+ * one with the lowest fare under the reference title wins (unknown fares rank last), then fewer
+ * transfers, then earlier arrival, then less walking. The reference title is the per-journey title
+ * (multi-trip, else single) priced in every transit alternative, so fares compare like for like.
+ */
+import type { FareEngine, FareQuote, JourneyTitleCost } from "../fares/index.js";
+import type { StaticStore } from "../store/types.js";
+import { formatCents } from "../fares/index.js";
+import { describeExpired, expiredLabel, relevantExpired, type ExpiredTimetable } from "../store/horizon.js";
+import { operatorOf } from "../regions/operator-of.js";
+import { serviceDayStartEpoch, walkMinutes } from "../core/time.js";
+import { CsaPlanner, type CsaRegion, type FetchConnections } from "./csa.js";
+import type { Itinerary, LegConfidence, PlanNote, PlanRequest, TransitLeg } from "./types.js";
+
+export const TIME_TOLERANCE_SECONDS = 5 * 60;
+/** Fare reason when the region configures no fare data (fares: null). */
+export const NO_FARE_DATA_REASON = "region has no fare data";
+
+/** How generated walking times are labelled wherever they are shown. */
+export const WALK_ESTIMATE_LABEL = "estimated from straight-line distance, not street-routed";
+
+export interface AlternativeFare {
+  status: FareQuote["status"] | "no-fare-needed";
+  /** Why the fare is (partly) unknown; null when complete. */
+  reason: string | null;
+  /** Cost of this journey under the reference title, null if not priced. */
+  reference: { title: string; cents: number; display: string; description: string } | null;
+  /** Every title's cost for this journey (from the fare engine). */
+  titles: JourneyTitleCost[];
+  /** Effective fare legs (after joins): stops and zone count. */
+  fareLegs: Array<{ legIndexes: number[]; fromStopId: string; toStopId: string; zoneCount: number | null; status: string }>;
+  transferVerdicts: string[];
+  notes: string[];
+}
+
+export interface ComparedAlternative {
+  rank: number;
+  itinerary: Itinerary;
+  durationSeconds: number;
+  transfers: number;
+  walkSeconds: number;
+  legConfidence: LegConfidence[];
+  fare: AlternativeFare;
+  /** Transit legs of more than one operator: cross-operator stitching is EXPERIMENTAL. */
+  experimental: boolean;
+  /** Short natural-language line describing this alternative. */
+  summary: string;
+}
+
+export interface ComparedPlan {
+  alternatives: ComparedAlternative[];
+  /** Index into `alternatives` of the recommended one; null when there are none. */
+  recommended: number | null;
+  referenceTitle: string | null;
+  explanation: string;
+  /** Why the recommended alternative won (time / fare / transfers), one sentence. */
+  recommendationReason: string | null;
+  /** Eligibility not asked → discounted titles withheld; the question to ask. */
+  eligibilityNote: string | null;
+  notes: PlanNote[];
+  realtimeApplied: boolean;
+}
+
+export interface CompareDeps {
+  store: StaticStore;
+  region: CsaRegion;
+  /** null when the region has no fare data: fares are then reported unknown, never guessed. */
+  fareEngine: FareEngine | null;
+  /** null = not asked (category products withheld). */
+  riderCategoryIds: string[] | null;
+  /** Optional connection source (e.g. a per-call memo to avoid fetching the same window twice). */
+  fetchConnections?: FetchConnections;
+  /** Operators whose static timetable does not cover a service date (see store/horizon.ts). */
+  expiredTimetables?: (serviceDate: string) => ExpiredTimetable[];
+  /** Current time (epoch ms), to label a departure in the past. */
+  now?: () => number;
+}
+
+/**
+ * Notes for a departure in the past and for a date before the loaded timetable starts: a planned journey
+ * then shows the timetable, not what ran, and a missing connection is not evidence of no service.
+ */
+function timingNotes(req: PlanRequest, deps: CompareDeps): PlanNote[] {
+  const notes: PlanNote[] = [];
+  let starts: string[];
+  try {
+    starts = (deps.store.feedServiceRanges?.() ?? []).map((r) => r.firstServiceDate).filter((d): d is string => d !== null && req.date < d);
+  } catch {
+    starts = [];
+  }
+  if (starts.length) {
+    notes.push({
+      code: "before-timetable",
+      message: `The loaded timetable does not cover ${req.date}: it starts on ${starts.sort().at(-1)}. Missing departures or connections on that date are NOT evidence that there was no service.`,
+    });
+  }
+  if (deps.now) {
+    const depart = serviceDayStartEpoch(req.date, deps.region.timezone) + req.departSeconds;
+    if (depart < deps.now() / 1000 - PAST_GRACE_SECONDS) {
+      notes.push({
+        code: "departure-in-past",
+        message: `The requested departure (${req.date} ${hhmm(req.departSeconds)}) is in the past: this is the timetable for that time, not what actually ran.`,
+      });
+    }
+  }
+  return notes;
+}
+
+/** A departure this recent still counts as now (clock skew, a rider asking at the platform). */
+const PAST_GRACE_SECONDS = 120;
+
+const hhmm = (s: number) => {
+  const m = Math.floor((((s % 86400) + 86400) % 86400) / 60);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+const minutes = (s: number) => `${Math.round(s / 60)} min`;
+
+function fareOf(it: Itinerary, engine: FareEngine | null, riderCategoryIds: string[] | null): { fare: AlternativeFare; quote: FareQuote | null } {
+  const rides = it.legs.filter((l): l is TransitLeg => l.mode === "transit");
+  if (rides.length === 0) {
+    return {
+      quote: null,
+      fare: { status: "no-fare-needed", reason: null, reference: null, titles: [], fareLegs: [], transferVerdicts: [], notes: [] },
+    };
+  }
+  if (!engine) {
+    return {
+      quote: null,
+      fare: { status: "unknown", reason: NO_FARE_DATA_REASON, reference: null, titles: [], fareLegs: [], transferVerdicts: [], notes: [] },
+    };
+  }
+  const quote = engine.legOptions(
+    rides.map((l) => ({ fromStopId: l.fromStopId, toStopId: l.toStopId, routeId: l.routeId, departureEpoch: l.departureEpoch, arrivalEpoch: l.arrivalEpoch })),
+    { riderCategoryIds },
+  );
+  return {
+    quote,
+    fare: {
+      status: quote.status,
+      reason: quote.effectiveLegs.find((e) => e.reason)?.reason ?? null,
+      reference: null,
+      titles: quote.titles,
+      fareLegs: quote.effectiveLegs.map((e) => ({
+        legIndexes: e.legIndexes,
+        fromStopId: e.fromStopId,
+        toStopId: e.toStopId,
+        zoneCount: e.match?.zoneCount ?? null,
+        status: e.status,
+      })),
+      transferVerdicts: quote.transfers.map((t) => `${t.verdict}: ${t.detail}`),
+      notes: quote.notes,
+    },
+  };
+}
+
+/**
+ * Pick the reference title among general-public titles: no rider category, or the feed's default
+ * category (GTFS-Fares v2 is_default_fare_category=1 — a region may attach it to its standard titles).
+ */
+function pickReferenceTitle(fares: AlternativeFare[], isGeneral: (riderCategoryId: string | null) => boolean): string | null {
+  const priced = fares.filter((f) => f.status !== "no-fare-needed");
+  if (priced.length === 0) return null;
+  for (const kind of ["multi-trip", "single"] as const) {
+    const candidates = new Map<string, number>();
+    for (const t of priced[0]!.titles) {
+      if (t.kind === kind && t.status === "priced" && isGeneral(t.riderCategoryId) && t.cost) candidates.set(t.title, t.cost.cents);
+    }
+    const common = [...candidates.keys()].filter((title) =>
+      priced.every((f) => f.titles.some((t) => t.title === title && t.status === "priced" && isGeneral(t.riderCategoryId))),
+    );
+    // Prefer the title most riders hold: the cheapest common one of this kind.
+    common.sort((a, b) => candidates.get(a)! - candidates.get(b)!);
+    if (common[0]) return common[0];
+  }
+  return null;
+}
+
+/** Pure: compare already-planned itineraries on time, transfers, confidence and fare. */
+export function compareItineraries(
+  itineraries: Itinerary[],
+  fareEngine: FareEngine | null,
+  riderCategoryIds: string[] | null,
+): Omit<ComparedPlan, "notes" | "realtimeApplied"> {
+  const priced = itineraries.map((it) => fareOf(it, fareEngine, riderCategoryIds));
+  const defaultCategories = new Set((fareEngine?.riderCategories() ?? []).filter((c) => c.isDefault).map((c) => c.riderCategoryId));
+  const isGeneral = (id: string | null) => id === null || defaultCategories.has(id);
+  const referenceTitle = pickReferenceTitle(priced.map((p) => p.fare), isGeneral);
+  const currency = priced.flatMap((p) => p.fare.titles).find((t) => t.cost)?.cost?.currency ?? null;
+  for (const p of priced) {
+    const t = referenceTitle ? p.fare.titles.find((x) => x.title === referenceTitle && isGeneral(x.riderCategoryId) && x.status === "priced") : undefined;
+    if (t?.cost) p.fare.reference = { title: t.title, cents: t.cost.cents, display: t.cost.display, description: t.description };
+    else if (p.fare.status === "no-fare-needed")
+      p.fare.reference = { title: "walk", cents: 0, display: currency ? formatCents(0, currency) : "no fare", description: "walking, no ticket needed" };
+  }
+  const eligibilityNote =
+    riderCategoryIds === null && priced.some((p) => p.quote && p.quote.eligibility.withheldCategoryIds.length > 0)
+      ? "Discounted titles (rider categories) also match but were not applied: the rider has not been asked about eligibility."
+      : null;
+
+  const alts: ComparedAlternative[] = itineraries.map((it, i) => {
+    const fare = priced[i]!.fare;
+    const live = it.legConfidence.filter((c) => c.status === "live").length;
+    const rides = it.legs.filter((l): l is TransitLeg => l.mode === "transit");
+    const estimated = rides.filter((l) => l.realtime.departureEstimate || l.realtime.arrivalEstimate).length;
+    const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
+    const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
+    const via = rides.length ? rides.map((l) => l.routeShortName ?? l.routeId).join(" → ") : "walk";
+    const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
+    const walkSource =
+      it.walkSeconds === 0
+        ? ""
+        : estWalk === 0
+          ? " (operator-published transfer times)"
+          : estWalk === it.walkSeconds
+            ? ` (${WALK_ESTIMATE_LABEL})`
+            : ` (${walkMinutes(estWalk)} of it ${WALK_ESTIMATE_LABEL}; the rest operator-published transfer times)`;
+    return {
+      rank: 0,
+      itinerary: it,
+      durationSeconds: it.durationSeconds,
+      transfers: it.transfers,
+      walkSeconds: it.walkSeconds,
+      legConfidence: it.legConfidence,
+      fare,
+      experimental,
+      summary:
+        `${hhmm(it.departureSeconds)} → ${hhmm(it.arrivalSeconds)} (${minutes(it.durationSeconds)}), ${via}, ` +
+        `${it.transfers} transfer${it.transfers === 1 ? "" : "s"}, ${walkMinutes(it.walkSeconds)} walking${walkSource}, ` +
+        `fare ${fare.reference ? `${fare.reference.display} (${fare.reference.title})` : `unknown${fare.reason ? `: ${fare.reason}` : ""}`}, ` +
+        `${rides.length ? `${live}/${rides.length} legs with live data${estimated ? ` (${estimated} estimated, not exact)` : ""}` : "no transit"}` +
+        (interpolated ? `, ${interpolated} leg${interpolated === 1 ? "" : "s"} with estimated timetable times (interpolated, not published)` : "") +
+        (experimental ? ", cross-operator (experimental)" : ""),
+    };
+  });
+  if (alts.length === 0) {
+    return { alternatives: [], recommended: null, referenceTitle, explanation: "No alternatives to compare.", recommendationReason: null, eligibilityNote };
+  }
+
+  const earliest = Math.min(...alts.map((a) => a.itinerary.arrivalSeconds));
+  const cost = (a: ComparedAlternative) => a.fare.reference?.cents ?? Number.POSITIVE_INFINITY;
+  const order = [...alts].sort((a, b) => {
+    const ta = a.itinerary.arrivalSeconds <= earliest + TIME_TOLERANCE_SECONDS ? 0 : 1;
+    const tb = b.itinerary.arrivalSeconds <= earliest + TIME_TOLERANCE_SECONDS ? 0 : 1;
+    return ta - tb || cost(a) - cost(b) || a.transfers - b.transfers || a.itinerary.arrivalSeconds - b.itinerary.arrivalSeconds || a.walkSeconds - b.walkSeconds;
+  });
+  order.forEach((a, i) => (a.rank = i + 1));
+  const best = order[0]!;
+  const fastest = [...alts].sort((a, b) => a.itinerary.arrivalSeconds - b.itinerary.arrivalSeconds || a.transfers - b.transfers)[0]!;
+
+  const lines = [`Recommended: ${best.summary}.`];
+  let reason: string;
+  if (best === fastest) {
+    const cheaper = alts.find((a) => cost(a) < cost(best));
+    reason = cheaper
+      ? `It is the fastest; option ${alts.indexOf(cheaper) + 1} is cheaper (${cheaper.fare.reference!.display}) but arrives ${minutes(cheaper.itinerary.arrivalSeconds - best.itinerary.arrivalSeconds)} later, beyond the ${minutes(TIME_TOLERANCE_SECONDS)} tolerance.`
+      : best.fare.reference === null
+        ? `It is the fastest; fares could not be compared${best.fare.reason ? ` (${best.fare.reason})` : ""}.`
+        : `It is the fastest and no alternative is cheaper${referenceTitle ? ` with ${referenceTitle}` : ""}.`;
+    lines.push(reason);
+  } else {
+    const slower = best.itinerary.arrivalSeconds - fastest.itinerary.arrivalSeconds;
+    const why =
+      cost(best) < cost(fastest)
+        ? `costs ${best.fare.reference!.display} instead of ${fastest.fare.reference?.display ?? "an unknown fare"}${referenceTitle ? ` with ${referenceTitle}` : ""}`
+        : best.transfers < fastest.transfers
+          ? `has ${best.transfers} transfer${best.transfers === 1 ? "" : "s"} instead of ${fastest.transfers}`
+          : "walks less";
+    reason = `It is ${minutes(slower)} slower than the fastest option but ${why}.`;
+    lines.push(reason);
+    const fareLegs = best.fare.fareLegs.length;
+    if (fareLegs === 1 && best.itinerary.transfers > 0) lines.push("All its legs count as one integrated journey for the fare.");
+  }
+  const sched = best.legConfidence.filter((c) => c.status !== "live").length;
+  if (sched > 0) lines.push(`Live data: none for ${sched} of its ${best.legConfidence.length} transit legs; those times are scheduled, not confirmed.`);
+  const bestRides = best.itinerary.legs.filter((l): l is TransitLeg => l.mode === "transit");
+  if (bestRides.some((l) => l.realtime.departureEstimate || l.realtime.arrivalEstimate)) {
+    lines.push("Some live times are estimates (a delay reported at another stop or for the other side of the stop is assumed), not exact predictions.");
+  }
+  if (bestRides.some((l) => l.departureInterpolated || l.arrivalInterpolated)) {
+    lines.push("Some timetable times are estimated timetable times interpolated between published stops, not published times.");
+  }
+  if (best.experimental) lines.push("This journey combines several operators: cross-operator stitching is experimental.");
+  if (eligibilityNote) lines.push(eligibilityNote);
+  return { alternatives: order, recommended: 0, referenceTitle, explanation: lines.join(" "), recommendationReason: reason, eligibilityNote };
+}
+
+/** Plan with the CSA planner, then compare. */
+export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promise<ComparedPlan> {
+  const plan = await new CsaPlanner(deps.store, deps.region, deps.fetchConnections).plan(req);
+  const cmp = compareItineraries(plan.itineraries, deps.fareEngine, deps.riderCategoryIds);
+  const notes = [...plan.notes];
+  const timing = timingNotes(req, deps);
+  notes.push(...timing);
+  const noConn = notes.findIndex((n) => n.code === "no-connection");
+  if (noConn >= 0 && timing.some((n) => n.code === "before-timetable")) {
+    notes[noConn] = {
+      code: "no-connection-before-timetable",
+      message: `No connection could be planned, but ${req.date} is before the loaded timetable starts. This is NOT evidence that there was no service.`,
+    };
+  }
+  const legs = plan.itineraries.flatMap((it) => it.legs.filter((l): l is TransitLeg => l.mode === "transit"));
+  const expired = relevantExpired(deps.expiredTimetables?.(req.date) ?? [], legs);
+  const expiredSentence = describeExpired(expired, req.date);
+  if (expiredSentence) {
+    notes.push({ code: "timetable-expired", message: expiredSentence });
+    // "No connection" with an expired timetable at either end is NOT evidence of no service.
+    const endOps = [req.from, req.to].map((p) => (p.kind === "stop" ? (operatorOf(deps.region, p.stopId, deps.store)?.id ?? null) : null));
+    const involved = expired.filter((e) => endOps.some((o) => o === null || o === e.operatorId));
+    const i = notes.findIndex((n) => n.code === "no-connection");
+    if (i >= 0 && involved.length > 0) {
+      notes[i] = {
+        code: "no-connection-timetable-expired",
+        message:
+          `No connection could be planned, but the loaded timetable for ${involved.map(expiredLabel).join(", ")} ` +
+          `does not cover ${req.date}: the timetable has expired. This is NOT evidence that there is no service.`,
+      };
+    }
+  }
+  const explanation =
+    plan.itineraries.length === 0
+      ? notes.map((n) => n.message).join(" ") || cmp.explanation
+      : [cmp.explanation, ...timing.map((n) => n.message), ...(expiredSentence ? [expiredSentence] : [])].join(" ");
+  return { ...cmp, explanation, notes, realtimeApplied: plan.realtimeApplied };
+}

@@ -1,0 +1,1082 @@
+/**
+ * Streaming static GTFS (+ GTFS-Fares v2) ingestion into a versioned SQLite store.
+ *
+ * Memory discipline: every file is streamed row by row into prepared INSERTs inside batched
+ * transactions. Nothing proportional to stop_times / calendar_dates is held in JS; the largest
+ * in-memory structures are the stop-id registry (~45k entries) and the (stop, route) pair set.
+ * Only one trip's stop_times are buffered at a time (to sort and interpolate them).
+ *
+ * shapes.txt is skipped entirely: nothing in V1 draws geometry or needs shape distances.
+ *
+ * Per-feed rules (StaticFeedConfig): idPrefix on every id, trimFields, includeRouteIdPattern
+ * (against the un-prefixed route_id), excludeAgencyIds (routes/trips dropped, stops kept).
+ * A feed with includeRouteIdPattern only contributes stops referenced by its kept trips (+ their
+ * parent stations). On multi-feed id collisions the earlier feed's stop row wins (counted as merged).
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import Database from "better-sqlite3";
+import type { PlannerConfig, RegionConfig, StaticFeedConfig, StopNameVocabulary } from "../config/types.js";
+import { parseGtfsTime } from "../core/time.js";
+import { readCsv, type CsvRow } from "./csv.js";
+import { DB_FILE_NAME, pruneStores, regionStoreDir, writePointer } from "./layout.js";
+import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
+import { resolveFeedSource, type FeedSource } from "./source.js";
+import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
+import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
+
+const BATCH_ROWS = 25_000;
+/** Cap on concrete trips generated from one frequencies.txt template trip (untrusted input). */
+export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
+/** Cap on concrete trips generated from frequencies.txt across one whole feed (untrusted input). */
+export const MAX_FREQUENCY_TRIPS_PER_FEED = 200_000;
+
+/**
+ * Service-date range of a feed's services: min/max over calendar start/end dates and
+ * calendar_dates additions. Null when the feed has no calendar data.
+ */
+export function serviceDateRange(db: Database.Database, feedId: string): { first: string | null; last: string | null } {
+  const r = db
+    .prepare(
+      `SELECT min(d) AS first, max(d) AS last FROM (
+         SELECT c.start_date AS d FROM calendar c JOIN services s ON s.service_idx = c.service_idx WHERE s.feed_id = @feed
+         UNION ALL SELECT c.end_date FROM calendar c JOIN services s ON s.service_idx = c.service_idx WHERE s.feed_id = @feed
+         UNION ALL SELECT cd.date FROM calendar_dates cd JOIN services s ON s.service_idx = cd.service_idx
+           WHERE s.feed_id = @feed AND cd.exception_type = 1)`,
+    )
+    .get({ feed: feedId }) as { first: number | null; last: number | null };
+  return { first: r.first === null ? null : String(r.first), last: r.last === null ? null : String(r.last) };
+}
+
+export interface FeedCounts {
+  agencies: number;
+  routesKept: number;
+  routesFiltered: number;
+  tripsKept: number;
+  tripsFiltered: number;
+  /** Kept trips (from trips.txt) that had no stop_times rows. */
+  tripsWithoutStopTimes: number;
+  frequencyTemplates: number;
+  /** Concrete trips created from frequencies.txt (`<trip_id>#<HH:MM:SS>`). */
+  frequencyTripsExpanded: number;
+  /**
+   * Expansions refused because a template exceeded MAX_FREQUENCY_TRIPS_PER_TEMPLATE or the feed
+   * exceeded MAX_FREQUENCY_TRIPS_PER_FEED.
+   */
+  frequencyTripsRejected: number;
+  stopTimesKept: number;
+  stopTimesFiltered: number;
+  /** Rows whose times were missing and were interpolated (by shape_dist_traveled, else by index). */
+  stopTimesInterpolated: number;
+  /** Rows dropped: untimed rows before the first / after the last timed stop, duplicate sequences. */
+  stopTimesDropped: number;
+  /** Rows of a trip that re-appeared after its block was flushed (file not grouped by trip). */
+  stopTimesNonContiguous: number;
+  stopsKept: number;
+  stopsFiltered: number;
+  /** Stops already provided by an earlier feed (earlier row kept, not duplicated). */
+  stopsMerged: number;
+  /** Stop ids referenced by stop_times but absent from stops.txt (placeholder rows, no coordinates). */
+  danglingStops: number;
+  services: number;
+  calendarRows: number;
+  calendarDatesRows: number;
+  transfersUsed: number;
+  transfersSkipped: number;
+  fareRows: Record<string, number>;
+  fareRowsRejected: number;
+}
+
+export interface FeedIngestReport {
+  feedId: string;
+  /** sha256 of the zip, or of the concatenated per-file hashes of a directory. */
+  version: string;
+  source: string;
+  sourceLastModified: string | null;
+  counts: FeedCounts;
+  durationMs: number;
+  /** The feed's configured idPrefix (maps prefixed ids / operators back to this feed). */
+  idPrefix: string | null;
+  /**
+   * Service-date range of the feed: min/max over calendar start/end dates and calendar_dates
+   * additions (YYYYMMDD); null when the feed has no calendar. Queries past lastServiceDate are
+   * beyond the static horizon.
+   */
+  firstServiceDate: string | null;
+  lastServiceDate: string | null;
+  /** Data problems found while ingesting (untrusted feed), e.g. fare products without currency. */
+  warnings: string[];
+}
+
+export interface StoreTotals {
+  stops: number;
+  routes: number;
+  trips: number;
+  stopTimes: number;
+  connections: number;
+  connectionsDropped: number;
+  footpaths: number;
+  services: number;
+  calendarDates: number;
+  stopAreas: number;
+}
+
+/** JSON stored under meta key "store". */
+/** Prefix of the ingest warning for a GTFS-Fares v1 feed (read by the fare tools to explain unknown fares). */
+export const FARES_V1_WARNING_PREFIX = "fares-v1-unsupported";
+
+export interface StoreMeta {
+  regionId: string;
+  storeVersion: string;
+  schemaVersion: string;
+  ingestedAt: string;
+  feeds: FeedIngestReport[];
+  totals: StoreTotals;
+  /**
+   * The stop-name vocabulary the full-text index was built with (null = none). The store searches
+   * with exactly this one. Absent in stores built before it was recorded.
+   */
+  stopNameVocabulary?: StopNameVocabulary | null;
+}
+
+export interface IngestOptions {
+  region: RegionConfig;
+  /** Root data dir (stores go to <dataDir>/store/<region>/, downloads to <dataDir>/downloads/). */
+  dataDir: string;
+  /** feedId → local zip or directory; bypasses the configured sources. */
+  feedOverrides?: Record<string, string>;
+  /** Never touch the network (also enabled by TRANSIT_MCP_OFFLINE=1). */
+  offline?: boolean;
+  /** Rebuild even if the store version already exists. */
+  force?: boolean;
+  /** After switching, keep only the 2 most recent store versions. */
+  prune?: boolean;
+  /** Do not switch current.json (build only). */
+  noSwitch?: boolean;
+  log?: (msg: string) => void;
+  /** Override the untrusted-input caps (defaults: MAX_FREQUENCY_TRIPS_PER_TEMPLATE / _PER_FEED). */
+  limits?: { frequencyTripsPerTemplate?: number; frequencyTripsPerFeed?: number };
+}
+
+export interface IngestResult {
+  regionId: string;
+  storeVersion: string;
+  dbPath: string;
+  reused: boolean;
+  durationMs: number;
+  meta: StoreMeta;
+  pruned: string[];
+}
+
+function emptyCounts(): FeedCounts {
+  return {
+    agencies: 0, routesKept: 0, routesFiltered: 0, tripsKept: 0, tripsFiltered: 0, tripsWithoutStopTimes: 0,
+    frequencyTemplates: 0, frequencyTripsExpanded: 0, frequencyTripsRejected: 0, stopTimesKept: 0, stopTimesFiltered: 0,
+    stopTimesInterpolated: 0, stopTimesDropped: 0, stopTimesNonContiguous: 0, stopsKept: 0, stopsFiltered: 0,
+    stopsMerged: 0, danglingStops: 0, services: 0, calendarRows: 0, calendarDatesRows: 0, transfersUsed: 0,
+    transfersSkipped: 0, fareRows: {}, fareRowsRejected: 0,
+  };
+}
+
+function toInt(v: string | null): number | null {
+  if (v === null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
+function toFloat(v: string | null): number | null {
+  if (v === null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function fmtTime(s: number): string {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+}
+
+export function walkSeconds(distanceM: number, planner: PlannerConfig): number {
+  return Math.max(1, Math.ceil((distanceM * planner.walkDetourFactor) / planner.walkSpeedMps));
+}
+
+interface RawStopTime {
+  seq: number;
+  arr: number | null;
+  dep: number | null;
+  stopId: string;
+  dist: number | null;
+  /** GTFS timepoint (0 approximate, 1 exact), null when the column is absent/empty. */
+  timepoint?: number | null;
+  /** Set by interpolateTrip when the source row had neither arrival nor departure time. */
+  interpolated?: boolean;
+}
+
+interface TimedStopTime {
+  seq: number;
+  arr: number;
+  dep: number;
+  stopId: string;
+  /** Time is an estimate: the source row had empty arrival AND departure (not a published time). */
+  interpolated: boolean;
+  timepoint: number | null;
+}
+
+/**
+ * Sort a trip's rows, fill single missing arrival/departure from the other, and linearly
+ * interpolate fully untimed rows between timed ones (by shape_dist_traveled when available,
+ * otherwise by position). Untimed rows outside the first/last timed row are dropped.
+ */
+export function interpolateTrip(rows: RawStopTime[]): { rows: TimedStopTime[]; interpolated: number; dropped: number } {
+  rows.sort((a, b) => a.seq - b.seq);
+  let dropped = 0;
+  const uniq: RawStopTime[] = [];
+  for (const r of rows) {
+    if (uniq.length && uniq[uniq.length - 1]!.seq === r.seq) {
+      dropped++;
+      continue;
+    }
+    if (r.arr === null && r.dep !== null) r.arr = r.dep;
+    if (r.dep === null && r.arr !== null) r.dep = r.arr;
+    uniq.push(r);
+  }
+  let first = -1;
+  let last = -1;
+  uniq.forEach((r, i) => {
+    if (r.dep !== null) {
+      if (first < 0) first = i;
+      last = i;
+    }
+  });
+  if (first < 0) return { rows: [], interpolated: 0, dropped: dropped + uniq.length };
+  dropped += first + (uniq.length - 1 - last);
+  const span = uniq.slice(first, last + 1);
+  let interpolated = 0;
+  let prev = 0;
+  for (let i = 1; i < span.length; i++) {
+    if (span[i]!.dep === null) continue;
+    if (i - prev > 1) {
+      const a = span[prev]!;
+      const b = span[i]!;
+      const t0 = a.dep!;
+      const t1 = b.arr!;
+      const useDist = a.dist !== null && b.dist !== null && b.dist > a.dist && span.slice(prev + 1, i).every((r) => r.dist !== null);
+      for (let k = prev + 1; k < i; k++) {
+        const r = span[k]!;
+        const frac = useDist ? (r.dist! - a.dist!) / (b.dist! - a.dist!) : (k - prev) / (i - prev);
+        const t = Math.round(t0 + Math.min(1, Math.max(0, frac)) * (t1 - t0));
+        r.arr = t;
+        r.dep = t;
+        r.interpolated = true;
+        interpolated++;
+      }
+    }
+    prev = i;
+  }
+  return {
+    rows: span.map((r) => ({
+      seq: r.seq,
+      arr: r.arr!,
+      dep: r.dep!,
+      stopId: r.stopId,
+      interpolated: r.interpolated === true,
+      timepoint: r.timepoint ?? null,
+    })),
+    interpolated,
+    dropped,
+  };
+}
+
+interface StopEntry {
+  idx: number;
+  hasRow: boolean;
+  feedId: string;
+}
+
+interface Frequency {
+  start: number;
+  end: number;
+  headway: number;
+}
+
+interface TripGroup {
+  tripId: string;
+  routeIdx: number;
+  serviceIdx: number;
+  headsign: string | null;
+  directionId: number | null;
+  /** Set when the trip was already emitted earlier (non-contiguous rows). */
+  lateIdx: number | null;
+}
+
+/** Builds one store database from a sequence of feeds. */
+class StoreBuilder {
+  private readonly stops = new Map<string, StopEntry>();
+  private nextStopIdx = 0;
+  private nextRouteIdx = 0;
+  private nextTripIdx = 0;
+  private nextServiceIdx = 0;
+  private readonly serviceIdx = new Map<string, number>();
+  private readonly stopRoutes = new Set<number>();
+  private inTx = false;
+  private pending = 0;
+  /** The region's stop-name vocabulary, applied to the full-text index (recorded in meta). */
+  private readonly vocab: CompiledVocabulary;
+
+  private readonly limits: { perTemplate: number; perFeed: number };
+
+  constructor(
+    private readonly db: Database.Database,
+    private readonly region: RegionConfig,
+    private readonly log: (msg: string) => void,
+    limits: IngestOptions["limits"] = {},
+  ) {
+    this.limits = {
+      perTemplate: limits.frequencyTripsPerTemplate ?? MAX_FREQUENCY_TRIPS_PER_TEMPLATE,
+      perFeed: limits.frequencyTripsPerFeed ?? MAX_FREQUENCY_TRIPS_PER_FEED,
+    };
+    this.vocab = compileVocabulary(region.stopNameVocabulary);
+  }
+
+  private begin(): void {
+    if (!this.inTx) {
+      this.db.exec("BEGIN");
+      this.inTx = true;
+      this.pending = 0;
+    }
+  }
+  private commit(): void {
+    if (this.inTx) {
+      this.db.exec("COMMIT");
+      this.inTx = false;
+    }
+  }
+  private tick(n = 1): void {
+    this.pending += n;
+    if (this.pending >= BATCH_ROWS) {
+      this.commit();
+      this.begin();
+    }
+  }
+
+  async ingestFeed(feed: StaticFeedConfig, src: FeedSource, version: string): Promise<FeedIngestReport> {
+    const t0 = Date.now();
+    const c = emptyCounts();
+    const warnings: string[] = [];
+    const prefix = feed.idPrefix ?? "";
+    const P = (v: string | null): string | null => (v === null || v === "" ? null : prefix + v);
+    const PP = (v: string): string => prefix + v;
+    const db = this.db;
+    const opts = { trimFields: feed.trimFields };
+    const rows = async function* (name: string): AsyncGenerator<CsvRow> {
+      if (!src.has(name)) return;
+      yield* readCsv(await src.open(name), opts);
+    };
+    const log = (m: string) => this.log(`[${feed.id}] ${m}`);
+    this.begin();
+
+    // --- agency ---
+    const insAgency = db.prepare("INSERT OR IGNORE INTO agencies (agency_id, name, feed_id) VALUES (?, ?, ?)");
+    const agencyIds: string[] = [];
+    for await (const r of rows("agency.txt")) {
+      const id = PP(r.get("agency_id"));
+      agencyIds.push(id);
+      insAgency.run(id, r.opt("agency_name"), feed.id);
+      c.agencies++;
+    }
+    const defaultAgency = agencyIds.length === 1 ? agencyIds[0]! : PP("");
+
+    // --- routes ---
+    const pattern = feed.includeRouteIdPattern ? new RegExp(feed.includeRouteIdPattern) : null;
+    const excluded = new Set(feed.excludeAgencyIds);
+    const routeIdx = new Map<string, number>();
+    const insRoute = db.prepare(
+      "INSERT OR IGNORE INTO routes (route_idx, route_id, agency_id, short_name, long_name, route_type, color, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    for await (const r of rows("routes.txt")) {
+      const raw = r.get("route_id");
+      const agency = P(r.opt("agency_id")) ?? defaultAgency;
+      if ((pattern && !pattern.test(raw)) || excluded.has(agency)) {
+        c.routesFiltered++;
+        continue;
+      }
+      const id = PP(raw);
+      if (routeIdx.has(id)) continue;
+      const idx = this.nextRouteIdx;
+      const res = insRoute.run(idx, id, agency, r.opt("route_short_name"), r.opt("route_long_name"), toInt(r.opt("route_type")) ?? 3, r.opt("route_color"), feed.id);
+      if (res.changes === 0) continue; // id already ingested by an earlier feed
+      this.nextRouteIdx++;
+      routeIdx.set(id, idx);
+      c.routesKept++;
+    }
+
+    // --- frequencies (tiny by nature: a handful of template trips) ---
+    const frequencies = new Map<string, Frequency[]>();
+    for await (const r of rows("frequencies.txt")) {
+      const start = parseGtfsTime(r.get("start_time"));
+      const end = parseGtfsTime(r.get("end_time"));
+      const headway = toInt(r.opt("headway_secs"));
+      if (start === null || end === null || !headway || headway <= 0) continue;
+      const id = PP(r.get("trip_id"));
+      const list = frequencies.get(id) ?? [];
+      list.push({ start, end, headway });
+      frequencies.set(id, list);
+    }
+
+    // --- trips (staged; numbered in stop_times order) ---
+    const insService = db.prepare("INSERT OR IGNORE INTO services (service_idx, service_id, feed_id) VALUES (?, ?, ?)");
+    const insStage = db.prepare(
+      "INSERT OR IGNORE INTO trips_stage (trip_id, route_idx, service_idx, headsign, direction_id) VALUES (?, ?, ?, ?, ?)",
+    );
+    for await (const r of rows("trips.txt")) {
+      const rIdx = routeIdx.get(PP(r.get("route_id")));
+      if (rIdx === undefined) {
+        c.tripsFiltered++;
+        continue;
+      }
+      const sid = PP(r.get("service_id"));
+      let sIdx = this.serviceIdx.get(sid);
+      if (sIdx === undefined) {
+        sIdx = this.nextServiceIdx++;
+        this.serviceIdx.set(sid, sIdx);
+        insService.run(sIdx, sid, feed.id);
+        c.services++;
+      }
+      insStage.run(PP(r.get("trip_id")), rIdx, sIdx, r.opt("trip_headsign"), toInt(r.opt("direction_id")));
+      c.tripsKept++;
+      this.tick();
+    }
+
+    // --- calendar (only services referenced by kept trips) ---
+    const insCal = db.prepare("INSERT OR REPLACE INTO calendar (service_idx, days, start_date, end_date) VALUES (?, ?, ?, ?)");
+    const dayCols = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    for await (const r of rows("calendar.txt")) {
+      const sIdx = this.serviceIdx.get(PP(r.get("service_id")));
+      if (sIdx === undefined) continue;
+      let days = 0;
+      dayCols.forEach((d, i) => {
+        if (r.get(d) === "1") days |= 1 << i;
+      });
+      const start = toInt(r.opt("start_date"));
+      const end = toInt(r.opt("end_date"));
+      if (start === null || end === null) continue;
+      insCal.run(sIdx, days, start, end);
+      c.calendarRows++;
+      this.tick();
+    }
+    const insCalDate = db.prepare("INSERT OR REPLACE INTO calendar_dates (service_idx, date, exception_type) VALUES (?, ?, ?)");
+    for await (const r of rows("calendar_dates.txt")) {
+      const sIdx = this.serviceIdx.get(PP(r.get("service_id")));
+      if (sIdx === undefined) continue;
+      const date = toInt(r.opt("date"));
+      const type = toInt(r.opt("exception_type"));
+      if (date === null || (type !== 1 && type !== 2)) continue;
+      insCalDate.run(sIdx, date, type);
+      c.calendarDatesRows++;
+      this.tick();
+    }
+
+    // --- stop_times (grouped by trip; one trip buffered at a time) ---
+    const filteredStops = feed.includeRouteIdPattern !== null;
+    const referenced = new Set<string>();
+    const stageLookup = db.prepare("SELECT route_idx, service_idx, headsign, direction_id FROM trips_stage WHERE trip_id = ?");
+    const emittedLookup = db.prepare("SELECT trip_idx, route_idx FROM trips WHERE trip_id = ?");
+    const insTrip = db.prepare(
+      "INSERT INTO trips (trip_idx, trip_id, route_idx, service_idx, headsign, direction_id, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const emittedTemplates = new Set<string>();
+    let feedFrequencyCapHit = false;
+
+    const stopIndexFor = (stopId: string): number => {
+      let e = this.stops.get(stopId);
+      if (!e) {
+        e = { idx: this.nextStopIdx++, hasRow: false, feedId: feed.id };
+        this.stops.set(stopId, e);
+      }
+      if (filteredStops) referenced.add(stopId);
+      return e.idx;
+    };
+
+    const emitTrip = (tripId: string, g: TripGroup, timed: TimedStopTime[], offset: number): void => {
+      const idx = this.nextTripIdx++;
+      insTrip.run(idx, tripId, g.routeIdx, g.serviceIdx, g.headsign, g.directionId, feed.id);
+      for (const st of timed) {
+        const sIdx = stopIndexFor(st.stopId);
+        insStopTime.run(idx, st.seq, sIdx, st.arr + offset, st.dep + offset, st.interpolated ? 1 : 0, st.timepoint);
+        this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
+      }
+      c.stopTimesKept += timed.length;
+      this.tick(timed.length + 1);
+    };
+
+    let curTrip: string | null = null;
+    let group: TripGroup | null = null;
+    let buf: RawStopTime[] = [];
+    const flush = (): void => {
+      if (!group || buf.length === 0) {
+        buf = [];
+        return;
+      }
+      const g = group;
+      const { rows: timed, interpolated, dropped } = interpolateTrip(buf);
+      buf = [];
+      c.stopTimesInterpolated += interpolated;
+      c.stopTimesDropped += dropped;
+      if (g.lateIdx !== null) {
+        for (const st of timed) {
+          const sIdx = stopIndexFor(st.stopId);
+          insStopTime.run(g.lateIdx, st.seq, sIdx, st.arr, st.dep, st.interpolated ? 1 : 0, st.timepoint);
+          this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
+        }
+        c.stopTimesNonContiguous += timed.length;
+        return;
+      }
+      if (timed.length === 0) return;
+      const freqs = frequencies.get(g.tripId);
+      if (freqs) {
+        c.frequencyTemplates++;
+        emittedTemplates.add(g.tripId);
+        const base = timed[0]!.dep;
+        // Untrusted feed: a tiny headway over a long window, or many templates, must not explode
+        // the store. Two budgets: per template and per feed.
+        let emitted = 0;
+        let overTemplate = false;
+        for (const f of freqs) {
+          for (let t = f.start; t < f.end; t += f.headway) {
+            const overFeed = c.frequencyTripsExpanded >= this.limits.perFeed;
+            if (emitted >= this.limits.perTemplate || overFeed) {
+              c.frequencyTripsRejected += Math.ceil((f.end - t) / f.headway);
+              if (overFeed && !feedFrequencyCapHit) {
+                feedFrequencyCapHit = true;
+                warnings.push(
+                  `frequencies.txt: the feed expands to more than ${this.limits.perFeed} trips; from trip ${g.tripId} on, frequency-based trips are dropped (count: frequencyTripsRejected).`,
+                );
+              } else if (!overFeed) overTemplate = true;
+              break;
+            }
+            emitTrip(`${g.tripId}#${fmtTime(t)}`, g, timed, t - base);
+            c.frequencyTripsExpanded++;
+            emitted++;
+          }
+        }
+        if (overTemplate) warnings.push(`frequencies.txt: trip ${g.tripId} expands to more than ${this.limits.perTemplate} trips; extra trips dropped.`);
+        return;
+      }
+      emitTrip(g.tripId, g, timed, 0);
+    };
+    const openGroup = (tripId: string): TripGroup | null => {
+      if (emittedTemplates.has(tripId)) return null;
+      const stage = stageLookup.get(tripId) as
+        | { route_idx: number; service_idx: number; headsign: string | null; direction_id: number | null }
+        | undefined;
+      if (!stage) return null;
+      const emitted = emittedLookup.get(tripId) as { trip_idx: number; route_idx: number } | undefined;
+      return {
+        tripId,
+        routeIdx: stage.route_idx,
+        serviceIdx: stage.service_idx,
+        headsign: stage.headsign,
+        directionId: stage.direction_id,
+        lateIdx: emitted ? emitted.trip_idx : null,
+      };
+    };
+
+    let seen = 0;
+    for await (const r of rows("stop_times.txt")) {
+      if (++seen % 1_000_000 === 0) log(`stop_times: ${seen.toLocaleString("en")} rows`);
+      const tripId = PP(r.get("trip_id"));
+      if (tripId !== curTrip) {
+        flush();
+        curTrip = tripId;
+        group = openGroup(tripId);
+      }
+      if (!group) {
+        c.stopTimesFiltered++;
+        continue;
+      }
+      const seq = toInt(r.opt("stop_sequence"));
+      const stopId = P(r.opt("stop_id"));
+      if (seq === null || stopId === null) {
+        c.stopTimesDropped++;
+        continue;
+      }
+      buf.push({
+        seq,
+        arr: parseGtfsTime(r.get("arrival_time")),
+        dep: parseGtfsTime(r.get("departure_time")),
+        stopId,
+        dist: toFloat(r.opt("shape_dist_traveled")),
+        timepoint: toInt(r.opt("timepoint")),
+      });
+    }
+    flush();
+    const noStopTimes = db
+      .prepare("SELECT count(*) AS n FROM trips_stage s WHERE NOT EXISTS (SELECT 1 FROM trips t WHERE t.trip_id = s.trip_id)")
+      .get() as { n: number };
+    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates;
+    db.exec("DELETE FROM trips_stage");
+    log(`stop_times done: ${c.stopTimesKept} kept, ${c.stopTimesFiltered} filtered, ${c.stopTimesInterpolated} interpolated`);
+
+    // --- stops ---
+    const insStop = db.prepare(
+      "INSERT INTO stops (stop_idx, stop_id, stop_code, name, lat, lon, location_type, parent_station, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    const insRtree = db.prepare("INSERT INTO stops_rtree (id, min_lat, max_lat, min_lon, max_lon) VALUES (?, ?, ?, ?, ?)");
+    const insFts = db.prepare("INSERT INTO stops_fts (rowid, name_norm) VALUES (?, ?)");
+    const neededParents = new Set<string>();
+    const stopsPass = async (only: Set<string> | null): Promise<void> => {
+      for await (const r of rows("stops.txt")) {
+        const id = PP(r.get("stop_id"));
+        if (only && !only.has(id)) continue;
+        const e = this.stops.get(id);
+        const keep = !filteredStops || referenced.has(id) || neededParents.has(id);
+        if (e?.hasRow) {
+          if (e.feedId !== feed.id && keep && !only) c.stopsMerged++;
+          continue;
+        }
+        if (!keep) {
+          c.stopsFiltered++;
+          continue;
+        }
+        if (only) c.stopsFiltered--; // counted as filtered in the first pass
+        const idx = e ? e.idx : this.nextStopIdx++;
+        const lat = toFloat(r.opt("stop_lat"));
+        const lon = toFloat(r.opt("stop_lon"));
+        const name = r.get("stop_name") || id;
+        const parent = P(r.opt("parent_station"));
+        insStop.run(idx, id, r.opt("stop_code"), name, lat, lon, toInt(r.opt("location_type")) ?? 0, parent, feed.id);
+        if (lat !== null && lon !== null) insRtree.run(idx, lat, lat, lon, lon);
+        insFts.run(idx, normalizeName(name, this.vocab));
+        this.stops.set(id, { idx, hasRow: true, feedId: feed.id });
+        c.stopsKept++;
+        this.tick();
+        if (filteredStops && parent && !this.stops.get(parent)?.hasRow) neededParents.add(parent);
+      }
+    };
+    await stopsPass(null);
+    for (let pass = 0; filteredStops && pass < 3; pass++) {
+      const missing = new Set([...neededParents].filter((p) => !this.stops.get(p)?.hasRow));
+      if (missing.size === 0) break;
+      await stopsPass(missing);
+    }
+    for (const [id, e] of this.stops) {
+      if (!e.hasRow && e.feedId === feed.id) {
+        insStop.run(e.idx, id, null, id, null, null, 0, null, feed.id);
+        insFts.run(e.idx, normalizeName(id, this.vocab));
+        e.hasRow = true;
+        c.danglingStops++;
+      }
+    }
+
+    // --- transfers.txt → footpaths ---
+    const stopPos = db.prepare("SELECT lat, lon FROM stops WHERE stop_idx = ?");
+    const upsertPublished = this.footpathUpsert(true);
+    const upsertEstimated = this.footpathUpsert(false);
+    const childrenOf = db.prepare("SELECT stop_idx FROM stops WHERE parent_station = ?").pluck();
+    for await (const r of rows("transfers.txt")) {
+      const from = this.stops.get(PP(r.get("from_stop_id")));
+      const to = this.stops.get(PP(r.get("to_stop_id")));
+      const type = toInt(r.opt("transfer_type")) ?? 0;
+      const routeSpecific = r.opt("from_route_id") || r.opt("to_route_id") || r.opt("from_trip_id") || r.opt("to_trip_id");
+      if (!from?.hasRow || !to?.hasRow || from.idx === to.idx || type === 3 || type >= 4 || routeSpecific) {
+        c.transfersSkipped++;
+        continue;
+      }
+      let seconds = toInt(r.opt("min_transfer_time"));
+      const upsertFoot = seconds === null ? upsertEstimated : upsertPublished;
+      if (seconds === null) {
+        const a = stopPos.get(from.idx) as { lat: number | null; lon: number | null };
+        const b = stopPos.get(to.idx) as { lat: number | null; lon: number | null };
+        if (a.lat === null || a.lon === null || b.lat === null || b.lon === null) {
+          c.transfersSkipped++;
+          continue;
+        }
+        seconds = walkSeconds(haversineM(a.lat, a.lon, b.lat, b.lon), this.region.planner);
+      }
+      // GTFS: a rule on a station applies to all its child stops, so a published time also bounds every
+      // platform pair (else a platform-level walking estimate undercuts it). shortcut: a more specific
+      // child-level rule would not override a station rule (the longer one is kept); none exists in the feeds.
+      const ends = (id: string, idx: number) => (upsertFoot === upsertPublished ? [idx, ...(childrenOf.all(id) as number[])] : [idx]);
+      for (const a of ends(PP(r.get("from_stop_id")), from.idx)) {
+        for (const b of ends(PP(r.get("to_stop_id")), to.idx)) {
+          if (a === b) continue;
+          upsertFoot.run(a, b, seconds);
+          upsertFoot.run(b, a, seconds);
+        }
+      }
+      c.transfersUsed++;
+    }
+
+    if (src.has("fare_attributes.txt")) {
+      warnings.push(`${FARES_V1_WARNING_PREFIX}: feed has fare_attributes.txt (GTFS-Fares v1), which is not supported; only Fares v2 is evaluated.`);
+    }
+    if (feed.hasFares) await this.ingestFares(rows, P, c, warnings);
+    this.commit();
+    const range = serviceDateRange(db, feed.id);
+    return {
+      feedId: feed.id,
+      version,
+      source: src.description,
+      sourceLastModified: src.lastModified,
+      counts: c,
+      durationMs: Date.now() - t0,
+      idPrefix: feed.idPrefix,
+      firstServiceDate: range.first,
+      lastServiceDate: range.last,
+      warnings,
+    };
+  }
+
+  /**
+   * A published min_transfer_time always wins over a generated estimate, in either order; two published
+   * values for one pair keep the longer. Estimates only ever fill gaps or shorten other estimates.
+   */
+  private footpathUpsert(published: boolean): Database.Statement {
+    return this.db.prepare(
+      published
+        ? `INSERT INTO footpaths (from_idx, to_idx, seconds, published) VALUES (?, ?, ?, 1) ON CONFLICT (from_idx, to_idx) DO UPDATE
+           SET seconds = CASE WHEN published = 1 THEN max(seconds, excluded.seconds) ELSE excluded.seconds END, published = 1`
+        : `INSERT INTO footpaths (from_idx, to_idx, seconds, published) VALUES (?, ?, ?, 0) ON CONFLICT (from_idx, to_idx) DO UPDATE
+           SET seconds = min(seconds, excluded.seconds) WHERE published = 0`,
+    );
+  }
+
+  private async ingestFares(
+    rows: (name: string) => AsyncGenerator<CsvRow>,
+    P: (v: string | null) => string | null,
+    c: FeedCounts,
+    warnings: string[],
+  ): Promise<void> {
+    const db = this.db;
+    const load = async (file: string, sql: string, map: (r: CsvRow) => unknown[] | null): Promise<void> => {
+      const stmt = db.prepare(sql);
+      let n = 0;
+      for await (const r of rows(file)) {
+        const values = map(r);
+        if (!values) {
+          c.fareRowsRejected++;
+          continue;
+        }
+        stmt.run(...values);
+        n++;
+        this.tick();
+      }
+      c.fareRows[file.replace(/\.txt$/, "")] = n;
+    };
+    await load("areas.txt", "INSERT OR IGNORE INTO areas VALUES (?, ?)", (r) =>
+      r.opt("area_id") ? [P(r.opt("area_id")), r.opt("area_name")] : null,
+    );
+    await load("stop_areas.txt", "INSERT OR IGNORE INTO stop_areas (area_id, stop_id) VALUES (?, ?)", (r) =>
+      r.opt("area_id") && r.opt("stop_id") ? [P(r.opt("area_id")), P(r.opt("stop_id"))] : null,
+    );
+    await load("networks.txt", "INSERT OR IGNORE INTO networks VALUES (?, ?)", (r) =>
+      r.opt("network_id") ? [P(r.opt("network_id")), r.opt("network_name")] : null,
+    );
+    await load("route_networks.txt", "INSERT OR IGNORE INTO route_networks (network_id, route_id) VALUES (?, ?)", (r) =>
+      r.opt("network_id") && r.opt("route_id") ? [P(r.opt("network_id")), P(r.opt("route_id"))] : null,
+    );
+    await load("fare_media.txt", "INSERT OR IGNORE INTO fare_media VALUES (?, ?, ?)", (r) =>
+      r.opt("fare_media_id") ? [P(r.opt("fare_media_id")), r.opt("fare_media_name"), toInt(r.opt("fare_media_type"))] : null,
+    );
+    await load("rider_categories.txt", "INSERT OR IGNORE INTO rider_categories VALUES (?, ?, ?, ?)", (r) =>
+      r.opt("rider_category_id")
+        ? [P(r.opt("rider_category_id")), r.get("rider_category_name"), r.get("is_default_fare_category") === "1" ? 1 : 0, r.opt("eligibility_url")]
+        : null,
+    );
+    await load("fare_products.txt", "INSERT INTO fare_products VALUES (?, ?, ?, ?, ?, ?)", (r) => {
+      if (!r.opt("fare_product_id") || !r.opt("amount")) return null;
+      // Never assume a currency: a row without a valid ISO 4217 code is rejected (reported), so the
+      // fare engine reports that product as missing rather than pricing it in a guessed currency.
+      const currency = r.get("currency").toUpperCase();
+      const digits = currencyMinorDigits(currency);
+      if (digits === null) {
+        warnings.push(`fare_products.txt: product ${r.get("fare_product_id")} has no valid currency ('${r.get("currency")}'); row rejected.`);
+        return null;
+      }
+      // Amount in the currency's minor units (EUR 2 decimals, JPY 0, KWD 3), parsed exactly.
+      const amount = parseAmountExact(r.get("amount"), digits);
+      if (!amount.ok) {
+        const why =
+          amount.reason === "negative"
+            ? "is negative"
+            : amount.reason === "too-many-decimals"
+              ? `has more than ${digits} decimal(s), the minor unit of ${currency}`
+              : "is not a decimal number";
+        warnings.push(`fare_products.txt: product ${r.get("fare_product_id")} amount '${r.get("amount")}' ${why}; row rejected.`);
+        return null;
+      }
+      return [P(r.opt("fare_product_id")), r.opt("fare_product_name"), P(r.opt("rider_category_id")), P(r.opt("fare_media_id")), amount.minor, currency];
+    });
+    await load("fare_leg_rules.txt", "INSERT INTO fare_leg_rules VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (r) =>
+      r.opt("fare_product_id")
+        ? [
+            P(r.opt("leg_group_id")), P(r.opt("network_id")), P(r.opt("from_area_id")), P(r.opt("to_area_id")),
+            P(r.opt("from_timeframe_group_id")), P(r.opt("to_timeframe_group_id")), P(r.opt("fare_product_id")),
+            toInt(r.opt("rule_priority")),
+          ]
+        : null,
+    );
+    await load("fare_leg_join_rules.txt", "INSERT INTO fare_leg_join_rules VALUES (?, ?, ?, ?)", (r) =>
+      r.opt("from_network_id") && r.opt("to_network_id")
+        ? [P(r.opt("from_network_id")), P(r.opt("to_network_id")), P(r.opt("from_stop_id")), P(r.opt("to_stop_id"))]
+        : null,
+    );
+    await load("fare_transfer_rules.txt", "INSERT INTO fare_transfer_rules VALUES (?, ?, ?, ?, ?, ?, ?)", (r) => {
+      const type = toInt(r.opt("fare_transfer_type"));
+      if (type === null) return null;
+      return [
+        P(r.opt("from_leg_group_id")), P(r.opt("to_leg_group_id")), toInt(r.opt("transfer_count")),
+        toInt(r.opt("duration_limit")), toInt(r.opt("duration_limit_type")), type, P(r.opt("fare_product_id")),
+      ];
+    });
+    await load("timeframes.txt", "INSERT INTO timeframes VALUES (?, ?, ?, ?)", (r) =>
+      r.opt("timeframe_group_id")
+        ? [P(r.opt("timeframe_group_id")), parseGtfsTime(r.opt("start_time")), parseGtfsTime(r.opt("end_time")), P(r.opt("service_id"))]
+        : null,
+    );
+  }
+
+  /** Derived tables and indexes, after all feeds are loaded. */
+  finalize(): { connectionsDropped: number } {
+    const db = this.db;
+    const planner = this.region.planner;
+    this.log("deriving trips.last_seq");
+    db.exec("UPDATE trips SET last_seq = (SELECT max(stop_seq) FROM stop_times st WHERE st.trip_idx = trips.trip_idx)");
+
+    this.log("deriving connections (LEAD over stop_times)");
+    const windowed = `
+      SELECT trip_idx, stop_seq, stop_idx, dep,
+             LEAD(stop_idx) OVER w AS next_stop, LEAD(arr) OVER w AS next_arr
+      FROM stop_times WINDOW w AS (PARTITION BY trip_idx ORDER BY stop_seq)`;
+    db.exec(`
+      INSERT INTO connections (service_idx, dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq)
+      SELECT t.service_idx, s.dep, s.next_arr, s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq
+      FROM (${windowed}) s JOIN trips t ON t.trip_idx = s.trip_idx
+      WHERE s.next_stop IS NOT NULL AND s.next_arr >= s.dep
+      ORDER BY t.service_idx, s.dep, s.trip_idx, s.stop_seq`);
+    const dropped = (
+      db.prepare(`SELECT count(*) AS n FROM (${windowed}) s WHERE s.next_stop IS NOT NULL AND s.next_arr < s.dep`).get() as { n: number }
+    ).n;
+
+    this.log("writing stop_routes");
+    this.begin();
+    const insSR = db.prepare("INSERT OR IGNORE INTO stop_routes (stop_idx, route_idx) VALUES (?, ?)");
+    for (const key of [...this.stopRoutes].sort((a, b) => a - b)) {
+      insSR.run(Math.floor(key / 100_000), key % 100_000);
+      this.tick();
+    }
+    this.commit();
+
+    this.log("deriving stops.n_routes");
+    this.begin();
+    const routesOf = new Map<number, Set<number>>();
+    const addRoute = (stop: number, route: number) => {
+      let set = routesOf.get(stop);
+      if (!set) routesOf.set(stop, (set = new Set()));
+      set.add(route);
+    };
+    for (const key of this.stopRoutes) addRoute(Math.floor(key / 100_000), key % 100_000);
+    const parentOf = db
+      .prepare("SELECT c.stop_idx AS c, p.stop_idx AS p FROM stops c JOIN stops p ON p.stop_id = c.parent_station")
+      .all() as Array<{ c: number; p: number }>;
+    for (const { c, p } of parentOf) for (const r of routesOf.get(c) ?? []) addRoute(p, r);
+    const setN = db.prepare("UPDATE stops SET n_routes = ? WHERE stop_idx = ?");
+    for (const [stop, set] of routesOf) {
+      setN.run(set.size, stop);
+      this.tick();
+    }
+    this.commit();
+
+    this.log("synthesizing footpaths");
+    this.begin();
+    const upsert = this.footpathUpsert(false);
+    // parent ↔ child
+    const pc = db
+      .prepare(
+        `SELECT c.stop_idx AS c, p.stop_idx AS p, c.lat AS clat, c.lon AS clon, p.lat AS plat, p.lon AS plon
+         FROM stops c JOIN stops p ON p.stop_id = c.parent_station`,
+      )
+      .all() as Array<{ c: number; p: number; clat: number | null; clon: number | null; plat: number | null; plon: number | null }>;
+    for (const r of pc) {
+      const d = r.clat !== null && r.clon !== null && r.plat !== null && r.plon !== null ? haversineM(r.clat, r.clon, r.plat, r.plon) : 0;
+      const s = walkSeconds(d, planner);
+      upsert.run(r.c, r.p, s);
+      upsert.run(r.p, r.c, s);
+      this.tick(2);
+    }
+    // radius neighbours via the R*Tree (never O(n²))
+    const near = db.prepare(
+      `SELECT s.stop_idx AS idx, s.lat AS lat, s.lon AS lon FROM stops_rtree r JOIN stops s ON s.stop_idx = r.id
+       WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? AND s.location_type IN (0, 1)`,
+    );
+    const all = db
+      .prepare("SELECT stop_idx AS idx, lat, lon FROM stops WHERE lat IS NOT NULL AND lon IS NOT NULL AND location_type IN (0, 1)")
+      .all() as Array<{ idx: number; lat: number; lon: number }>;
+    const pairs: Array<[number, number, number]> = [];
+    for (const s of all) {
+      const bb = boundingBox(s.lat, s.lon, planner.footpathRadiusM);
+      const cands = (near.all(bb.minLat, bb.maxLat, bb.minLon, bb.maxLon) as Array<{ idx: number; lat: number; lon: number }>)
+        .filter((n) => n.idx !== s.idx)
+        .map((n) => ({ idx: n.idx, d: haversineM(s.lat, s.lon, n.lat, n.lon) }))
+        .filter((n) => n.d <= planner.footpathRadiusM)
+        .sort((a, b) => a.d - b.d || a.idx - b.idx)
+        .slice(0, planner.footpathMaxNeighbours);
+      for (const n of cands) pairs.push([s.idx, n.idx, walkSeconds(n.d, planner)]);
+      if (pairs.length >= BATCH_ROWS) this.flushPairs(pairs, upsert);
+    }
+    this.flushPairs(pairs, upsert);
+    this.commit();
+
+    this.log("building secondary indexes");
+    db.exec(POST_LOAD_DDL);
+    return { connectionsDropped: dropped };
+  }
+
+  private flushPairs(pairs: Array<[number, number, number]>, upsert: Database.Statement): void {
+    for (const [a, b, s] of pairs) {
+      upsert.run(a, b, s);
+      upsert.run(b, a, s);
+    }
+    this.tick(pairs.length * 2);
+    pairs.length = 0;
+  }
+}
+
+function count(db: Database.Database, sql: string): number {
+  return (db.prepare(sql).get() as { n: number }).n;
+}
+
+/** Read the meta of an existing store file; null if absent or incomplete. */
+export function readStoreMeta(dbPath: string): StoreMeta | null {
+  if (!existsSync(dbPath)) return null;
+  try {
+    const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    try {
+      const row = db.prepare("SELECT value FROM meta WHERE key = 'store'").get() as { value: string } | undefined;
+      return row ? (JSON.parse(row.value) as StoreMeta) : null;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFeedConfig; hash: string }>): string {
+  const p = region.planner;
+  const basis = JSON.stringify({
+    schema: SCHEMA_VERSION,
+    region: region.id,
+    planner: [p.footpathRadiusM, p.footpathMaxNeighbours, p.walkDetourFactor, p.walkSpeedMps],
+    stopNameVocabulary: region.stopNameVocabulary ?? null,
+    feeds: feeds.map(({ feed, hash }) => ({
+      id: feed.id,
+      hash,
+      idPrefix: feed.idPrefix,
+      trim: feed.trimFields,
+      include: feed.includeRouteIdPattern,
+      exclude: feed.excludeAgencyIds,
+      fares: feed.hasFares,
+    })),
+  });
+  return createHash("sha256").update(basis).digest("hex").slice(0, 12);
+}
+
+/** Resolve, stream and build a region's store; then atomically switch current.json to it. */
+export async function ingestRegion(opts: IngestOptions): Promise<IngestResult> {
+  const t0 = Date.now();
+  const log = opts.log ?? (() => {});
+  const { region } = opts;
+  const offline = opts.offline ?? process.env.TRANSIT_MCP_OFFLINE === "1";
+
+  const resolved: Array<{ feed: StaticFeedConfig; src: FeedSource; hash: string }> = [];
+  try {
+    for (const feed of region.staticFeeds) {
+      const src = await resolveFeedSource(feed, {
+        dataDir: opts.dataDir,
+        offline,
+        overridePath: opts.feedOverrides?.[feed.id],
+        log,
+      });
+      log(`[${feed.id}] source: ${src.description}; hashing`);
+      resolved.push({ feed, src, hash: await src.contentHash() });
+    }
+    const unknown = Object.keys(opts.feedOverrides ?? {}).filter((id) => !region.staticFeeds.some((f) => f.id === id));
+    if (unknown.length) throw new Error(`Unknown feed id(s) in overrides: ${unknown.join(", ")}`);
+
+    const storeVersion = computeStoreVersion(region, resolved);
+    const versionDir = join(regionStoreDir(opts.dataDir, region.id), storeVersion);
+    const dbPath = join(versionDir, DB_FILE_NAME);
+
+    const existing = opts.force ? null : readStoreMeta(dbPath);
+    if (existing && existing.storeVersion === storeVersion) {
+      log(`store ${storeVersion} already built; reusing`);
+      if (!opts.noSwitch) writePointer(opts.dataDir, region.id, storeVersion);
+      const pruned = opts.prune ? pruneStores(opts.dataDir, region.id, 2) : [];
+      return { regionId: region.id, storeVersion, dbPath, reused: true, durationMs: Date.now() - t0, meta: existing, pruned };
+    }
+
+    mkdirSync(versionDir, { recursive: true });
+    const tmpPath = `${dbPath}.building-${process.pid}`;
+    rmSync(tmpPath, { force: true });
+    const db = new Database(tmpPath);
+    let meta: StoreMeta;
+    try {
+      db.pragma("journal_mode = OFF");
+      db.pragma("synchronous = OFF");
+      db.pragma("locking_mode = EXCLUSIVE");
+      db.pragma("cache_size = -65536"); // 64 MiB page cache, bounded
+      db.pragma("temp_store = FILE");
+      db.exec(BASE_DDL);
+
+      const builder = new StoreBuilder(db, region, log, opts.limits);
+      const reports: FeedIngestReport[] = [];
+      for (const { feed, src, hash } of resolved) {
+        log(`[${feed.id}] ingesting`);
+        reports.push(await builder.ingestFeed(feed, src, hash));
+      }
+      const { connectionsDropped } = builder.finalize();
+      db.exec("DROP TABLE IF EXISTS temp.trips_stage");
+
+      const totals: StoreTotals = {
+        stops: count(db, "SELECT count(*) AS n FROM stops"),
+        routes: count(db, "SELECT count(*) AS n FROM routes"),
+        trips: count(db, "SELECT count(*) AS n FROM trips"),
+        stopTimes: count(db, "SELECT count(*) AS n FROM stop_times"),
+        connections: count(db, "SELECT count(*) AS n FROM connections"),
+        connectionsDropped,
+        footpaths: count(db, "SELECT count(*) AS n FROM footpaths"),
+        services: count(db, "SELECT count(*) AS n FROM services"),
+        calendarDates: count(db, "SELECT count(*) AS n FROM calendar_dates"),
+        stopAreas: count(db, "SELECT count(*) AS n FROM stop_areas"),
+      };
+      meta = {
+        regionId: region.id,
+        storeVersion,
+        schemaVersion: SCHEMA_VERSION,
+        ingestedAt: new Date().toISOString(),
+        feeds: reports,
+        totals,
+        stopNameVocabulary: region.stopNameVocabulary ?? null,
+      };
+      const insMeta = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
+      insMeta.run("store", JSON.stringify(meta));
+      for (const r of reports) insMeta.run(`feed:${r.feedId}`, JSON.stringify(r));
+      log("ANALYZE");
+      db.exec("ANALYZE");
+      db.pragma("journal_mode = DELETE");
+    } finally {
+      db.close();
+    }
+    renameSync(tmpPath, dbPath);
+    log(`built ${dbPath} (${(statSync(dbPath).size / 1e6).toFixed(1)} MB)`);
+    if (!opts.noSwitch) writePointer(opts.dataDir, region.id, storeVersion);
+    const pruned = opts.prune ? pruneStores(opts.dataDir, region.id, 2) : [];
+    return { regionId: region.id, storeVersion, dbPath, reused: false, durationMs: Date.now() - t0, meta, pruned };
+  } finally {
+    for (const r of resolved) r.src.close();
+  }
+}

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # "22.14.0" is the declared minimum (package.json engines): better-sqlite3 13.2.0 needs Node-API 10,
+        # which Node 22 ships from 22.14.0 (22.12/22.13 segfault on the first database open). It is a
+        # compatibility floor, not a recommended runtime (it predates the Nov/Dec 2026 Node security releases).
+        # "22", "24" and "26" (current LTS) float: setup-node takes the newest matching version already cached
+        # on the runner image, else downloads the latest release of that line.
+        node: ["22.14.0", "22", "24", "26"]
+    timeout-minutes: 20
+    steps:
+      # Actions pinned to full commit SHAs (a tag can be moved; a SHA cannot). These are what the v4
+      # tags pointed to on 2026-12-14 (git ls-remote). Update both together, deliberately.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      # Deterministic suite: Renfe fixture subset + recorded Renfe feeds + synthetic data, no network, no secrets. Fails if any test is
+      # skipped, or if required regression evidence (test/fixtures/evidence-manifest.json) is missing or altered.
+      - run: npm run test:evidence
+      - run: npm run build

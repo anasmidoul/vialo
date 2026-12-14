@@ -1,0 +1,92 @@
+stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding                                                                                               
+65411,Salou-Port Aventura,41.0884798,1.14605195,1                                                                                                     
+71500,Tarragona,41.1115636,1.25322776,1                                                                                                               
+71600,Sant Vicenç de Calders,41.1862102,1.52480358,1                                                                                                  
+71601,Calafell,41.1896703,1.57500937,1                                                                                                                
+71602,Segur de Calafell,41.1925787,1.60643599,1                                                                                                       
+71603,Cunit,41.1950415,1.63194242,1                                                                                                                   
+71604,Cubelles,41.2043246,1.67597720,1                                                                                                                
+71700,Vilanova i la Geltrú,41.2203207,1.73077249,1                                                                                                    
+71701,Sitges,41.2391315,1.80969184,1                                                                                                                  
+71703,Garraf,41.2545875,1.90250383,1                                                                                                                  
+71704,Platja de Castelldefels,41.2669823,1.95713579,1                                                                                                 
+71705,Castelldefels,41.2790474,1.97915126,1                                                                                                           
+71706,Gavà,41.3034722,2.01053111,1                                                                                                                    
+71707,El Prat de Llobregat,41.3309401,2.08934473,1                                                                                                    
+71708,Bellvitge - Gornal,41.3549216,2.11527330,1                                                                                                      
+71709,Viladecans,41.3095086,2.02741857,1                                                                                                              
+71801,Barcelona-Sants,41.3798632,2.14101688,1                                                                                                         
+71802,Barcelona-Passeig de Gràcia,41.3920862,2.16533862,1                                                                                             
+72201,El Vendrell,41.2210057,1.53790552,2                                                                                                             
+72202,L'Arboç,41.2734041,1.60051857,1                                                                                                                 
+72203,Els Monjos,41.3147135,1.65988402,1                                                                                                              
+72204,Vilafranca del Penedès,41.3448139,1.70320131,1                                                                                                  
+72205,La Granada,41.3709497,1.72507893,1                                                                                                              
+72206,Lavern-Subirats,41.3957338,1.76817358,1                                                                                                         
+72207,Sant Sadurní d'Anoia,41.4205181,1.79468769,2                                                                                                    
+72208,Gelida,41.4485405,1.86552988,2                                                                                                                  
+72209,Martorell Central,41.4792866,1.92533467,1                                                                                                       
+72210,Castellbisbal,41.4734152,1.96756971,1                                                                                                           
+72211,El Papiol,41.4353713,2.00257792,2                                                                                                               
+72300,Molins de Rei,41.4098958,2.02077275,2                                                                                                           
+72301,Sant Feliu de Llobregat,41.3830018,2.04791970,1                                                                                                 
+72302,Sant Joan Despí,41.3685805,2.06020835,1                                                                                                         
+72303,Cornellà,41.3575214,2.07054907,1                                                                                                                
+72305,L'Hospitalet de Llobregat,41.3642038,2.10091749,1                                                                                               
+72400,El Prat Aeroport,41.3041813,2.07340133,1                                                                                                        
+78506,Rajadell,41.7331590,1.69627500,2                                                                                                                
+78600,Manresa,41.7203921,1.82648564,1                                                                                                                 
+78604,Sant Vicenç de Castellet,41.6688309,1.86264304,2                                                                                                
+78605,Castellbell i el Vilar-Monist Montserrat,41.6286826,1.86882093,1                                                                                
+78606,Vacarisses,41.6019280,1.89408790,1                                                                                                              
+78607,Vacarisses-Torreblanca,41.5869183,1.91647577,1                                                                                                  
+78609,Viladecavalls,41.5637965,1.95727015,1                                                                                                           
+78610,Sant Miquel de Gonteres,41.5688661,1.97428484,1                                                                                                 
+78700,Terrassa Estació del Nord,41.5697825,2.01435428,1                                                                                               
+78703,Sabadell Sud,41.5287076,2.10539311,2                                                                                                            
+78704,Sabadell Centre,41.5464197,2.11560767,1                                                                                                         
+78705,Barberà del Vallès,41.5136598,2.11845269,1                                                                                                      
+78706,Cerdanyola del Vallès,41.4925608,2.14752164,1                                                                                                   
+78707,Montcada i Reixac-Santa Maria,41.4811409,2.16698683,1                                                                                           
+78708,Montcada i Reixac-Manresa,41.4839402,2.18540420,2                                                                                               
+78709,Sabadell Nord,41.5619773,2.09622844,1                                                                                                           
+78710,Terrassa Est,41.5675296,2.03963639,1                                                                                                            
+78800,Montcada-Bifurcació,41.4698402,2.18001578,2                                                                                                     
+78801,Barcelona Torre Baró -Vallbona,41.4609684,2.18102036,1                                                                                          
+78802,Barcelona Fabra i Puig,41.4303481,2.18332907,2                                                                                                  
+78804,Barcelona Arc de Triomf,41.3919048,2.18063916,1                                                                                                 
+78805,Barcelona Plaça de Catalunya,41.3879231,2.16970383,1                                                                                            
+78806,Barcelona La Sagrera-Meridiana,41.4218480,2.18711031,1                                                                                          
+79004,Barcelona Sant Andreu,41.4361251,2.19319866,1                                                                                                   
+79006,Mollet-Sant Fost,41.5335634,2.21766516,1                                                                                                        
+79007,Montmeló,41.5496523,2.24544407,1                                                                                                                
+79009,Barcelona El Clot,41.4092979,2.18719759,1                                                                                                       
+79100,Granollers Centre,41.5997447,2.29126962,1                                                                                                       
+79101,Cardedeu,41.6367012,2.35626265,2                                                                                                                
+79102,Llinars del Vallès,41.6380367,2.40445769,1                                                                                                      
+79103,Palautordera,41.6719522,2.45421488,1                                                                                                            
+79104,Sant Celoni,41.6857928,2.49072799,1                                                                                                             
+79105,Gualba,41.7181901,2.53878373,1                                                                                                                  
+79106,Riells i Viabrea-Breda,41.7263582,2.56889584,1                                                                                                  
+79107,Hostalric,41.7477880,2.63165011,1                                                                                                               
+79109,Les Franqueses-Granollers Nord,41.6172549,2.29443180,1                                                                                          
+79200,Maçanet-Massanes,41.7724212,2.67385865,1                                                                                                        
+79202,Sils,41.8075996,2.74500729,1                                                                                                                    
+79203,Caldes de Malavella,41.8411100,2.80076692,1                                                                                                     
+79204,Riudellots,41.8962970,2.81157037,1                                                                                                              
+79205,Fornells de la Selva,41.9350430,2.80978324,1                                                                                                    
+79300,Girona,41.9793629,2.81693689,1                                                                                                                  
+79301,Celrà,42.0271984,2.87490587,2                                                                                                                   
+79302,Bordils-Juià,42.0370568,2.91529561,2                                                                                                            
+79303,Flaçà,42.0474770,2.95740315,1                                                                                                                   
+79304,Sant Jordi Desvalls,42.0683023,2.96447664,1                                                                                                     
+79305,Camallera,42.1223297,2.96536522,1                                                                                                               
+79306,Sant Miquel de Fluvià,42.1721019,2.98959828,1                                                                                                   
+79308,Vilamalla,42.2163620,2.97776423,2                                                                                                               
+79309,Figueres,42.2651134,2.96880074,1                                                                                                                
+79311,Vilajuïga,42.3256691,3.08754626,1                                                                                                               
+79312,Llançà,42.3666194,3.14897460,2                                                                                                                  
+79314,Colera,42.4068837,3.15434316,1                                                                                                                  
+79315,Portbou,42.4245908,3.15801841,1                                                                                                                 
+79316,Cerbère,42.4416640,3.16314935,2                                                                                                                 
+79400,Barcelona Estació de França,41.3844866,2.18534785,1                                                                                             

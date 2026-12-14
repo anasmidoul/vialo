@@ -1,0 +1,16 @@
+node_modules/
+dist/
+/coverage/
+.env
+.env.*
+!.env.example
+# Downloaded feed data (untrusted input) and built stores
+data/
+# Real captures and recordings: maintainer-only, never part of the public tree (see test/maintainer/README.md)
+/test/maintainer/
+# Generated tool transcripts quote answers built from data that is not redistributed here (docs/data-licensing.md)
+/docs/transcripts/
+# Lead/agent scratch (progress file, transcripts in progress)
+.scratch/
+*.log
+.DS_Store

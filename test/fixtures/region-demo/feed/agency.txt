@@ -1,0 +1,3 @@
+agency_id,agency_name,agency_url,agency_timezone
+DT,Demo Transit (synthetic),https://example.invalid/demo,Europe/Lisbon
+BB,Beach Buses (synthetic),https://example.invalid/beach,Europe/Lisbon

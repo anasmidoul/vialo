@@ -1,0 +1,165 @@
+Vialo (npm package and MCP server name: transit-mcp)
+Copyright (c) the Vialo contributors. The source code is licensed under the MIT License (see LICENSE).
+
+DATA SOURCES AND ATTRIBUTION
+============================
+
+The code ships no timetable data. `npm run ingest` downloads the data below; the server reads it,
+filters it and converts it into a local SQLite store, and answers are built from that processed
+store (described to MITRAMS below as "datos explotados"). The only third-party rows or captures
+committed to this repository are Renfe's: subsets of the Renfe Cercanías timetable and recorded
+Renfe GTFS-RT snapshots, copied unmodified, as test fixtures (entry 2; test/fixtures/README.md).
+No ATM, FGC, TMB or AMB rows, captures or responses are committed: their terms do not clearly
+allow redistributing copies or extracts (docs/data-licensing.md). The public tree does carry
+figures computed by this project from the ingested data: per-municipality stop and route counts
+and operator names (docs/coverage/), and timetable-matching rates for Rodalies, FGC and AMB
+(src/regions/catalonia.coverage-baseline.json, docs/). Whether those need more than the
+attribution below is an open question (docs/data-licensing.md, section 7).
+Every answer of the server lists the credit lines below for the sources it used ("attribution").
+
+The test fixtures come from downloads of 2026-12-11; the figures in the docs come from stores
+ingested between 2026-12-11 and 2026-12-13 (each document names its store); ICGC: 2026-12-13. The terms were first read on 2026-12-11
+and 2026-12-12 and re-read on 2026-12-14 (docs/data-licensing.md records what each page says).
+Source update dates are kept: each answer's static provenance carries every
+feed's version and source last-modified date, and every real-time answer carries the feed's own
+timestamp. No publisher below endorses, sponsors or takes part in this project.
+
+
+1. ATM aggregated GTFS (incl. GTFS-Fares v2) — Consorci de l'Autoritat del Transport Metropolità
+   de l'àrea de Barcelona (ATM)
+   ---------------------------------------------------------------------------------------------
+   Obtained via the Spanish National Access Point (NAP, nap.transportes.gob.es) dataset, mirrored
+   by the Mobility Database as mdb-2826 (https://files.mobilitydatabase.org/mdb-2826/latest.zip).
+   The terms below are those of the NAP and of ATM; the mirror adds none of its own.
+
+   a) NAP licence: "Licencia de datos abiertos del Ministerio de Transportes y Movilidad
+      Sostenible" — https://nap.transportes.gob.es/licencia-datos
+      Required by that licence:
+      - Cite MITRAMS as the data source, stating whether the data are raw or processed:
+        "Fuente de los datos: MITRAMS (Punto de Acceso Nacional de transporte multimodal) —
+        datos explotados (procesados)."
+      - On digital platforms show "Powered by MITRAMS" with a link to https://www.transportes.gob.es/
+      - Keep the update-date metadata; do not alter or delete it.
+      - Do not state or imply that MITRAMS takes part in, sponsors or supports this product.
+      - Data shared onwards (copied, distributed) are offered under the same type of licence.
+        This repository shares no ATM data (see the top of this file).
+      - Do not manipulate or falsify the information.
+
+   b) ATM / T-mobilitat open-data conditions —
+      https://t-mobilitat.cat/web/t-mobilitat/condicions-dades-obertes
+      - "S'ha de citar la font" — cite the source: "Font: Consorci de l'Autoritat del Transport
+        Metropolità de l'àrea de Barcelona (ATM) / T-mobilitat".
+      - "S'ha d'esmentar la data de l'última actualització" — state the last update date
+        (each answer's provenance carries every feed's source last-modified date).
+      - "El contingut de la informació no pot ser alterat" and "No es pot desnaturalitzar el
+        sentit de la informació". What the server does: format conversion, whitespace trimming
+        and one documented filter (ATM's partial copy of Rodalies trips, agency ROD_1071, is
+        replaced by Renfe's own feed); published values are not changed.
+
+
+2. Renfe Cercanías (Rodalies de Catalunya) — Renfe Operadora
+   ---------------------------------------------------------
+   Static GTFS: https://data.renfe.com/dataset/horarios-cercanias
+   GTFS-RT:     https://data.renfe.com/dataset/horarios-viaje-cercanias (trip updates),
+                https://data.renfe.com/dataset/incidencias-avisos (alerts),
+                https://data.renfe.com/dataset/ubicacion-vehiculos (vehicle positions)
+   Licence (each dataset page): Creative Commons Attribution 4.0 —
+   https://creativecommons.org/licenses/by/4.0/
+   Portal terms: https://data.renfe.com/legal
+   - Attribution: "Origen de los datos: Renfe Operadora".
+   - State the last update date of the reused data (where the original carries one): static
+     each answer's provenance carries the feed's source last-modified date; real-time answers carry
+     the feed timestamp.
+   - No endorsement: Renfe does not take part in, sponsor or support this project.
+   - Changes (CC BY 4.0): static data filtered to the Rodalies de Catalunya núcleo (route_id 51T…),
+     ids prefixed "ROD_", whitespace padding trimmed; values are otherwise unchanged.
+   - Test fixtures, rows and bytes unmodified, shared under CC BY 4.0 (Origen de los datos:
+     Renfe Operadora):
+     - test/fixtures/gtfs-slice/renfe-cercanias/: a subset of the 2026-12-11 static feed
+       (Rodalies lines R2, R2N, R2S, R4, RT2);
+     - test/fixtures/rt/renfe_*.pb: six snapshots of 2026-12-11 ~20:45Z of Renfe's national
+       Cercanías GTFS-RT feeds (every núcleo, not only Catalonia);
+     - test/fixtures/rt/static-rows/base/renfe/: the static rows of Rodalies de Catalunya routes
+       (51T…) that those snapshots reference.
+
+
+3. FGC — Ferrocarrils de la Generalitat de Catalunya
+   --------------------------------------------------
+   Static timetable: FGC rows come from the ATM aggregated GTFS (entry 1).
+   GTFS-RT (trip updates, alerts, vehicle positions): https://dadesobertes.fgc.cat
+   (datasets trip-updates-gtfs_realtime, alerts-gtfs_realtime, vehicle-positions-gtfs_realtime).
+   Licence: the portal's dataset metadata (catalog API, read 2026-12-12) states
+   "Creative Commons Attribution License 4.0 (cc-by 4.0)" —
+   https://creativecommons.org/licenses/by/4.0/legalcode — publisher "Ferrocarrils de la
+   Generalitat de Catalunya (FGC)".
+   The portal's visible pages do not state a data licence themselves. The portal's "Termes i
+   condicions" link leads to FGC's legal notice (https://www.fgc.cat/avis-legal/), which forbids copying and distribution without authorisation; whether it covers the
+   open-data portal is not stated clearly, so no FGC data is committed here (docs/data-licensing.md).
+   Whether a deployment may show FGC's real-time data under these terms is for the deployer to check.
+   - Attribution: "Font: Ferrocarrils de la Generalitat de Catalunya (FGC), dadesobertes.fgc.cat".
+   - Changes: none to values; FGC delays are derived by us (predicted − scheduled) and labelled so.
+
+
+4. AMB — Àrea Metropolitana de Barcelona
+   --------------------------------------
+   Static timetable: AMB rows come from the ATM aggregated GTFS (entry 1).
+   Real-time (GTFS-RT, no key): TripUpdates https://www.ambmobilitat.cat/transit/trips-updates/trips.bin
+   and ServiceAlerts https://www.ambmobilitat.cat/transit/alerts/alerts.bin.
+   Dataset page ("GTFS real-time bus service", publisher AMB Informació):
+   https://www.amb.cat/en/web/area-metropolitana/dades-obertes/cataleg/detall/-/dataset/gtfs-real-time-bus-service/6332347/11692
+   Licence stated there: "Autorització segons Llei 37/2007" (Spanish law 37/2007 on the reuse of
+   public-sector information); legal notice https://www.amb.cat/web/area-metropolitana/dades-obertes/avis-legal
+   Conditions of use: https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us (read 2026-12-12
+   and 2026-12-14 through a summarising fetch; the phrases below are as reported there, not checked
+   word for word against the page):
+   - "Que se'n citi la font" — cite the source: "Font: Àrea Metropolitana de Barcelona (AMB)".
+   - "Que el contingut de la informació no sigui alterat" / "Que no es desnaturalitzi el sentit de la
+     informació". What the server does: alert text is only decoded from HTML character
+     references to plain characters (e.g. "Pla&ccedil;a" → "Plaça"); words are not changed. AMB
+     delays are derived by us (predicted − scheduled) and labelled so.
+   - "Que s'esmenti la data de l'última actualització" — every real-time answer carries the feed's
+     own timestamp.
+
+
+5. TMB — Transports Metropolitans de Barcelona
+   --------------------------------------------
+   Static timetable: TMB rows come from the ATM aggregated GTFS (entry 1).
+   Real-time bus arrivals: TMB iTransit API (api.tmb.cat/v1/itransit; legacy iBus as fallback);
+   metro arrivals: TMB i-Metro (api.tmb.cat/v1/itransit/metro); metro and bus service alerts:
+   api.tmb.cat/v1/alerts (channel WEB). All keyed. Terms: https://developer.tmb.cat/docs/terms-conditions (read 2026-12-12): a free,
+   non-exclusive licence to reuse TMB database contents. The client must:
+   - "Citar la font dels continguts i la data de la darrera actualització" — cite the source and the
+     last-update time: every TMB answer is labelled "source: TMB". Arrival answers carry TMB's own
+     response timestamp; the alerts API publishes none, so alert answers carry the time they were
+     fetched.
+   - "No alterar ni desnaturalitzar els continguts" — predictions are passed on as published
+     (seconds-to-arrival recomputed from TMB's absolute time; entries of other operators are left out,
+     not relabelled).
+   - "Reutilitzar els continguts únicament i exclusivament per a l'aplicació i/o servei indicat a la
+     sol·licitud" — keys are issued per registered application ("Per a cada aplicació, s'hauran
+     d'obtenir unes claus d'autorització"): each deployment must register its own and set
+     TMB_APP_ID / TMB_APP_KEY in the server environment. No key is included here.
+   Test fixtures: the public TMB tests use payloads invented from the published formats (entry 7).
+   No TMB response, real or derived, is part of the public release, and the public docs give
+   TMB's measured results as outcomes only (no TMB-derived counts or alert/line/stop pairings).
+
+
+6. Municipal boundaries — Institut Cartogràfic i Geològic de Catalunya (ICGC)
+   --------------------------------------------------------------------------
+   Used only by `npm run coverage:geo` to build the geographic coverage inventory in docs/coverage/;
+   the server does not use it. Layer "Divisions administratives, municipis 1:50.000" from the ICGC
+   WFS (https://geoserveis.icgc.cat/servei/catalunya/divisions-administratives/wfs, layer
+   divisions_administratives_municipis_50000), downloaded 2026-12-13 (sha256 d27b31e0…).
+   The boundary file itself is not committed; docs/coverage/ carries municipality, comarca and
+   province names and codes taken from it.
+   Licence: Creative Commons Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/
+   - Attribution: "Font: Institut Cartogràfic i Geològic de Catalunya (ICGC)".
+   - Changes: none; only names and codes are copied, geometry is used to place stops.
+
+
+7. Synthetic data
+   --------------
+   test/fixtures/region-demo/ is an invented feed (no real source). test/fares/synthetic-network.ts
+   generates an invented fare network. Payloads in the FGC and TMB formats written inside the
+   tests (e.g. test/realtime/synthetic-adapters.test.ts) are invented from the published formats:
+   their ids, names, times and texts are not taken from any response.

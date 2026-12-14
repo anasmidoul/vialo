@@ -1,0 +1,217 @@
+# Data licensing record — what this repository may carry
+
+This file records, for each data source, what its published terms say about redistributing data
+in a repository like this one, and what the project decided. It is a reading of public pages by a
+contributor, **not legal advice and not a legal conclusion**. Where the terms do not answer the
+question clearly, the data was removed from the public tree (the conservative default).
+
+Terms were read on **2026-12-14** (pages linked below). Quotes are short excerpts; read the full
+pages before relying on them.
+
+Two kinds of statement are kept apart:
+
+- **VERIFIED** — the publisher's own page states the permission in so many words.
+- **UNRESOLVED** — the terms are silent, conditional or contradictory on the question; any answer
+  would be an interpretation. Data in this group is **not** in the public tree.
+
+## Runtime use and redistribution are separate questions
+
+This record is about what **this repository** may carry. The server itself does not redistribute
+data: whoever runs it downloads the timetables (`npm run ingest`) and fetches the live feeds from
+the publishers, under the publishers' terms, for their own deployment. So an operator whose
+fixtures are kept out of the public tree (ATM, FGC, TMB, AMB) still works at runtime, and every
+answer credits its sources. Whether a particular deployment meets each publisher's terms is for
+its deployer to check; Vialo being free and non-commercial does not by itself settle that.
+
+## Summary
+
+| Source | Redistribution of copied / extracted rows | Public tree | Maintainer-only (not published) |
+|---|---|---|---|
+| Renfe Cercanías (static GTFS + GTFS-RT) | **VERIFIED** (CC BY 4.0 on the dataset pages; portal terms list copy, distribution, modification, extraction) | `test/fixtures/gtfs-slice/renfe-cercanias/`, `test/fixtures/rt/renfe_*.pb`, `test/fixtures/rt/static-rows/base/renfe/` | — |
+| ATM aggregated GTFS (via the Spanish NAP) | **UNRESOLVED** | none | `test/maintainer/fixtures/restricted/gtfs-slice/atm/`, `…/atm-fares/`, `…/rt/static-rows/base/atm/`, `…/rt/static-rows/amb/`, `…/rt/static-rows/tmb/` |
+| FGC GTFS-RT | **UNRESOLVED** (two FGC pages conflict) | none | `test/maintainer/fixtures/restricted/rt/fgc_*.pb` |
+| TMB (APIs; synthetic responses keeping real pairings and counts) | **UNRESOLVED** | none | `test/maintainer/fixtures/restricted/tmb-synthetic/`, `…/rt/static-rows/tmb/served-by.json` |
+| AMB (GTFS-RT; synthetic feeds keeping real references) | **UNRESOLVED** | none | `test/maintainer/fixtures/restricted/rt/amb_synthetic_*.pb` |
+| ICGC municipal boundaries | not redistributed (only names and codes in `docs/coverage/`) | `docs/coverage/` (names, codes) | the boundary file is never committed |
+| Synthetic data written for the tests | no third-party data | `test/fixtures/region-demo/`, `test/fares/synthetic-network.ts`, inline payloads in tests | — |
+
+The maintainer-only paths are tracked in the development repository but are excluded from the
+public candidate (see [release-checklist.md](release-checklist.md)), together with
+`test/maintainer/`, `docs/reviews/` and `docs/transcripts/` (recorded tool answers built from
+ATM, FGC, TMB and AMB data).
+
+## 1. Renfe Cercanías — Renfe Operadora
+
+- **Terms:** dataset pages [horarios-cercanias](https://data.renfe.com/dataset/horarios-cercanias),
+  [horarios-viaje-cercanias](https://data.renfe.com/dataset/horarios-viaje-cercanias),
+  [incidencias-avisos](https://data.renfe.com/dataset/incidencias-avisos) state
+  "Licencia: Creative Commons Attribution 4.0". Portal legal page: https://data.renfe.com/legal.
+- **Redistribution — VERIFIED.** The legal page allows commercial and non-commercial reuse and
+  lists copying, dissemination, modification, adaptation, extraction, reordering and combination,
+  with a worldwide grant of reproduction, distribution and transformation. CC BY 4.0 allows sharing
+  and adapting.
+- **Modified / extracted datasets — VERIFIED** (same wording).
+- **Attribution:** "Origen de los datos: Renfe Operadora"; state the update date of the data;
+  indicate changes (CC BY 4.0).
+- **Restrictions:** do not distort the meaning; do not suggest Renfe endorses the use; keep the
+  metadata (update date); Renfe excludes liability.
+- **Open point (interpretation):** the legal page does not itself name CC BY; the dataset pages do.
+  Both list the kinds of reuse made here (copying, distribution, extraction), so the difference does not change the decision.
+- **Files:** `test/fixtures/gtfs-slice/renfe-cercanias/` (subset of Rodalies lines R2, R2N, R2S,
+  R4, RT2, rows unmodified; see `test/fixtures/gtfs-slice/README.md`), `test/fixtures/rt/renfe_*.pb`
+  (6 snapshots of Renfe's national Cercanías GTFS-RT feeds, every núcleo, unmodified) and
+  `test/fixtures/rt/static-rows/base/renfe/` (the Rodalies `51T…` static rows those snapshots
+  reference, unmodified). Changes made: selection of rows only.
+
+## 2. ATM aggregated GTFS (incl. GTFS-Fares v2), obtained through the Spanish NAP
+
+Two sets of terms apply.
+
+**a) NAP licence** — https://nap.transportes.gob.es/licencia-datos
+
+- Allows commercial and non-commercial reuse, including copying, dissemination, modification and
+  extraction (VERIFIED for the NAP licence itself).
+- Data shared onwards go under "el mismo tipo de licencia"; derived works that add value "pueden
+  ofrecerse bajo licencias diferentes".
+- Attribution: cite MITRAMS and say whether the data are raw or processed; on digital platforms
+  show "Powered by MITRAMS" linking to https://www.transportes.gob.es/; keep update metadata; no
+  endorsement; do not distort.
+- Its final paragraph says the original source's own licence also applies, and the more
+  restrictive one prevails. That sends the question to ATM's conditions.
+
+**b) ATM / T-mobilitat open-data conditions** — https://t-mobilitat.cat/web/t-mobilitat/condicions-dades-obertes
+
+- Grants free reuse under Llei 37/2007 and Llei 19/2014.
+- Obligations: "El contingut de la informació no pot ser alterat"; "No es pot desnaturalitzar el
+  sentit de la informació"; cite the source; state the date of the last update.
+- Creative Commons is mentioned only conditionally (when a dataset says so); no licence is named
+  for the GTFS feed, and the catalogue entry could not be read.
+- No explicit clause on publishing copies or extracts, or on commercial use. Liability disclaimer.
+
+- **Redistribution of copied rows — UNRESOLVED.** The NAP licence permits it, but defers to the
+  more restrictive source terms; ATM's terms neither grant nor refuse it explicitly.
+- **Modified / extracted datasets — UNRESOLVED** (ATM forbids altering content; whether a subset
+  of unmodified rows is "altered" is an interpretation).
+- **Attribution (runtime, when the server uses ATM data):** the MITRAMS and ATM lines in
+  [NOTICE](../NOTICE), shown in each answer's `attribution` list (see below).
+- **Decision:** every ATM-derived fixture moved to `test/maintainer/fixtures/restricted/`: the ATM
+  GTFS subset and the full `stop_areas.txt`, the FGC, AMB and TMB static rows (all come from the ATM
+  feed) and `served-by.json` (computed from it). The tests that need them run only in the
+  maintainer suite; the public suite uses the Renfe subset and synthetic data instead.
+
+## 3. FGC GTFS-RT — Ferrocarrils de la Generalitat de Catalunya
+
+- The portal's dataset metadata (trip-updates, alerts, vehicle-positions and gtfs_zip datasets on
+  https://dadesobertes.fgc.cat) states "Creative Commons Attribution License 4.0 (cc-by 4.0)",
+  attribution "Ferrocarrils de la Generalitat de Catalunya".
+- The portal's "Termes i condicions" link leads to https://www.fgc.cat/avis-legal/, which forbids
+  modification, copying, reproduction, distribution and transformation without authorisation and
+  allows only private, non-commercial downloads; it says it applies to information obtained through
+  FGC's websites.
+- **Redistribution — UNRESOLVED.** The two FGC pages say opposite things, and whether the legal
+  notice covers the open-data portal is an interpretation.
+- **Attribution (runtime):** "Font: Ferrocarrils de la Generalitat de Catalunya (FGC),
+  dadesobertes.fgc.cat".
+- **Decision:** the six recorded FGC snapshots moved to the maintainer tree. Synthetic FGC-shaped
+  payloads (`test/realtime/synthetic-adapters.test.ts`) cover the fetch path publicly.
+- **Also open for deployers:** the server fetches FGC data at runtime. Whether a given deployment
+  may show it under these terms is the deployer's question.
+
+## 4. TMB — Transports Metropolitans de Barcelona
+
+- **Terms:** https://developer.tmb.cat/docs/terms-conditions. Clause 4 grants a non-exclusive
+  licence to reproduce, distribute, communicate publicly and make derivative works, covering static
+  GTFS and real-time API data; reuse is limited "únicament i exclusivament per a l'aplicació i/o
+  servei indicat a la sol·licitud"; do not alter or distort; cite the source and last update date
+  in the application. Clause 6: termination and indemnity. Nothing about test fixtures or public
+  repositories. `developer.tmb.cat/data` needs a login and was not read.
+- **Redistribution of the synthetic fixtures — UNRESOLVED.** The responses in
+  `tmb-synthetic/` are invented, but they keep which real lines and stops each alert named and how
+  many entries the real responses had. Whether those pairings and counts are TMB content limited to
+  the registered application is an interpretation.
+- **Attribution (runtime):** "Font: TMB", with TMB's response time (arrivals) or the fetch time
+  (alerts).
+- **Derived counts and pairings in the docs — UNRESOLVED, removed.** The measured TMB results
+  (alert selectors matched per feed, alerts and buses per response, which alert named which line or
+  stop) were in the public docs and in the coverage baseline. On 2026-12-14 they were replaced by
+  outcomes only ("metro alerts passed the 90% gate, bus alerts did not"), in
+  `src/regions/catalonia.coverage-baseline.json`, `src/regions/catalonia.ts`, the README,
+  `docs/realtime-sources.md`, `docs/entity-resolution.md` and `docs/tmb-credentials.md`.
+  `test/realtime/review3-low.test.ts` (L11) checks that none comes back into the baseline or the
+  operator text the server shows; the docs were checked by hand on 2026-12-14. The measured counts
+  stay pinned on the real data by the maintainer suite.
+- **Decision:** `tmb-synthetic/` and the TMB static rows moved to the maintainer tree. Public tests
+  of the TMB parsers use payloads written from the published format with invented lines and stops
+  (`test/realtime/review3-low.test.ts`, `test/realtime/synthetic-adapters.test.ts`,
+  `test/realtime/service.test.ts`). Real TMB captures were never public.
+
+## 5. AMB — Àrea Metropolitana de Barcelona
+
+- **Terms:** https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us: free reuse
+  under Llei 37/2007, CC BY 4.0 by default, CC BY-ND 4.0 for third-party data; do not alter or
+  distort; cite the source and the date of the last update. The GTFS-RT dataset page states
+  "Autorització segons Llei 37/2007". (Read through a summarising fetch, not quoted verbatim.)
+- **Redistribution of the synthetic feeds — UNRESOLVED.** `amb_synthetic_*.pb` invent every
+  prediction and text but keep real trip, route and stop references, which resolve against AMB rows
+  taken from the ATM feed (section 2).
+- **Attribution (runtime):** "Font: Àrea Metropolitana de Barcelona (AMB)".
+- **Decision:** moved to the maintainer tree with the AMB static rows. An AMB alert quoted as an
+  example in the README (its stop and the lines its text named) was replaced by a generic example.
+  No AMB real-time observations are published either: the coverage baseline and
+  `docs/entity-resolution.md` give AMB's results as outcomes (status `verified-trip-level`, no
+  counts, rates, delays or feed times; guarded by `test/coverage/amb-outcomes.test.ts`).
+
+## 6. ICGC municipal boundaries
+
+- CC BY 4.0, attribution "Font: Institut Cartogràfic i Geològic de Catalunya (ICGC)", as recorded
+  in [NOTICE](../NOTICE) on 2026-12-13 (the licence page was not re-read on 2026-12-14). The
+  boundary file downloaded again on 2026-12-14 was byte-identical (sha256 `d27b31e0…`). It is not
+  committed; `docs/coverage/` carries municipality, comarca and province names and codes.
+
+## 7. Derived figures in the public tree
+
+The public tree holds no third-party rows or captures other than Renfe's, but it does hold figures
+this project computed from ATM and FGC data (AMB: outcomes only, section 5; TMB: section 4):
+
+- `docs/coverage/`: per municipality and operator, counts of stops and routes and support levels,
+  computed from the ingested store (ATM + Renfe) and ICGC boundaries. Configured operators are
+  named; every other agency appears only by its ATM agency id, because some agency names in the
+  ATM feed are names of private individuals (sole-trader licence holders). No GTFS rows,
+  coordinates or timetables. Generated from store `90687bd97997` (the file ingested on 2026-12-12);
+  `npm run coverage:geo -- --check` reproduces it exactly from that file. Regenerated by `npm run coverage:geo`; can be left out of
+  the public tree without breaking the build or the tests.
+- `src/regions/catalonia.coverage-baseline.json` and the tables in `docs/entity-resolution.md`
+  and `docs/realtime-sources.md`: how many real-time trips, stops, stop-time updates and alert
+  selectors of Rodalies and FGC matched the timetable, and the live share of running service.
+  The server reports the baseline in `coverage_report`.
+- Other figures in `docs/entity-resolution.md` measured on ATM and FGC data: the number of FGC
+  alert selectors of one form in a recorded snapshot.
+- Stop ids, stop names and line names from the ATM feed used as examples in docs and code
+  comments (e.g. `TMB_2.108.698907`, "Gran Via - Bilbao").
+
+Real-time values from FGC captures (trip ids, predicted times, delays of single trips) are not
+reproduced in the public docs, and no AMB real-time observation is.
+
+Whether publishing such figures needs anything beyond the attribution above is **UNRESOLVED**.
+They are kept public pending the maintainer's decision. TMB's are the exception: its terms limit
+reuse to the registered application, so its counts and pairings were removed (section 4).
+
+## Runtime attribution
+
+The terms ask that the source (and the update date) be cited where the data is shown. An MCP
+server cannot see where its answers end up, so:
+
+1. Every tool answer carries `attribution`: the credit lines (NOTICE wording) of every feed of the
+   timetable store the answer was computed with (store-wide: an answer may draw on stop names,
+   lines or fares of any of them), and of each operator whose real-time payload was fetched for
+   it, even when that payload was then judged stale or unmatched. Error answers the server builds
+   carry them too; arguments the MCP SDK rejects before the tool runs (schema validation) get the
+   SDK's plain error, with no credits, because no data was used.
+   Input the client sent and the answer echoes back is not read. Update dates are already in each answer's provenance
+   (`sourceLastModified`, `feedTimestamp`). Configured per region (`RegionConfig.attribution`);
+   built in `src/mcp/attribution.ts`; tested in `test/mcp/attribution.test.ts`.
+2. The server instructions ask agents to show those lines wherever the answer's data is shown.
+3. Deployers should also show the full NOTICE wording, including "Powered by MITRAMS" with its link,
+   on a page their users can reach (README, "If you deploy this server").
+
+No attribution requirement beyond the quoted terms was added.

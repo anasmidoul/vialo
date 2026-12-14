@@ -1,0 +1,7 @@
+stop_id,stop_code,stop_name,stop_lat,stop_lon,location_type,parent_station
+CEN,,Central Station,38.71000,-9.14000,1,
+CEN1,101,Central Station,38.71005,-9.14005,0,CEN
+RIV,102,Rio Square,38.71500,-9.14500,0,
+PAR,103,Park Gate,38.72000,-9.15000,0,
+MON,104,Hill Top,38.72500,-9.15500,0,
+BCH,105,Beach Road,38.73000,-9.16000,0,

@@ -1,0 +1,423 @@
+/**
+ * Region configuration — the seam that keeps region specifics out of the core.
+ *
+ * Adding a region = adding a RegionConfig (plus, optionally, an operator real-time adapter
+ * if its feed format is new). Nothing in src/store, src/fares, src/journey, src/realtime
+ * (except adapters) may reference a specific region, operator or product id.
+ */
+
+/** How to authenticate to a source. Secrets are ALWAYS read from environment variables. */
+export type AuthConfig =
+  | { kind: "none" }
+  /** Values appended as query parameters, e.g. TMB `app_id`/`app_key`. */
+  | { kind: "query"; params: Array<{ name: string; envVar: string }> }
+  /** Value sent as an HTTP header. */
+  | { kind: "header"; header: string; envVar: string; prefix?: string };
+
+/** Where a static GTFS bundle comes from. */
+export type StaticSource =
+  | { kind: "url"; url: string; auth: AuthConfig }
+  /** A local zip or extracted directory, path read from env var (lets users point at a NAP download). */
+  | { kind: "local-env"; envVar: string };
+
+export interface StaticFeedConfig {
+  id: string;
+  description: string;
+  /** Ordered list of sources; ingestion uses the first that works. */
+  sources: StaticSource[];
+  /**
+   * Prefix applied to every id in this feed (stop, trip, route, service, agency, shape, area...).
+   * null = ids are already globally unique (e.g. ATM's operator-prefixed ids).
+   */
+  idPrefix: string | null;
+  /** Trim whitespace in headers and values (Renfe pads fields with spaces). */
+  trimFields: boolean;
+  /** Keep only routes whose (un-prefixed) route_id matches this regex; null = all. */
+  includeRouteIdPattern: string | null;
+  /** Drop all trips/routes of these (as-ingested, i.e. prefixed) agency ids; their stops are kept. */
+  excludeAgencyIds: string[];
+  /** Ingest GTFS-Fares v2 tables from this feed. */
+  hasFares: boolean;
+  /** Human-readable reason for include/exclude rules (surfaced in coverage reports). */
+  filterRationale: string | null;
+}
+
+export type RealtimeFeedKind = "trip-updates" | "alerts" | "vehicle-positions" | "stop-arrivals";
+
+export type RealtimeTransport =
+  /** Plain URL returning GTFS-RT protobuf. */
+  | { kind: "gtfs-rt-url"; url: string }
+  /** Opendatasoft dataset whose current file URL must be resolved via the records API (hash URLs change). */
+  | { kind: "opendatasoft-file"; portal: string; dataset: string }
+  /** Operator-specific REST API handled by a named adapter. */
+  | { kind: "rest"; baseUrl: string }
+  /** Endpoint not (yet) verified; the adapter must report no-data with this reason. */
+  | { kind: "unverified"; note: string };
+
+export interface RealtimeFeedConfig {
+  id: string;
+  operatorId: string;
+  kind: RealtimeFeedKind;
+  /** Adapter name registered in src/realtime/adapters/index.ts. */
+  adapter: string;
+  transport: RealtimeTransport;
+  auth: AuthConfig;
+  /** Cache TTL, matched to the feed's observed cadence. */
+  ttlSeconds: number;
+  /** A payload whose feed timestamp is older than this is reported as stale (scheduled-only). */
+  staleAfterSeconds: number;
+  /** Source label shown in provenance. */
+  sourceLabel: string;
+  /**
+   * Regex with ONE capture group extracting an informal platform hint from vehicle labels
+   * (operator-specific, non-standard; e.g. Renfe "PLATF.(6)"). null/absent = no hint parsed.
+   */
+  vehicleLabelPlatformPattern?: string | null;
+  /** File-name prefix of recorded snapshots of this feed, used by real-time replay mode. */
+  replayFilePrefix?: string | null;
+  /** Set only by replay mode: data comes from recorded snapshots, not the live source. */
+  replayActive?: boolean;
+  /**
+   * How the feed encodes alert text. "html-entities": the publisher escapes text as HTML entities
+   * (e.g. "&agrave;", "&#39;"); they are decoded once to plain text. Absent/"plain" = used as is.
+   */
+  alertTextEncoding?: "plain" | "html-entities";
+  /**
+   * Static stops this feed covers, by stop-id prefix (e.g. one stop-arrivals feed for an operator's
+   * metro platforms, another for its bus stops). Stop-code lookups of the feed only consider these
+   * stops, and a stop-level request for a static stop goes to the operator's feed whose prefixes
+   * match it. Absent = every stop of the operator.
+   */
+  stopIdPrefixes?: string[];
+  /**
+   * Structured (non-GTFS-RT) alert feeds: how each selector scope named by the adapter maps onto
+   * static ids — lines join on route short_name among routes with these id prefixes, stops on
+   * stop_code among stops with these id prefixes.
+   */
+  entityScopes?: Record<
+    string,
+    {
+      routeIdPrefixes: string[];
+      stopIdPrefixes: string[];
+      /**
+       * When a station code is not a static stop_code, accept the one stop (within the prefixes) whose
+       * name equals the published name exactly (accents/case folded) AND that the resolved line serves.
+       * Only for sources whose codes are known to follow another scheme; otherwise the entity stays unresolved.
+       */
+      nameAndLineFallback?: boolean;
+      /**
+       * Stop-code registry shared with other id namespaces (e.g. a metropolitan registry used by two
+       * bus operators): when a code is not a stop_code of `stopIdPrefixes`, accept the one stop within
+       * these prefixes that has the SAME stop_code AND the same published name (accents/case folded).
+       * Only for registries measured to be shared; a code or name mismatch stays unresolved.
+       */
+      sharedCodeFallback?: { stopIdPrefixes: string[] };
+    }
+  >;
+  /**
+   * Short label for one of several feeds of the same kind of an operator (e.g. "metro", "bus"), used
+   * in answers to tell them apart ("TMB — metro alerts"). Absent for an operator's only feed.
+   */
+  scopeLabel?: string;
+  /**
+   * "feed-timestamp" (default): freshness comes from the source's own timestamp; a payload without
+   * one is not used as live. "fetch-time": an on-demand API whose answer IS the source's current
+   * state and which publishes no data timestamp; age is counted from the fetch and the answer says so.
+   */
+  freshness?: "feed-timestamp" | "fetch-time";
+}
+
+/** How real-time ids of an operator map onto static ids. Documented and measured per operator (M1). */
+export interface ResolutionConfig {
+  /** Static trip id = tripIdPrefix + rt trip_id; null = trips unresolvable. */
+  tripIdPrefix: string | null;
+  /** Static stop id = stopIdPrefix + rt stop_id; null = stops unresolvable. */
+  stopIdPrefix: string | null;
+  /** Real-time stop keys are user-facing stop codes (static stop_code), not stop ids. */
+  stopMatchByCode: boolean;
+  /** "delay-field": StopTimeEvent.delay is authoritative. "absolute-times": delay = predicted - scheduled. */
+  delaySemantics: "delay-field" | "absolute-times";
+  /** Short human description of the strategy (shown in coverage reports). */
+  strategy: string;
+  /** Static route id = routeIdPrefix + rt route_id (alerts' informed entities); null/absent = routes unresolvable. */
+  routeIdPrefix?: string | null;
+  /**
+   * Region scope for national / multi-region feeds. Entities outside it are dropped BEFORE resolution
+   * and counted as out-of-scope (they are not resolution failures). null/absent = everything in scope.
+   */
+  rtScope?: {
+    /** Regex an RT trip_id must match to be in scope; null = all trips. */
+    tripIdPattern: string | null;
+    /** Regex an RT route_id must match to be in scope; null = all routes. */
+    routeIdPattern: string | null;
+    /**
+     * A stop-only selector (no trip/route) whose stop is absent from the store counts as out of scope.
+     * Only sound when the store holds every in-region stop of the operator.
+     */
+    stopOnlyOutsideStoreIsOutOfScope: boolean;
+  } | null;
+  /**
+   * Minimum per-snapshot resolution rate (0..1). Below it a snapshot degrades to scheduled-only with
+   * reason "low-resolution-rate" (guards against silent id-scheme changes, e.g. FGC republishes).
+   * Absent = 0.9.
+   */
+  minResolutionRate?: number;
+  /** Minimum stop-time-update match rate (0..1) per snapshot; absent = minResolutionRate. */
+  minStopTimeUpdateMatchRate?: number;
+}
+
+export interface OperatorConfig {
+  id: string;
+  name: string;
+  /** Static id prefixes owned by this operator (stop/trip/route ids start with one of these). */
+  staticIdPrefixes: string[];
+  /**
+   * Static agency ids (as ingested) owned by this operator. When set, a route is attributed through
+   * its agency_id first; id prefixes are the fallback (needed when feeds are not namespaced).
+   */
+  agencyIds?: string[];
+  /** Ids of real-time feeds for this operator (empty = static only). */
+  realtimeFeedIds: string[];
+  resolution: ResolutionConfig | null;
+  /** Where riders buy titles (we never sell). */
+  purchaseChannel: { label: string; url: string } | null;
+  /** Statement shown when the operator has no live data at all. */
+  noRealtimeReason: string | null;
+}
+
+/** Usage semantics of a fare product — NOT part of GTFS-Fares v2, so it is region configuration. */
+export interface ProductSemantics {
+  /** Matches fare_product_id; plain string = exact, /regex/ = pattern. */
+  productIdPattern: string;
+  kind: "single" | "multi-trip" | "period-pass" | "day-pass";
+  /** Journeys included (multi-trip), null if unlimited. */
+  trips: number | null;
+  /** Validity in days (period/day passes, or multi-trip validity window), null if none. */
+  validityDays: number | null;
+  /** Number of people the title covers simultaneously (group titles), 1 otherwise. */
+  persons: number;
+  /** Personal/nominative title (cannot be shared). */
+  personal: boolean;
+  /**
+   * Eligibility needs ALL of these rider categories (the feed's rider_category_id is one of them).
+   * GTFS-Fares v2 gives each fare_products row one rider_category_id, so a title restricted to
+   * e.g. "under 30 AND large-family member" cannot be expressed in the feed. Omitted = only the
+   * feed's category.
+   */
+  requiresAllRiderCategories?: string[];
+  /**
+   * Several people may use the title at once (group/family titles). Costs are still computed for
+   * one rider and labelled as such.
+   */
+  multipersonal?: boolean;
+  notes: string;
+  sourceUrl: string;
+}
+
+/**
+ * A rider eligibility that the region's fare feed cannot express (e.g. "special-category large
+ * family"), referenced from ProductSemantics.requiresAllRiderCategories. Declared by the rider like
+ * a feed rider category.
+ */
+export interface ExtraEligibilityCategory {
+  riderCategoryId: string;
+  riderCategoryName: string;
+  eligibilityUrl: string | null;
+  /** Why this is not in the feed. */
+  reason: string;
+}
+
+export interface FareRegionConfig {
+  /** Static feed carrying the GTFS-Fares v2 tables. */
+  feedId: string;
+  products: ProductSemantics[];
+  /** Days per "month" used for monthly-equivalent cost of period passes. */
+  daysPerMonth: number;
+  /** Product ids excluded from recommendation (e.g. group titles when travelling alone) with reasons. */
+  notes: string[];
+  /** Explicit out-of-scope fares statement. */
+  outOfScope: string[];
+  /** Eligibility categories not encoded in the fare feed. */
+  extraEligibilityCategories?: ExtraEligibilityCategory[];
+  /**
+   * How to resolve the places where GTFS-Fares v2 is ambiguous or where the region's feed departs
+   * from a strict reading. Omitted = strict spec defaults (see FARE_MATCHING_DEFAULTS in
+   * src/fares/engine.ts). Each choice is justified per region in docs/fares.md.
+   */
+  matching?: Partial<FareMatchingConfig>;
+}
+
+/** Interpretation switches for the GTFS-Fares v2 engine. See docs/fares.md. */
+export interface FareMatchingConfig {
+  /**
+   * Meaning of an empty fare_leg_rules.network_id / from_area_id / to_area_id.
+   * "auto" (spec): wildcard ("does not affect matching") when the file has a rule_priority column
+   * (detected as: any rule has a non-null rulePriority), otherwise "exclusive".
+   * "wildcard": always matches any value. "exclusive": matches only when no rule matches the value explicitly.
+   */
+  emptyFieldSemantics: "auto" | "wildcard" | "exclusive";
+  /**
+   * Which matching rules compete under rule_priority.
+   * "global" (strict spec): only the highest-priority matching rules survive.
+   * "network": competition only among rules with the same network_id.
+   * "product-name": competition only among rules whose fare products share fare_product_name
+   * (priority picks WHICH variant of the same title applies, e.g. a 1-zone T-Casual instead of 2-zone).
+   */
+  rulePriorityScope: "global" | "network" | "product-name";
+  /** Spec: joined legs must share the interchange station unless the join rule names stops. */
+  joinRequiresSameStop: boolean;
+  /**
+   * When true, a fare_leg_join_rules merge is only kept while the merged leg stays within the
+   * duration_limit / transfer_count of the self-transfer rule (from=to leg group) of the merged
+   * leg's matched leg groups. Not in the spec (joins have no time limit there).
+   */
+  joinsRespectTransferWindow: boolean;
+  /**
+   * When true, products configured as kind "single" are priced per raw vehicle leg, never across
+   * joins or transfers (non-integrated single tickets).
+   */
+  singleTicketsPerVehicleLeg: boolean;
+  /**
+   * Regex with one capture group extracting the zone count from a leg_group_id (e.g. "^Z(\\d+)_").
+   * null = zone counts are not derivable (recommendation by zones unavailable; O/D still works).
+   */
+  legGroupZonesPattern: string | null;
+  /**
+   * Network membership for routes absent from route_networks.txt (e.g. routes ingested from a
+   * different feed). Applied only when the route has no explicit network. Patterns as in ProductSemantics.
+   */
+  routeNetworkFallbacks: Array<{ routeIdPattern: string; networkId: string; reason: string }>;
+  /**
+   * Zone span of a joined (fare_leg_join_rules) leg. "first-to-last" (spec): first origin → last
+   * destination. "first-origin-max": the max zone count from the FIRST origin to each joined leg's
+   * destination (an out-and-back still counts its farthest point); later boarding points are only
+   * reported in a note. Needs legGroupZonesPattern. See docs/fares.md.
+   */
+  joinedLegZoneSpan: "first-to-last" | "first-origin-max";
+}
+
+/**
+ * Stop-name search vocabulary of a region. Tokens are compared after the generic normalization:
+ * lower case, accents stripped, every non-alphanumeric character a separator (a middle dot inside
+ * a word, as in "l·l", is dropped instead). Write keys and values in that normalized form.
+ */
+export interface StopNameVocabulary {
+  /**
+   * Token → canonical token, applied to stop names and queries alike, e.g. abbreviations and
+   * spelling variants ("av" → "avinguda", "plaza" → "placa").
+   */
+  folds: Record<string, string>;
+  /**
+   * Canonical tokens that do not identify a place by themselves ("street", "station", articles,
+   * prepositions). They are optional in a query and only rank matches, so "Square X" also finds "X".
+   */
+  genericTokens: string[];
+}
+
+export interface PlannerConfig {
+  walkSpeedMps: number;
+  /** Straight-line distance multiplier approximating street detours. */
+  walkDetourFactor: number;
+  /** Synthesize walking transfers between stops within this radius (m). */
+  footpathRadiusM: number;
+  /** Cap on synthesized neighbours per stop (keeps graph bounded). */
+  footpathMaxNeighbours: number;
+  /** Minimum change time added at an interchange (s). */
+  minTransferSeconds: number;
+  /** Max walk to/from origin/destination coordinates (m). */
+  accessRadiusM: number;
+  maxTransfers: number;
+  /** Search horizon after requested departure (s). */
+  searchWindowSeconds: number;
+}
+
+export interface RegionConfig {
+  id: string;
+  name: string;
+  timezone: string;
+  /** [minLon, minLat, maxLon, maxLat] */
+  bbox: [number, number, number, number];
+  /**
+   * Preferred languages for operator free text (alert headers/descriptions), best first, as BCP-47
+   * codes matching GTFS-RT TranslatedString languages. Text in none of them falls back to any language.
+   */
+  languages?: string[];
+  /**
+   * Language-specific vocabulary for stop-name search (abbreviation folds and generic tokens).
+   * Applied at ingest (the full-text index is built from folded names) AND at query time; the
+   * store records the vocabulary it was built with and searches with that same one, so changing
+   * it requires a re-ingest (it is part of the store version). Absent = no folding, no generic tokens.
+   */
+  stopNameVocabulary?: StopNameVocabulary;
+  staticFeeds: StaticFeedConfig[];
+  realtimeFeeds: RealtimeFeedConfig[];
+  operators: OperatorConfig[];
+  fares: FareRegionConfig | null;
+  planner: PlannerConfig;
+  /**
+   * Measured (M1) real-time coverage baseline for THIS region (written by
+   * scripts/measure-coverage.ts --region <id>). null/absent = never measured.
+   */
+  realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
+  /**
+   * Source credits the publishers' terms ask for (see NOTICE). Each tool answer lists the entries
+   * whose static feed answered or whose operator's real-time data was fetched. Absent = none.
+   */
+  attribution?: SourceAttribution[];
+}
+
+/** One publisher's credit line, attached to the answers that used its data. */
+export interface SourceAttribution {
+  id: string;
+  /** The wording the publisher's terms ask for (from NOTICE). */
+  text: string;
+  url: string | null;
+  /** Credited when the answer's static provenance lists one of these feeds. */
+  staticFeedIds: string[];
+  /** Credited when the answer carries real-time data fetched from one of these operators' feeds. */
+  realtimeOperatorIds: string[];
+}
+
+export interface CoverageCount {
+  resolved: number;
+  total: number;
+  rate: number | null;
+}
+
+/** Measured baseline coverage of one operator in one region. */
+export interface OperatorCoverageBaseline {
+  operatorId: string;
+  /**
+   * "measured": trip-level join measured live. "verified-stop-level": stop-level sources checked
+   * against real responses (see `verification`); there is no trip-level live share to measure.
+   * "verified-trip-level": trip-level join checked against real responses, published as outcomes
+   * only (no counts), for publishers whose data may not be republished as observations.
+   */
+  status: "measured" | "unverified" | "no-realtime" | "verified-stop-level" | "verified-trip-level";
+  measuredAt: string | null;
+  snapshots: number;
+  trips: CoverageCount;
+  stops: CoverageCount;
+  stopTimeUpdates: { matched: number; total: number; rate: number | null };
+  alertInformedEntities: CoverageCount;
+  /** Of static trips scheduled to be running at fetch time, how many had a TripUpdate. */
+  liveShareOfRunningService: { withUpdate: number; running: number; rate: number | null };
+  /** Same, split by GTFS route_type (as a string key, e.g. "2"). */
+  liveShareByRouteType?: Record<string, { withUpdate: number; running: number; rate: number | null }>;
+  notes: string[];
+  /** Evidence for the "verified-*" statuses: which real responses were checked, and the outcome. */
+  verification?: {
+    verifiedAt: string;
+    sources: Array<{ feedId: string; sample: string; observed: string }>;
+  };
+}
+
+export interface RealtimeCoverageBaseline {
+  measuredAt: string | null;
+  regionId: string;
+  storeVersion: string | null;
+  /** Static feed content hashes the measurement ran against (StaticProvenance.feeds[].version). */
+  feedVersions?: Array<{ feedId: string; version: string }>;
+  method: string;
+  operators: OperatorCoverageBaseline[];
+}

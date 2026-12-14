@@ -1,0 +1,340 @@
+# Vialo
+
+**Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions. Every answer says how much of it is live, scheduled or unknown, and where it came from.
+
+- **Where it works today: Catalonia.** Broader coverage of Spain is planned; it is **not** available yet.
+- **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
+- **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB or any other transport provider. None of them endorses it.
+
+The npm package, the command and the MCP server name are `transit-mcp`, and its environment variables start with `TRANSIT_MCP_`; these technical names are unchanged.
+
+## What it solves
+
+An assistant asked "how do I get there, how much is it, and is it running?" usually has to guess. Vialo gives it ten tools over the official open timetables, the public live feeds and the official fare tables, and makes it say plainly what the data does not cover:
+
+- **Journeys** across the operators in the timetable (rail, metro, tram, buses), compared on time, transfers and fare.
+- **Fares** from the official GTFS-Fares v2 tables of the Barcelona integrated fare system, and the cheapest travel title for a monthly pattern.
+- **Disruptions, on demand**: a planned journey checked against live trip updates and alerts, with a re-plan when it is affected.
+- **Stops**: departure boards labelled live or scheduled, lines at a stop, nearby transport, alerts.
+
+## In two minutes: what is live, what is not
+
+| Operator | What you get | Without credentials |
+|---|---|---|
+| **Rodalies de Catalunya (Renfe)** | Verified live trip updates (delays, cancellations, skipped stops) and alerts | Live |
+| **FGC** | Verified live trip updates and alerts | Live |
+| **AMB metropolitan buses** | Verified live trip updates. Alerts are live only while the feed is fresh; it was found stale when checked on 2026-12-12 and 2026-12-13, and stale alerts are reported as not current | Live |
+| **TMB metro and bus** | Live **stop-level** arrivals and metro alerts with **your own free TMB key**. Journey planning on TMB stays scheduled-only (TMB publishes no trip-level real-time). TMB **bus alerts are not trusted as live**: when measured, they matched fewer than the 90% of references required | Scheduled only |
+| **TRAM (Trambaix, Trambesòs)** | **Not integrated.** A documented API exists but has not been verified ([docs/tram-access-request.md](docs/tram-access-request.md)) | Scheduled only |
+| **Every other operator in the timetable** (Sagalés, Alsina Graells, Teisa, Plana, the urban networks of Lleida, Girona, Tarragona, Reus and others) | Timetables only; no open real-time source was found | Scheduled only |
+
+"Verified" means checked against real responses on 2026-12-11 (Renfe, FGC) and 2026-12-12 (AMB, TMB). Publishers can change their feeds after that; each answer reports what it actually received.
+
+Also important:
+
+- **Fares cover only the Barcelona integrated system (`STI_Barcelona`).** Anywhere else, including Girona, Lleida and Camp de Tarragona, the fare is reported as unknown, never guessed.
+- **Disruption re-planning uses live trip updates only.** It does not route around alerts: an alternative can use a line an alert names, and the answer then says so.
+- **Journeys that combine several operators are experimental**, and every such answer says so.
+- **Walking times are straight-line estimates** (distance × 1.3 at 1.2 m/s) unless the operator publishes a transfer time. They are not street-routed.
+- **Location comes from the MCP host, not from the server.** The server has no access to your device. Coordinates are used only when the host passes them with `location_consent: true` for that request, and are never stored.
+
+## Honesty contract
+
+These rules are enforced in code and by tests:
+
+- No arrival time, delay or fare is ever invented. A missing value is reported as missing, with the reason.
+- Every real-time answer is labelled `live`, `scheduled-only` or `no-data`. Scheduled times are never presented as live. Times the server interpolated between timetable points are labelled as estimates.
+- Every real-time value carries provenance: operator, feed, when it was fetched, and the feed's own timestamp and age.
+- Journeys report confidence **per leg**, never as one blended number.
+- A trip with no live update counts as "no live information", not as "on time".
+- An ambiguous stop or place name returns candidates; the server never picks one silently.
+
+## Coverage across Catalonia
+
+Measured against the **947 municipalities** of the official boundaries of the Institut Cartogràfic i Geològic de Catalunya (ICGC), with the timetable store `90687bd97997` (ATM and Renfe downloads of 2026-12-11, ingested 2026-12-12) and a 7-day service window from 2026-12-12. `npm run coverage:geo -- --check` reproduces it from that store file and the ICGC boundary file. The service window starts on the ingest day. Re-ingesting the same downloads on another day keeps the store id but shifts the window, so the per-operator counts change. On 2026-12-14 the totals were unchanged. Full report by province, comarca and municipality: [docs/coverage/catalonia-coverage.md](docs/coverage/catalonia-coverage.md) (machine-readable: [catalonia-municipalities.json](docs/coverage/catalonia-municipalities.json)). Sources checked and not used: [docs/coverage/sources-audit.md](docs/coverage/sources-audit.md).
+
+Each municipality falls into one or more of these categories:
+
+- **Timetable coverage:** at least one stop in it has scheduled service in the window. Says nothing about how often.
+- **Live arrival coverage:** at least one of its stops is served by an operator with live trip updates (Rodalies, FGC, AMB), or by TMB stop-level arrivals (only with your TMB key).
+- **Live disruption coverage:** at least one of its stops is served by an operator with a live or partly live alert feed.
+- **Fare coverage:** at least one of its stops is in a zone of the Barcelona integrated fare system.
+- **No usable data:** none of the above.
+
+| | Municipalities | Timetable | Live arrivals | Disruption alerts | Fares | No usable data |
+|---|---:|---:|---:|---:|---:|---:|
+| **Catalonia** | **947** | **919 (97.0%)** | **194** | **203** | **340** | **28** |
+| Barcelona province | 311 | 308 | 103 | 105 | 296 | 3 |
+| Girona province | 221 | 212 | 29 | 29 | 26 | 9 |
+| Lleida province | 231 | 226 | 27 | 29 | 14 | 5 |
+| Tarragona province | 184 | 173 | 35 | 40 | 4 | 11 |
+
+So: timetables reach almost every municipality, but **live data reaches about one in five** (mainly where Rodalies, FGC or AMB run), and **fares about one in three**, almost all in the province of Barcelona. Several whole comarques have timetables but no live data at all (for example Alt Urgell, Pallars Sobirà, Pla de l'Estany, Baix Empordà, Garrotxa, Berguedà, Solsonès, Val d'Aran).
+
+**The 28 municipalities with no usable data:** Mont-ral (Alt Camp); la Vajol, Sant Mori (Alt Empordà); Orpí, Rubió (Anoia); Capafonts, l'Albiol, la Febró (Baix Camp); Fontanilles, Gualta (Baix Empordà); Guils de Cerdanya, Meranges, Urús (Cerdanya); Blancafort, Forès, Pontils, Senan, Vallclara (Conca de Barberà); Sales de Llierca (Garrotxa); Cabanabona, la Baronia de Rialb, Tiurana (Noguera); Santa Cecília de Voltregà (Osona); els Guiamets, la Torre de Fontaubella (Priorat); Susqueda (Selva); Arres, Naut Aran (Val d'Aran). Naut Aran has stops on seasonal routes, but none with service in the December window; the other 27 have no stop in the timetable. The one other Catalonia-wide timetable checked (the Generalitat's interurban GTFS) has no stop with service in any of them.
+
+This is not "complete coverage of Catalonia": it is timetable data (at least one stop with service in the window) in 919 of 947 municipalities, with live data and fares in a much smaller part.
+
+## The ten tools
+
+| Tool | Answers |
+|---|---|
+| `coverage_report` | What can you tell me, and how reliable is it? |
+| `resolve_stop` | Which stop is "324" / "Plaça Catalunya" / `FGC_PC`? |
+| `lines_at_stop` | Which lines stop here? |
+| `stop_board` | When is the next bus or train here? (live / estimate / scheduled, per row) |
+| `nearby` | What public transport is closest to me? (requires `location_consent`) |
+| `service_alerts` | Is there a disruption at this stop or near me? |
+| `plan_journey` | How do I get to X? Alternatives with time, transfers and fare. |
+| `check_journey_disruptions` | Is my journey affected right now, and what should I take instead? |
+| `fare_quote` | How much is this journey on each title? |
+| `recommend_fare_title` | Which title should I buy for my monthly travel? |
+
+Arguments, result format and disruption statuses: [Tool reference](#tool-reference).
+
+## Example prompts
+
+Each of these was run against the ingested data on 2026-12-13. Place names are often ambiguous ("Sants", "Girona" and "Lleida" each match several stops): the assistant then gets the candidates and should ask you which one you mean.
+
+- "Find the next train from Sants to Girona." — Rodalies R11 (on 2026-12-15, 09:16 → 10:47, direct). Fare unknown: Girona is outside the Barcelona fare system.
+- "Find public transport options from Girona to Figueres." — a direct Rodalies train (29 min). Fare unknown.
+- "How do I travel from Lleida to Tarragona?" — a Renfe train on the high-speed line (LAV) to Camp de Tarragona, then bus (96 min). Mostly scheduled-only; fare unknown.
+- "How do I get from Lleida to Balaguer?" — FGC RL1 or bus. Scheduled-only unless the FGC train has a live update.
+- "Compare the available routes and fares to Plaça de Catalunya." — alternatives with fares inside the Barcelona fare system (for example from near Sants: Rodalies R1, 9 min, with the fare of each title that covers it).
+- "Show me the next arrivals at this stop." — a departure board labelled live, estimate or scheduled per row.
+- "Are there disruptions affecting my journey?" — the planned itinerary checked against live data; one of five statuses.
+- "How do I get to Plaça Catalunya from here?", "Find stops near these coordinates." — **these need a location**. The MCP host (your assistant app) must supply coordinates you have agreed to share, with `location_consent: true`; the server cannot read your location itself and refuses coordinates without consent.
+
+To see full sessions through a real MCP client on your own ingested store, run `npx tsx scripts/mcp-transcripts.ts first-use` (a first conversation, live public feeds, no keys) or `… replay` (every tool, over the recorded feeds available in your checkout). Recorded transcripts are not shipped: they quote answers built from data whose redistribution terms are not established ([docs/data-licensing.md](docs/data-licensing.md)).
+
+## Credentials
+
+**None are required.** After `npm run ingest` (public mirrors, no key), static data works for every operator and live data for Rodalies, FGC and AMB. Optional credentials are set by whoever runs the server, never by its users:
+
+| Operator or source | Credential | What it changes |
+|---|---|---|
+| TMB | `TMB_APP_ID`, `TMB_APP_KEY` (free; register your own app at https://developer.tmb.cat) | Live TMB bus and metro arrivals at stops and live metro alerts. Bus alerts stay scheduled-only while their match rate is below 90% (re-checked on every fetch). Journey legs on TMB stay scheduled-only. TMB licenses reuse per registered application, so each deployment needs its own key ([docs/tmb-credentials.md](docs/tmb-credentials.md)). |
+| TRAM | `TRAM_CLIENT_ID`, `TRAM_CLIENT_SECRET` (free; register yourself) | Only `npm run verify:tram` uses them. The server does not, and TRAM answers stay scheduled-only. |
+| Spanish NAP | a free NAP key, only to download a GTFS zip yourself | Nothing by default. Point `TRANSIT_MCP_ATM_GTFS_PATH` / `TRANSIT_MCP_RENFE_GTFS_PATH` at a NAP download only if you prefer it to the public mirrors. |
+| ATM real-time | `ATM_OPEN_DATA_TOKEN` | Nothing (reserved). The endpoint is undocumented, so it is reported as unverified. |
+
+## Known limitations
+
+- **Live coverage is partial** (see the tables above). Most intercity and urban bus operators outside the Barcelona area publish no open real-time data, so their answers are scheduled-only, and a disruption check on them returns `cannot-assess` or `partially-unknown`.
+- **TRAM live data is not integrated.** TMB has no trip-level real-time; its bus alerts are not used as live.
+- **Fares:** Barcelona integrated system only, 2026 prices. Also out of scope: non-integrated Renfe medium- and long-distance fares, FGC special lines (Montserrat), the metro airport supplement and tourist passes. For stops outside the priced zones the fare tables list only the T-Jove youth pass, which the server does not treat as evidence that any title is valid there.
+- **Re-planning** does not avoid alerted lines or stops; it says when the alternative uses one.
+- **Renfe publishes every Rodalies notice without a usable effect**, so journeys on a line with works notices are `partially-unknown` rather than `at-risk`.
+- **Multi-operator journeys are experimental.** Walking is straight-line unless a transfer time is published.
+- **Cancellations** have been observed for Renfe only; none were seen for FGC, and AMB cancellations have not been checked.
+- **Timetables age.** Re-run `npm run ingest` regularly; answers carry the feed version so stale data is visible.
+
+## Not included, by design
+
+- Ticket purchase, payment or account management. Buy titles at the official channel (https://t-mobilitat.cat).
+- Collecting credentials, reading cards or NFC.
+- Background monitoring, polling or notifications. An MCP server answers when asked.
+- Location tracking. A location is used for one request, only when the user explicitly shares it, and is never stored.
+
+## Quick start
+
+Requirements: Node ≥ 22.14 (`.nvmrc` selects the latest Node 22; the full workflow was run on macOS with 22.14.0, 22.24.0, 24.22.1, 24.24.0 and 26.15.0), network access for the first ingest, about 600 MB of free disk space and about 300 MB of RAM during ingestion. No credentials are needed.
+
+```bash
+git clone <this repository's URL> vialo
+cd vialo
+nvm use               # optional: picks Node 22 from .nvmrc
+npm ci                # installs exactly what package-lock.json pins
+npm run ingest        # downloads the public ATM GTFS mirror + Renfe Cercanías GTFS and builds data/store
+npm run build
+npm start             # MCP server on stdio
+```
+
+Node 22.12 and 22.13 are **not** supported. The SQLite driver (`better-sqlite3` 13.2.0) needs Node-API 10, which Node 22 ships from 22.14.0; on older versions it crashes with a segmentation fault the first time it opens a database. npm only warns about this (`npm warn EBADENGINE … package: 'transit-mcp@0.1.0'`); it does not stop the install.
+
+On any Node below 24.22.3 (so on every Node 22), `npm ci` also prints `npm warn EBADENGINE … package: 'gtfs-realtime-bindings@3.0.0', required: { node: '>=24.22.3' }`. This is upstream policy, not a code requirement. The package's 3.0.0 README says it requires Node 24.22.3 or later because of the November 2026 Node.js security releases, and recommends version 2.x on Node 22. The code in 3.0.0 is byte-identical to 2.2.0 (`engines: >=22`, same dependencies); only `engines`, the Dockerfile and the README changed (compared on 2026-12-12). The GTFS-Realtime decoding tests pass on every version listed above. Do not set `engine-strict=true`: with it, `npm ci` refuses this package on every Node 22 and on Node 24 below 24.22.3.
+
+22.14 is the oldest Node that works, not a recommendation. For a deployment, run the latest patched release of your line: on 2026-12-09 Node.js published security releases 22.24.0, 24.24.0 and 26.15.0. The server makes outbound HTTPS requests to the operators' feeds, and several of those fixes concern TLS clients.
+
+`npm audit` reports 3 moderate advisories, all one issue: `glob` 8.1.0 ([GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g), affects `glob` ≤ 14.0.5), installed through `gtfs-realtime-bindings` 3.0.0 → `protobufjs-cli` 2.7.1, a code-generation tool that the bindings list as a runtime dependency. The server never loads it: the bindings' runtime file requires only `protobufjs/minimal`. npm's suggested fix is a downgrade of `gtfs-realtime-bindings` to 0.0.6, which this project does not take. Details in [SECURITY.md](SECURITY.md).
+
+Use `npm ci`, not `npm install`. `npm install` resolves the same packages, but npm 10 (bundled with Node 22) rewrites some metadata in `package-lock.json`, which leaves a modified file in a fresh clone.
+
+`npm run ingest` takes about 1 minute, peaks at about 300 MB RSS and leaves about 550 MB on disk: one store version (about 400 MB) plus the downloaded zips. Timings depend on your machine and connection, and the ingest prints its own peak RSS in its JSON summary. Each re-ingest that finds newer feeds adds a store version of about 400 MB (see `--prune` below).
+
+`npm start` prints `[transit-mcp] ready (region catalonia)` on stderr, then waits for an MCP client on stdin; stop it with Ctrl-C. Run by hand it does nothing else: connect a client (below). When no `.env` exists, Node also prints `.env not found. Continuing without it.`, which is expected.
+
+### Connect an MCP client
+
+**Claude Code**, from the repository directory:
+
+```bash
+claude mcp add vialo -e TRANSIT_MCP_DATA_DIR="$PWD/data" -- node "$PWD/dist/src/index.js"
+```
+
+**Claude Desktop**: edit `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "vialo": {
+      "command": "node",
+      "args": ["/absolute/path/to/vialo/dist/src/index.js"],
+      "env": { "TRANSIT_MCP_DATA_DIR": "/absolute/path/to/vialo/data" }
+    }
+  }
+}
+```
+
+Use absolute paths. If Node comes from nvm, GUI clients usually do not see nvm's `PATH`, so set `"command"` to the absolute path printed by `which node` (for example `~/.nvm/versions/node/v22.x.y/bin/node`, written out in full). Without it the client may start an older system Node, or none.
+
+The server starts with no credentials and with no ingested data. It then answers honestly about what it cannot do.
+
+Static data changes daily. Re-run `npm run ingest`: a new store version is built next to the old one and switched in atomically, and a running server picks it up on its next call. Add `-- --prune` to keep only the last two versions.
+
+## Configuration
+
+See [.env.example](.env.example) (`cp -n .env.example .env` to start one; `.env` is git-ignored). No variable is required: with none set, the server reads `./data` for region `catalonia` and fetches the public live feeds. `npm start`, `npm run dev` and `npm run ingest` load a `.env` file from the current directory if one exists. Variables already set in the environment take precedence. When an MCP client starts the server with `node …/dist/src/index.js`, no `.env` is read: either put the variables in the client's `env` block, or add `--env-file-if-exists=/absolute/path/to/.env` before the script path in `args` so that keys stay out of the client config. TMB key setup and live verification (`npm run verify:tmb`) are described in [docs/tmb-credentials.md](docs/tmb-credentials.md). TRAM registration and verification (`npm run verify:tram`, needs `TRAM_CLIENT_ID`/`TRAM_CLIENT_SECRET`) are in [docs/tram-access-request.md](docs/tram-access-request.md).
+
+| Variable | Default | Read by | Purpose |
+|---|---|---|---|
+| `TRANSIT_MCP_DATA_DIR` | `./data` (relative to the current directory) | server, ingest | Where downloads and store versions live. Give an absolute path when an MCP client starts the server. |
+| `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration (only `catalonia` ships). |
+| `TMB_APP_ID`, `TMB_APP_KEY` | unset: TMB scheduled-only | server, `verify:tmb` | TMB live bus and metro arrivals and TMB service alerts. Register yourself (free) at https://developer.tmb.cat. |
+| `TRANSIT_MCP_OFFLINE=1` | `0` | server, ingest | Never use the network. Real-time answers become `no-data` (reason `offline`) and show scheduled times; the ingest needs local feeds (`--offline --feed …`). |
+| `TRANSIT_MCP_ATM_GTFS_PATH`, `TRANSIT_MCP_RENFE_GTFS_PATH` | unset: public mirrors | ingest | Use a local GTFS zip or directory, for example a NAP download (free key at nap.transportes.gob.es), instead of the public mirrors. |
+| `TRAM_CLIENT_ID`, `TRAM_CLIENT_SECRET` | unset | `verify:tram` only | TRAM Open Data API check. The server does not read them. |
+| `ATM_OPEN_DATA_TOKEN` | unset | nothing yet | Reserved. The ATM real-time endpoint is undocumented, so it is reported as unverified. |
+| `TRANSIT_MCP_RT_REPLAY_DIR`, `TRANSIT_MCP_NOW_EPOCH_MS` | unset | server (verification only) | Serve recorded GTFS-RT snapshots, labelled REPLAY, at a fixed clock. Used for the transcripts; never set them in a real deployment. |
+| `TRANSIT_MCP_REQUIRE_STORE=1` | unset | `test:perf` | Make the perf guards fail instead of skipping when no real store exists. `npm run release:check` sets it itself. |
+
+## Tool reference
+
+### Inputs
+
+Taken from the tools' zod schemas (`src/mcp/tools/*.ts`). Arguments not marked "required" are optional.
+
+| Tool | Arguments |
+|---|---|
+| `coverage_report` | none |
+| `resolve_stop` | `query` (required; string, 1–120 chars: stop code, name or id), `operator_id` (one of the region's operator ids, e.g. `tmb`, `amb`, `fgc`) |
+| `lines_at_stop` | `stop_id` (required) |
+| `stop_board` | `stop_id` (required), `window_minutes` (integer 5–240, default 60), `limit` (integer 1–50, default 20) |
+| `nearby` | `lat`, `lon`, `location_consent` (all required), `radius_m` (integer 50–2000, default 500), `limit` (integer 1–20, default 10) |
+| `service_alerts` | either `stop_id`, or `lat` + `lon` + `location_consent`; `radius_m` (integer 50–2000, default 800, area queries only) |
+| `plan_journey` | for each of `from` and `to`, one of `*_stop_id`, `*_query` (place or stop name) or `*_lat` + `*_lon`; `location_consent`; `date` (YYYY-MM-DD, a real calendar date, default today); `time` (HH:MM departure, minutes 00–59, default now; 24:00–47:59 means after midnight on the same service day, as in timetables); `apply_realtime` (boolean, default true); `rider_categories` (string array); `max_alternatives` (integer 1–5, default 3) |
+| `check_journey_disruptions` | either `itinerary` (an itinerary returned by `plan_journey`, passed unchanged, 1–20 legs) or `from_*` / `to_*` with `date` and `time` as in `plan_journey`; `location_consent`, `rider_categories` |
+| `fare_quote` | `from_stop_id`, `to_stop_id` (both required), `route_id`, `rider_categories` |
+| `recommend_fare_title` | `trips_per_month` (required; integer 1–400), `zones` (integer ≥ 1) or `from_stop_id` + `to_stop_id`, `travel_days_per_month` (integer 1–31), `rider_categories` |
+
+- **Location.** Coordinates are used only with `location_consent: true`, meaning the user explicitly shared that location for this request. This applies to `nearby`, `service_alerts`, `plan_journey` and `check_journey_disruptions` (for an `itinerary`, its coordinates are reused only with consent). A location is used once and never stored or logged. Coordinates are never sent to any operator. When TMB keys are configured, `nearby` asks TMB's API for arrivals at the TMB stops it found, so TMB receives those stop codes (which reveal roughly where the user is).
+- **Dates, times and itineraries are validated, never normalized.** An impossible date (2026-02-30, month 13), a time with minutes ≥ 60 or hours ≥ 48, or a date not in YYYY-MM-DD form is rejected with `bad-date` or `bad-time`; it is never moved to another day or time. A supplied `itinerary` is checked too: each leg's service date must be a real date, its scheduled times must be the timetable's for that trip and stops, and its times must agree with each other (`bad-itinerary`). `date` or `time` sent beside an `itinerary` is rejected (`bad-input`), because the itinerary carries its own. Other conflicting arguments are rejected with `bad-input` too, never resolved silently: more than one of `*_stop_id`, `*_query` and `*_lat`/`*_lon` for the same side, `zones` together with stop ids in `recommend_fare_title`, and `stop_id` together with coordinates in `service_alerts`.
+- **Rider categories.** Pass `rider_categories` only after the user has confirmed them. Omit it if you have not asked, since categories are never inferred. `[]` means none apply.
+
+### Results
+
+Every tool returns a short rider-facing text summary followed by the same data as JSON, and the same object as MCP `structuredContent` (`summary` plus tool-specific fields). Answers that involve real-time data carry a coverage label, overall and per operator (`live`, `scheduled-only` or `no-data`, with a reason). They also carry provenance: the real-time source, fetch time and feed timestamp, plus the static store version. On the stop tools these are `coverage`, `perOperator`, `realtimeProvenance` and `staticProvenance`. There are two conventions. The journey and fare tools (`plan_journey`, `check_journey_disruptions`, `fare_quote`, `recommend_fare_title`) report a problem they detect themselves (an unknown stop, an ambiguous place, an invalid date, time or itinerary, conflicting arguments) by setting `isError` and carrying `error.code` and `error.message` in `structuredContent`. The stop tools (`resolve_stop`, `lines_at_stop`, `stop_board`, `nearby`, `service_alerts`) answer with a `status` field instead and do not set `isError`: `resolved`, `ambiguous` or `not-found` for `resolve_stop`; `ok` or `not-found` for a stop; `location-permission-required`, `invalid-location` or `out-of-region` for a location they cannot use. Every tool except `coverage_report` sets `isError` with code `no-static-data` when nothing has been ingested, and so does any tool given conflicting arguments (`bad-input`). Arguments that do not match a tool's input schema (a missing required field, a wrong type, a number out of range) are rejected by the MCP SDK before the tool runs: the client gets `isError` with a plain-text message starting `MCP error -32602: Input validation error`, and no `structuredContent`.
+
+### Disruption statuses
+
+`check_journey_disruptions` returns one status. It is decided only from live data that applies to this journey.
+
+| Status | When |
+|---|---|
+| `disrupted` | Live trip data shows a canceled leg, a skipped stop or a missed connection. |
+| `at-risk` | A connection is endangered, a leg runs **5 minutes or more** late, or a live operator alert with a known disruptive effect (no service, reduced service, significant delays, detour, modified service, stop moved) names a line, stop or train of the journey. |
+| `cannot-assess` | Nothing above, no leg has live data, and no alert on the journey applies. |
+| `partially-unknown` | Nothing above, but some legs have no live data, an operator's alerts could not be checked, or an alert on the journey publishes no usable effect (`UNKNOWN_EFFECT`, `OTHER_EFFECT` or none). |
+| `no-disruption-found` | Every leg is live-verified and nothing above applies. |
+
+`disrupted` and `at-risk` trigger a re-plan with the live data, ranked on time and fare.
+
+- **Re-planning uses live trip updates only.** Alert-aware re-planning is not implemented. The alternative is chosen without looking at alerts, so it can use a line or stop that an alert names. The answer then says so and lists the alert again under the alternative.
+- **Alert text.** Each alert shows the operator's header as published, followed by its description when the description adds something. A description that repeats the header is dropped, and one that starts with the header keeps only the rest. In the text answer a description longer than 600 characters is cut at a word, with a visible "description shortened" marker; the full text is always in `alerts[].description`. `stop_board` and `service_alerts` quote alerts the same way, as "header — description", cut past 400 characters with a "shortened here" marker after the quote; the full text is in each alert's `header` and `description` fields. Whitespace is collapsed and HTML entities decoded.
+- **Stop-only alerts apply to every service at that stop.** An alert that names a stop but no line or train is matched to every journey that boards, alights or changes there (or at a platform of that station); a stop the journey only passes through is not matched. `stop_board` and `service_alerts` list it at that stop for every line. Example: a detour notice that names a stop but no line makes every journey from that stop `at-risk`, even when its description lists only some of the lines there as diverted. Read the description.
+- **TMB.** TMB publishes no trip-level real-time data, so TMB metro and bus legs are always scheduled-only in a journey check: TMB delays and connections are not assessed. With TMB keys, metro and bus alerts are each used as live only when that fetch matches at least 90% of their references to the timetable, checked again on every fetch. On 2026-12-12 and 2026-12-13 metro alerts passed that check and bus alerts did not (the counts are maintainer-only, see [docs/data-licensing.md](docs/data-licensing.md)). So in practice a TMB bus leg's alerts are reported as not checked. Without keys, TMB alerts cannot be checked, and the answer says so.
+- **The 5-minute threshold** (`SIGNIFICANT_DELAY_SECONDS` in `src/disruption/check.ts`) is a product choice. No feed or standard sets it. A smaller delay is still shown on its leg, and it still endangers a connection when the live gap becomes shorter than the time needed to change. It does not trigger a re-plan on its own. The value matches the re-plan's ranking, which treats arrivals within 5 minutes of the earliest as equal and then picks the cheapest. A smaller delay could therefore never make a faster alternative the recommendation. Early running never counts.
+- **Alerts with no usable effect** are listed with their full text and marked "may be disruptive, read the text". They never make a journey `at-risk` on their own, and while one applies to the journey's line, stop or train, the answer never says "No disruption found". Renfe publishes every Rodalies notice this way. On 2026-12-11 all 61 notices had `UNKNOWN_EFFECT` and no end date. The line interruptions named lines only, never stops or sections. So real interruptions such as works closing part of a line show as `partially-unknown`, on every journey on that line. Where the timetable already reflects the closure, the planner routes around it. Renfe cancellations come from its trip updates as `CANCELED` trips, which give `disrupted`.
+
+### Walking and transfer times
+
+Walking times come from two sources, and each journey answer says which one each walk uses:
+
+- **Published transfer times.** The operator's minimum transfer times (GTFS `transfers.txt`, `min_transfer_time`) always take precedence. A station's time also applies to each of its platforms. Generated estimates never shorten a published time. In the ATM data, all 192 published directed pairs (the 118 rows between two different stops, plus 74 pairs from FGC stations expanded to their platforms) are kept exactly. These walks have `durationSource: "published"`.
+- **Estimates.** Any other walk (stops within 400 m, access and egress walks, station to platform) is the straight-line distance × 1.3 at 1.2 m/s. It is **not** a street-routed walking direction: it ignores streets, stairs, lifts and closed passages. These walks have `durationSource: "estimated"`, and the summary says "estimated from straight-line distance, not street-routed".
+
+A change of train without a walk needs at least 2 minutes (`minTransferSeconds`). A walk shorter than 30 seconds is shown as "under 1 min", never "0 min".
+
+## Architecture
+
+```
+src/config, src/regions   region configuration (feeds, operators, fare semantics, planner settings)
+src/store                 streaming GTFS → SQLite ingestion; StaticStore queries (R*Tree, FTS, connections)
+src/fares                 generic GTFS-Fares v2 engine + title recommendation
+src/realtime              operator adapters → one normalized model; entity resolution; coverage
+src/journey               JourneyPlanner interface; in-process Connection Scan Algorithm router; assessment; fare-aware comparison
+src/disruption            on-demand journey disruption check and replanning
+src/stops                 stop resolution, stop boards, nearby, alerts
+src/mcp                   MCP tools (thin) over the modules above
+```
+
+Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md).
+
+## Data provenance and freshness
+
+- The repository ships **no timetable data**. `npm run ingest` downloads the ATM aggregated GTFS (which carries the timetables of the integrated operators and the fare tables) and the Renfe Cercanías GTFS, and builds a local SQLite store. Each store version is a hash of its inputs.
+- Every answer carries **static provenance**: the store version and each feed's version and source last-modified date.
+- Every live value carries **real-time provenance**: operator, feed, fetch time, the feed's own timestamp and its age. Stale feeds are labelled as not current, never as live. TMB publishes no data timestamp, so TMB answers state TMB's response time instead.
+- Timetables change. Re-run `npm run ingest` (daily is reasonable); a running server switches to the new store on its next call.
+- The coverage figures above are for store `90687bd97997` (downloads of 2026-12-11). Regenerate them for your own store with `npm run coverage:geo -- --fetch` (downloads the ICGC municipal boundaries once, CC BY 4.0).
+
+## Testing
+
+**Public checks** need only this repository and its declared dependencies: no network (after `npm ci`), no credentials, no ingested data.
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build
+npm run test:evidence    # what CI runs: the suite plus strict checks (fails on any skipped test, or a missing
+                         # or altered required capture listed in test/fixtures/evidence-manifest.json)
+```
+
+The suite is deterministic. Its only real data is a byte-for-byte subset of the Renfe Cercanías timetable and recorded Renfe GTFS-RT snapshots (CC BY 4.0); everything else is **synthetic**: an invented demo region, an invented fare network at real-system scale, and invented payloads in the FGC and TMB formats. Fixtures from ATM, FGC, TMB and AMB are not redistributed because their terms do not clearly allow it ([docs/data-licensing.md](docs/data-licensing.md)). What each fixture is and its licence: [test/fixtures/README.md](test/fixtures/README.md).
+
+**Checks that need an ingested store** (`npm run ingest` first):
+
+```bash
+npm run test:perf        # performance guards on your store (skipped without one)
+npm run release:check    # evidence + typecheck + lint + tests + build + perf on the real store (fails without one)
+npm run smoke:live       # LIVE health check of the public Renfe/FGC/AMB feeds (network; not part of the suite)
+npx tsx scripts/mcp-transcripts.ts replay   # every tool through a real MCP client, over recorded feeds
+npm run coverage:geo -- --fetch             # regenerate docs/coverage/ for your store
+```
+
+**Checks with credentials:** `npm run verify:tmb` (your TMB key) and `npm run verify:tram` (your TRAM registration).
+
+The maintainer also runs real-data checks that this repository cannot carry (ATM, FGC, TMB and AMB fixtures, real keyed captures, and recordings of a specific full store). They are not needed to build, test or run the server.
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, lint, `test:evidence` and build on ubuntu-latest with Node 22.14.0, 22, 24 and 26.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: run the public checks above, add tests for behaviour changes, never weaken existing ones, never commit secrets or real keyed captures, and add a `NOTICE` entry for any new data source. Security reports: [SECURITY.md](SECURITY.md).
+
+## Licence
+
+The code is MIT (see [LICENSE](LICENSE)). The data is not: it stays under each publisher's terms. The only third-party rows or captures in this repository are the Renfe test fixtures, shared under CC BY 4.0 ([test/fixtures/README.md](test/fixtures/README.md)); what may be redistributed and why is recorded in [docs/data-licensing.md](docs/data-licensing.md).
+
+## Data sources and attribution
+
+The full terms, required wording and download dates are in [NOTICE](NOTICE). No publisher below endorses, sponsors or takes part in this project.
+
+- **ATM aggregated GTFS (incl. fares)** — Consorci de l'Autoritat del Transport Metropolità de l'àrea de Barcelona (ATM), via the Spanish National Access Point. Fuente de los datos: MITRAMS, datos explotados. [Powered by MITRAMS](https://www.transportes.gob.es/). Also under the [ATM / T-mobilitat open-data conditions](https://t-mobilitat.cat/web/t-mobilitat/condicions-dades-obertes).
+- **Renfe Cercanías** static and real-time data, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Origen de los datos: Renfe Operadora.
+- **FGC** real-time data from [dadesobertes.fgc.cat](https://dadesobertes.fgc.cat), CC BY 4.0 according to the portal's dataset metadata. Font: FGC.
+- **AMB** real-time bus data (GTFS-RT, [dataset page](https://www.amb.cat/en/web/area-metropolitana/dades-obertes/cataleg/detall/-/dataset/gtfs-real-time-bus-service/6332347/11692)), stated on the dataset page as "Autorització segons Llei 37/2007", with the [AMB open-data conditions](https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us). Font: Àrea Metropolitana de Barcelona (AMB).
+- **TMB** bus and metro arrivals and service alerts (only with your own key), under the [TMB developer terms](https://developer.tmb.cat/docs/terms-conditions). Font: TMB, cited with TMB's response time.
+- **Municipal boundaries** (coverage report only) — Font: Institut Cartogràfic i Geològic de Catalunya (ICGC), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Update dates are kept: every answer's provenance carries the feed version or timestamp.
+
+**If you deploy this server for other people:** every answer carries an `attribution` list with the credit lines of the sources behind it (every feed of the timetable store it was computed with, and each operator whose real-time feed it fetched), and the provenance of each answer built from data carries the update dates. Show those lines wherever your users see the answers. Also show the full wording from [NOTICE](NOTICE), including "Powered by MITRAMS" with its link to https://www.transportes.gob.es/, on a page your users can reach (for example an about page). TMB keys are issued per application: register your own. The FGC portal's licence metadata and FGC's legal notice disagree ([docs/data-licensing.md](docs/data-licensing.md)). Whether your use meets each publisher's terms is for you to check.

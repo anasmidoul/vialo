@@ -1,0 +1,91 @@
+{
+  "_note": "Release evidence required by `npm run release:check` (and `npm run test:evidence` in CI). Every file must exist with this SHA-256 (real captures are never edited; re-recording changes the hash and must be reviewed). Every required test file must run at least minTests tests, all passed, none skipped. Update this manifest only together with the evidence it describes.",
+  "perf": {
+    "file": "test/perf/store.perf.test.ts",
+    "minPassed": 6,
+    "allowedSkips": [
+      "real store required TRANSIT_MCP_REQUIRE_STORE=1 but no real store exists under data/store/catalonia"
+    ]
+  },
+  "files": [
+    {
+      "path": "test/fixtures/rt/renfe_trip_updates_20261211T204513Z.pb",
+      "kind": "real-capture",
+      "origin": "Renfe GTFS-RT trip updates of 2026-12-11T20:45:13Z: the M2 delays (R1 +900 s, R2 +240 s, R4 +120 s).",
+      "sha256": "435873c7e1d6ca9bfbb896c824ba0e35c382e8e1d59101eae532c8c18cfde3cd"
+    },
+    {
+      "path": "test/fixtures/rt/renfe_alerts_20261211T204513Z.pb",
+      "kind": "real-capture",
+      "origin": "Renfe GTFS-RT alerts of 2026-12-11T20:45:13Z (61 notices, all UNKNOWN_EFFECT).",
+      "sha256": "654864f5963ce77dc844d4ff13232b19abe14108af7ce932df937a46a8d9c4ba"
+    }
+  ],
+  "requiredTests": [
+    {
+      "file": "test/stops/coverage.test.ts",
+      "minTests": 4,
+      "evidence": "synthetic unit (M5); single partly-live operator gives the partial-live reason (synthetic)"
+    },
+    {
+      "file": "test/disruption/synthetic.test.ts",
+      "minTests": 36,
+      "evidence": "synthetic network (M1, M4; N1 + M4 trip-specific / station alerts, rules 1-7; trip service dates; unresolved trip with no stop and no line); alert header + description, dedup, length limit with marker (synthetic)"
+    },
+    {
+      "file": "test/realtime/service.test.ts",
+      "minTests": 19,
+      "evidence": "recorded Renfe feeds + synthetic payloads (M3): staleness, failures, cache, offline, credentials"
+    },
+    {
+      "file": "test/realtime/review-regressions.test.ts",
+      "minTests": 29,
+      "evidence": "synthetic + recorded Renfe feeds (M3)"
+    },
+    {
+      "file": "test/mcp/journey-tools.test.ts",
+      "minTests": 68,
+      "evidence": "Renfe fixture slice (CC BY 4.0) + recorded Renfe feeds: expired timetable, no-fare region, DST-correct times, input validation"
+    },
+    {
+      "file": "test/fares/perf.test.ts",
+      "minTests": 5,
+      "evidence": "fully synthetic fare network at real-system scale (synthetic-network.ts): latency guards and index-once guard"
+    },
+    {
+      "file": "test/realtime/synthetic-adapters.test.ts",
+      "minTests": 10,
+      "evidence": "synthetic FGC-shaped Opendatasoft portal + GTFS-RT feed; synthetic i-Metro payload in the published format"
+    },
+    {
+      "file": "test/mcp/attribution.test.ts",
+      "minTests": 9,
+      "evidence": "every answer credits the feeds of its store and the operators fetched; echoed client input is not read; region attribution config is validated"
+    },
+    {
+      "file": "test/realtime/fetch-hardening.test.ts",
+      "minTests": 6,
+      "evidence": "credentialed requests refuse redirects (TMB adapter and keyed static downloads wired); response size cap bounds GTFS-RT decode; translation language keys bounded"
+    },
+    {
+      "file": "test/fares/synthetic-engine.test.ts",
+      "minTests": 9,
+      "evidence": "fare engine on the synthetic network: zones, unknown stops, eligibility, transfer window, product recommendation"
+    },
+    {
+      "file": "test/realtime/review3-low.test.ts",
+      "minTests": 64,
+      "evidence": "TMB parsers on invented payloads; L11 guards that no TMB-derived count or pairing is published"
+    },
+    {
+      "file": "test/realtime/derived-delay.test.ts",
+      "minTests": 4,
+      "evidence": "delays derived from the timetable on a synthetic trip: value, interpolated stop refused, implausible delay refused, delay-field feed untouched"
+    },
+    {
+      "file": "test/coverage/amb-outcomes.test.ts",
+      "minTests": 3,
+      "evidence": "guards that AMB's public coverage baseline gives outcomes only: no counts, rates, feed times or AMB ids"
+    }
+  ]
+}

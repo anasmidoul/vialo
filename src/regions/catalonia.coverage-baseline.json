@@ -1,0 +1,292 @@
+{
+  "measuredAt": "2026-12-11T21:20:22.901Z",
+  "regionId": "catalonia",
+  "storeVersion": "779af5972b3d",
+  "feedVersions": [
+    {
+      "feedId": "atm",
+      "version": "a0565b0e39aa29c543bb12a3ca36ce16f6538f3a91691af8b25028918299315c"
+    },
+    {
+      "feedId": "renfe-cercanias",
+      "version": "3e07a745a058e387ad60053ca072c9d4b6c1c53ca1b3cdc8f8b09d3ddab209ac"
+    }
+  ],
+  "method": "scripts/measure-coverage.ts: 4 live snapshot(s) 120s apart of Renfe and FGC TripUpdates + Alerts, resolved against the real static store. Live share = static trips of the operator whose first departure ≤ feed timestamp ≤ last arrival (on an active service date) that have a resolved TripUpdate for that date. | scripts/measure-coverage.ts --region catalonia: 4 live snapshot(s) 120s apart of TripUpdates + Alerts (amb), resolved against the real static store. Live share = static trips of the operator whose first departure ≤ feed timestamp ≤ last arrival (on an active service date) that have a resolved TripUpdate for that date.",
+  "operators": [
+    {
+      "operatorId": "renfe-rodalies",
+      "status": "measured",
+      "measuredAt": "2026-12-11T21:20:22.901Z",
+      "snapshots": 4,
+      "trips": {
+        "resolved": 239,
+        "total": 239,
+        "rate": 1
+      },
+      "stops": {
+        "resolved": 204,
+        "total": 204,
+        "rate": 1
+      },
+      "stopTimeUpdates": {
+        "matched": 306,
+        "total": 306,
+        "rate": 1
+      },
+      "alertInformedEntities": {
+        "resolved": 1248,
+        "total": 1248,
+        "rate": 1
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 158,
+        "running": 327,
+        "rate": 0.4832
+      },
+      "liveShareByRouteType": {
+        "2": {
+          "withUpdate": 158,
+          "running": 191,
+          "rate": 0.8272
+        },
+        "3": {
+          "withUpdate": 0,
+          "running": 136,
+          "rate": 0
+        }
+      },
+      "notes": []
+    },
+    {
+      "operatorId": "fgc",
+      "status": "measured",
+      "measuredAt": "2026-12-11T21:20:22.901Z",
+      "snapshots": 4,
+      "trips": {
+        "resolved": 142,
+        "total": 142,
+        "rate": 1
+      },
+      "stops": {
+        "resolved": 538,
+        "total": 538,
+        "rate": 1
+      },
+      "stopTimeUpdates": {
+        "matched": 1295,
+        "total": 1295,
+        "rate": 1
+      },
+      "alertInformedEntities": {
+        "resolved": 1328,
+        "total": 1328,
+        "rate": 1
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 102,
+        "running": 123,
+        "rate": 0.8293
+      },
+      "liveShareByRouteType": {
+        "1": {
+          "withUpdate": 24,
+          "running": 24,
+          "rate": 1
+        },
+        "2": {
+          "withUpdate": 78,
+          "running": 97,
+          "rate": 0.8041
+        },
+        "7": {
+          "withUpdate": 0,
+          "running": 2,
+          "rate": 0
+        }
+      },
+      "notes": []
+    },
+    {
+      "operatorId": "tmb",
+      "status": "verified-stop-level",
+      "measuredAt": "2026-12-12T14:38:38Z",
+      "snapshots": 4,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "No alert match counts are given for TMB (alertInformedEntities is empty; this is not 'unmeasured'): the results below are stated as outcomes, and each alert feed is checked on its own share of matched references at every fetch.",
+        "Stop-level only: TMB bus (iTransit) and metro (i-Metro) arrivals are attached to the static stop with the same stop_code; nothing is matched to timetable trips, so journey legs on TMB stay scheduled-only. TMB publishes no GTFS-RT and no vehicle positions.",
+        "Alerts are two independent feeds, each gated on its own (90% minimum, unchanged) and re-checked on every fetch. Measured 2026-12-12 on one distinct dataset per feed (the captures were byte-identical): metro alerts (tmb-alerts-metro) passed the gate; bus alerts (tmb-alerts-bus) did not, so they are scheduled-only. The shared TMB/AMB stop-code fallback requires the alert's line to serve the matched stop. Unresolved bus references are reported as unlocated on their line, never dropped or guessed."
+      ],
+      "verification": {
+        "verifiedAt": "2026-12-12T13:23:34Z",
+        "sources": [
+          {
+            "feedId": "tmb-bus-arrivals",
+            "sample": "one bus stop, 13:23:34Z, 13:43:50Z and 13:53:08Z",
+            "observed": "HTTP 200 in the official iTransit shape; TMB buses attached to the TMB stop with that code, AMB-namespace buses left out; undocumented field info_bus tolerated, not interpreted"
+          },
+          {
+            "feedId": "tmb-metro-arrivals",
+            "sample": "one metro station, 13:23:34Z, 13:43:50Z and 13:53:08Z",
+            "observed": "HTTP 200 in the documented i-Metro shape; trains attached to the TMB platform with that code, direction as published (id_sentit)"
+          },
+          {
+            "feedId": "tmb-alerts-metro",
+            "sample": "channel WEB, 13:23:34Z, 13:43:50Z, 13:53:09Z and 14:38:38Z",
+            "observed": "HTTP 200; the responses were byte-identical (one distinct dataset); passed the 90% selector-matching gate; no data timestamp in the API"
+          },
+          {
+            "feedId": "tmb-alerts-bus",
+            "sample": "channel WEB, 13:23:34Z, 13:43:50Z, 13:53:09Z and 14:38:38Z",
+            "observed": "HTTP 200; the responses were byte-identical (one distinct dataset); below the 90% selector-matching gate (re-measured offline with scripts/measure-tmb-alerts.ts after the serving-line check); no data timestamp (a 'version' field only)"
+          }
+        ]
+      }
+    },
+    {
+      "operatorId": "tram",
+      "status": "unverified",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "TRAM: a documented Open Data API exists (opendata.tram.cat, free registration, OAuth2) but is not integrated yet: it has not been verified against real authenticated responses, and TRAM has not confirmed that one registration may serve a public server's users. Answers are scheduled-only."
+      ]
+    },
+    {
+      "operatorId": "amb",
+      "status": "verified-trip-level",
+      "measuredAt": "2026-12-12T12:42:28.263Z",
+      "snapshots": 4,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "No counts or rates are given for AMB (the fields above are empty; this is not 'unmeasured'): AMB's real-time data is not republished here as observations, so the results are stated as outcomes.",
+        "Trip updates are joined to the timetable trip by trip (AMB_ + the RT trip id) and checked against the open store on every fetch; a trip that does not resolve has no live information and is never guessed.",
+        "Alerts are used as live only while the feed is fresh (900 s); older snapshots are reported stale (scheduled-only).",
+        "Checked against the same static feed versions as this file's feedVersions."
+      ],
+      "verification": {
+        "verifiedAt": "2026-12-12T12:42:28.263Z",
+        "sources": [
+          {
+            "feedId": "amb-trip-updates",
+            "sample": "four snapshots on 2026-12-12",
+            "observed": "trip updates resolved to timetable trips (bus); the live trip-update support level was confirmed"
+          },
+          {
+            "feedId": "amb-alerts",
+            "sample": "the same four snapshots",
+            "observed": "alert selectors resolved, but every snapshot was older than the 900 s freshness limit, so alerts were reported stale (scheduled-only)"
+          }
+        ]
+      }
+    },
+    {
+      "operatorId": "sagales",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Sagalés: no real-time source found (no open GTFS-RT or documented API; checked 2026-12-12). Answers are scheduled-only."
+      ]
+    }
+  ]
+}

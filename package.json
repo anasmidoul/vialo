@@ -1,0 +1,69 @@
+{
+  "name": "transit-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vialo: an open-source Model Context Protocol server for public transport in Catalonia (stops, journeys, fares, live disruptions), honest about coverage.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "gtfs",
+    "gtfs-realtime",
+    "gtfs-fares",
+    "public-transport",
+    "transit",
+    "catalonia",
+    "barcelona",
+    "rodalies"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "bin": {
+    "transit-mcp": "dist/src/index.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
+    "test:maintainer": "vitest run --config vitest.maintainer.config.ts",
+    "test:evidence": "tsx scripts/release-check.ts --ci",
+    "release:check": "tsx scripts/release-check.ts",
+    "smoke:live": "tsx scripts/live-smoke.ts",
+    "coverage:geo": "tsx scripts/geo-coverage.ts",
+    "verify:tmb": "tsx --env-file-if-exists=.env scripts/verify-tmb.ts",
+    "verify:tram": "tsx --env-file-if-exists=.env scripts/verify-tram.ts",
+    "ingest": "tsx --env-file-if-exists=.env scripts/ingest.ts",
+    "start": "node --env-file-if-exists=.env dist/src/index.js",
+    "dev": "tsx --env-file-if-exists=.env src/index.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "better-sqlite3": "13.2.0",
+    "csv-parse": "7.0.3",
+    "gtfs-realtime-bindings": "3.0.0",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.5",
+    "@types/yauzl": "3.4.0",
+    "eslint": "10.17.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,7 @@
+area_id,stop_id
+Z1,CEN
+Z1,CEN1
+Z1,RIV
+Z1,PAR
+Z2,MON
+Z2,BCH

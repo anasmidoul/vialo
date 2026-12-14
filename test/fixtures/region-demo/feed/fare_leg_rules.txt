@@ -1,0 +1,5 @@
+leg_group_id,network_id,from_area_id,to_area_id,fare_product_id
+ONE,NET,Z1,Z1,SINGLE_1Z
+ONE,NET,Z2,Z2,SINGLE_1Z
+TWO,NET,Z1,Z2,SINGLE_2Z
+TWO,NET,Z2,Z1,SINGLE_2Z
