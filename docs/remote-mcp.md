@@ -150,7 +150,10 @@ Ephemeral, read-only or network filesystems (NFS, SMB, object-storage mounts) do
 
 `deploy/compose.yml` runs Vialo and [Caddy](https://caddyserver.com) on one Docker host. Caddy obtains the certificate automatically, redirects HTTP to HTTPS, forwards to Vialo without buffering the SSE responses, and sets `X-Forwarded-For`. Vialo is not published on any host port. The data, certificates and logs live on named volumes, with log rotation.
 
-1. Point a DNS record (A, and AAAA if you have IPv6) for your host name, e.g. `mcp.example.org`, to the server. Open ports 80 and 443.
+1. Point a DNS record (A, and AAAA if you have IPv6) for your host name, e.g. `mcp.example.org`, to the server.
+   - If your DNS is hosted at a CDN such as Cloudflare, set the record to **DNS only**, not proxied. Behind a CDN proxy every client would appear as a CDN address, which breaks the per-address limits, and the CDN may buffer or cut long MCP responses.
+   - If the domain has CAA records, they must allow `letsencrypt.org`.
+   - In the VM's firewall, allow inbound 22 (SSH, ideally from your address only), 80 and 443, and nothing else. Port 3000 is never published.
 2. On the server, with Docker and the Compose plugin installed:
    ```bash
    git clone https://github.com/anasmidoul/vialo.git && cd vialo
