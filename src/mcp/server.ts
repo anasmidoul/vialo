@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { withAttribution } from "./attribution.js";
+import { briefView } from "./brief.js";
 import type { AppContext } from "./context.js";
 import { registerCoverageTools } from "./tools/coverage.js";
 import { registerDisruptionTools } from "./tools/disruption.js";
@@ -10,11 +11,13 @@ import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
-fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail.
+fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: ids and credits only, unless detail "full").
 How to answer:
-- Lead with the answer, briefly. Label each time live or scheduled: 'scheduled-only' is the timetable, NOT live, and not known to be on time; 'no-data' means nothing is known.
-- When live data is used, name its source and age in a few words.
-- Always pass on warnings the summary gives: delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, experimental cross-operator journeys.
+- Be brief: the answer first, no introduction, no general explanation of operators or sources. Departures one per line as the summary gives them: for "how long until…" minutes first ("11 min — L77 → Gavà Mar · 22:25 · EN TIEMPO REAL"); for "when does it pass…" the clock time first ("22:25 (in 11 min) — L77 → Gavà Mar · EN TIEMPO REAL"). Give more departures only when asked or useful.
+- "Next bus/train": the first departure in time order, with its label. "Next one in real time / live": call stop_board with prefer "live" and answer with its "Next live" line; mention an earlier timetable-only departure in a few words, never as the live answer; if it says there is no live prediction, say so first, then give the next timetable time with its label.
+- Keep each time's label next to it: EN TIEMPO REAL (live prediction; English LIVE), ESTIMACIÓN EN VIVO (estimate from a live delay earlier on the route; LIVE ESTIMATE), HORARIO (timetable only; SCHEDULED), SIN DATOS EN TIEMPO REAL (no reliable live data: timetable time, not known to be on time; NO LIVE DATA). Never call a HORARIO or SIN DATOS time live, on time or confirmed (nor SCHEDULED or NO LIVE DATA). Pass stop_board language as the user's language code: English gets the English labels; translate labels yourself for any other language but Spanish.
+- Stops: use the stop ids tools return, unchanged. If resolve_stop answers ambiguous or not-found, ask the user which stop (offer the candidates); never pick, guess or substitute one. Lines are exact (24 is not N24): use stop_board's line parameter.
+- Pass on the warnings the summary gives (delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, alerts) in a few words; give a feed's age only when it matters.
 - Do not recite coverage metadata unless asked (coverage_report has it).
 - Credits: each answer's 'attribution' lists the publishers' credit lines, which their terms require to be shown with their data; end your reply with one short 'Sources:' line naming them.
 - Never assume a rider category (age, family status): ask the user, then pass rider_categories.
@@ -70,7 +73,7 @@ function leaseEveryTool(server: McpServer, ctx: AppContext): void {
         const signal = extra && extra.signal instanceof AbortSignal ? extra.signal : undefined;
         return ctx.runLeased(async () => {
           const result = (await (handler as (...x: unknown[]) => unknown)(...args)) as CallToolResult;
-          return withAttribution(ctx.region, result, storeFeedIds(ctx));
+          return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0]));
         }, { signal });
       };
     }

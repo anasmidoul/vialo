@@ -1,0 +1,13 @@
+agency_id,route_id,route_short_name,route_long_name,route_type
+AMB_44,AMB_N24,N24,Synthetic night line,3
+AMB_44,AMB_L77,L77,Synthetic line,3
+TMB_,TMB_2.24,24,Synthetic line,3
+TMB_,TMB_2.22,22,Synthetic line,3
+TMB_,TMB_2.78,78,Synthetic line,3
+FGC_,FGC_L8,L8,Synthetic line,2
+FGC_,FGC_S8,S8,Synthetic line,2
+CAS_3,CAS_C15,C-15,Synthetic line,3
+TCC_1,TCC_SL1,SL1,Synthetic line,3
+GEN_42673,GEN_N62,N62,Synthetic line,3
+SAG_13,SAG_N62,N62,Synthetic line,3
+AMB_44,AMB_L46,L46,Synthetic line,3

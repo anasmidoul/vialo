@@ -36,8 +36,13 @@ export interface StopCandidate {
   lines: string[];
   lat: number;
   lon: number;
-  /** Platform/child stop ids grouped under this candidate (includes the matched stop). */
+  /** Platform/child stop ids grouped under this candidate (includes the matched stop and the same pole's records of other operators). */
   platformIds: string[];
+  /**
+   * (additive) One entry per publisher of this pole, first the matched one: Catalan operators share
+   * stop codes, so one physical stop can have several stop ids (e.g. AMB_000286 + TMB_2.286.693860).
+   */
+  operatorStops: Array<{ stopId: string; operatorId: string | null; operatorName: string | null; lines: string[] }>;
   matchedBy: "stop-id" | "stop-code" | "name";
   /** For ambiguous results: how far this candidate is from the first one (helps a human pick). */
   distanceHint: string | null;
@@ -46,7 +51,7 @@ export interface StopCandidate {
 export interface ResolveStopResult {
   status: "resolved" | "ambiguous" | "not-found";
   candidates: StopCandidate[];
-  /** Only for not-found: nearby-by-name suggestions, never auto-picked. */
+  /** Never auto-picked. not-found: stops the query may have meant; resolved by a bare stop id: other stops using the same digits as their code. */
   suggestions: StopCandidate[];
   message: string;
   summary: string;
@@ -102,6 +107,16 @@ export type DepartureStatus =
   | "scheduled-only"
   | "no-data";
 
+/**
+ * What a rider is told about one departure's time, shown next to it:
+ *  - EN TIEMPO REAL: the operator's own current prediction (or cancellation) for THIS departure at THIS stop;
+ *  - ESTIMACIÓN EN VIVO: our estimate from a live delay reported for this trip elsewhere (earlier stop / trip delay);
+ *  - HORARIO: timetable only, because no live source for this operator is in use on this server;
+ *  - SIN DATOS EN TIEMPO REAL: a live source is in use but gave nothing reliable for this departure
+ *    (trip not in the feed, feed stale or failed, no prediction for this stop): the timetable time, not known to be on time.
+ */
+export type DataStatus = "EN TIEMPO REAL" | "ESTIMACIÓN EN VIVO" | "HORARIO" | "SIN DATOS EN TIEMPO REAL";
+
 export interface BoardRow {
   operatorId: string | null;
   routeId: string;
@@ -140,6 +155,12 @@ export interface BoardRow {
   timeInterpolated: boolean;
   /** "scheduled", or "scheduled (estimated between timetable points)" for interpolated times. */
   scheduledLabel: string;
+  /** (additive) Rider-facing label of this row's time (see DataStatus). */
+  dataStatus: DataStatus;
+  /** (additive) Whole minutes from now to this departure (live/estimated time if any, else scheduled); 0 = due now. */
+  minutes: number;
+  /** (additive) Only with a `towards` filter: the later stop of this trip that matched it, with its scheduled time. */
+  via?: { stopId: string; name: string; scheduledLocal: string };
 }
 
 export interface LiveStopArrival {
@@ -153,6 +174,8 @@ export interface LiveStopArrival {
   secondsToArrival: number | null;
   predictedArrivalSource: "absolute" | "relative-to-fetch" | null;
   status: "live";
+  /** (additive) Always EN TIEMPO REAL: a current stop-level prediction from the operator. */
+  dataStatus: "EN TIEMPO REAL";
   /** Stop-level predictions cannot be matched one-to-one with scheduled trips. */
   note: string;
   sourceShapeUnverified: boolean;
@@ -213,8 +236,11 @@ export interface Coverages {
 
 export interface StopBoardResult extends Coverages {
   status: "ok" | "not-found";
-  stop: { stopId: string; name: string; platformIds: string[] } | null;
+  /** `operatorStopIds` (additive): this pole's stop id per publisher, first the one asked for (see StopCandidate.operatorStops). */
+  stop: { stopId: string; name: string; platformIds: string[]; operatorStopIds?: string[] } | null;
   window: { from: string; to: string; minutes: number };
+  /** (additive) Filters applied to departures and liveArrivals, when given. */
+  filter?: { line: string | null; towards: string | null };
   departures: BoardRow[];
   /** Stop-level live predictions (e.g. TMB iBus), listed separately from scheduled rows. */
   liveArrivals: LiveStopArrival[];

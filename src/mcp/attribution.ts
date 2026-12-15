@@ -10,7 +10,7 @@
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { RegionConfig, SourceAttribution } from "../config/types.js";
-import { textOf } from "./respond.js";
+import { textOf, type TextView } from "./respond.js";
 
 type Credit = Pick<SourceAttribution, "id" | "text" | "url">;
 
@@ -49,12 +49,12 @@ export function creditsFor(region: RegionConfig, data: unknown, storeFeedIds: re
 }
 
 /** Adds `attribution` to the structured answer and keeps the text copy (respond.ts textOf) in step. */
-export function withAttribution(region: RegionConfig, result: CallToolResult, storeFeedIds: readonly string[] = []): CallToolResult {
+export function withAttribution(region: RegionConfig, result: CallToolResult, storeFeedIds: readonly string[] = [], view?: TextView): CallToolResult {
   const sc = result.structuredContent;
   if (!sc || typeof sc !== "object" || Array.isArray(sc)) return result;
   try {
     const structured: Record<string, unknown> = { ...sc, attribution: creditsFor(region, sc, storeFeedIds) };
-    const content = result.content.map((c, i) => (i === 0 && c.type === "text" ? { ...c, text: textOf(structured) } : c));
+    const content = result.content.map((c, i) => (i === 0 && c.type === "text" ? { ...c, text: textOf(structured, view) } : c));
     return { ...result, structuredContent: structured, content };
   } catch (e) {
     // Crediting must never turn an answer into an error; the answer goes out without the field.

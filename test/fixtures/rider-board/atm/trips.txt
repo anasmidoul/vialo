@@ -1,0 +1,17 @@
+route_id,service_id,trip_id,trip_headsign,direction_id
+AMB_N24,WD,AMB_N24_1,La Barceloneta,0
+AMB_N24,WD,AMB_N24_2,La Barceloneta,0
+AMB_L77,WD,AMB_L77_1,Gavà Mar,0
+AMB_L77,WD,AMB_L77_2,Gavà Mar,0
+TMB_2.24,WD,TMB_24_1,Pl. Catalunya,0
+TMB_2.24,WD,TMB_24_2,Pl. Catalunya,0
+TMB_2.22,WD,TMB_22_1,Pl. Catalunya,0
+TMB_2.78,WD,TMB_78_1,Sant Joan Despí,0
+FGC_L8,WD,FGC_L8_1,Molí Nou - Ciutat Cooperativa,0
+FGC_L8,WD,FGC_L8_2,Gornal,0
+FGC_S8,WD,FGC_S8_1,Cornellà Riera,0
+CAS_C15,WD,CAS_C15_1,Mataró Centre,0
+TCC_SL1,WD,TCC_SL1_1,Sitges,0
+GEN_N62,WD,GEN_N62_1,Final de línia,0
+SAG_N62,WD,SAG_N62_1,Final de línia,0
+AMB_L46,WD,AMB_L46_1,Cornellà,0

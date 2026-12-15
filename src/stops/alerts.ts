@@ -320,7 +320,7 @@ export async function alertsForStop(deps: StopsDeps, args: { stopId: string; now
     return { status: "not-found", ...cov, scope: { kind: "stop", stopId: args.stopId, name: "" }, operators: [], summary: `Unknown stop id '${args.stopId}'. Use resolve_stop first to find a valid stop id.` };
   }
   const now = args.now ?? Math.floor(Date.now() / 1000);
-  const ids = stopFamily(deps.store, stop);
+  const ids = stopFamily(deps.region, deps.store, stop);
   if (stop.parentStation) ids.push(stop.parentStation);
   const stopRoutes = deps.store.routesServingStops(ids);
   const scope: AlertScope = { stopIds: new Set(ids), routeIds: new Set(stopRoutes.map((r) => r.routeId)), tripIds: null };

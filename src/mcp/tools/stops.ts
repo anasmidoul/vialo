@@ -29,11 +29,17 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
       title: "Find a stop by id, code or name",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Resolves a stop id (as returned by other tools), a user-facing stop code or a name. " +
-        "Stop codes repeat across operators: an ambiguous code returns candidates (with operator and lines) and never a silent guess; pass operator_id to disambiguate.",
+        "Resolves a stop id (as returned by other tools, or an operator's own id such as 000276), a user-facing stop code or a name. " +
+        "One physical stop served by several operators is one candidate listing each operator's stop id and lines. " +
+        "Stop codes repeat across operators and towns: an ambiguous code returns candidates and never a silent guess, and a query that is not an id or code " +
+        "(e.g. n000276) returns not-found with suggestions: ask the user which one; pass operator_id to disambiguate.",
       inputSchema: {
         query: z.string().min(1).max(120),
         operator_id: z.string().max(100).optional().describe(`Operator id, one of: ${ctx.region.operators.map((o) => `'${o.id}'`).join(", ")}`),
+        detail: z
+          .enum(["brief", "full"])
+          .optional()
+          .describe('brief (default): the summary, stop ids and credits as text. full: also every field as JSON (it is always in structuredContent)'),
       },
     },
     guarded(async (a: { query: string; operator_id?: string }) =>
@@ -58,21 +64,45 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
       title: "Next departures at a stop (live where available)",
       annotations: { readOnlyHint: true, openWorldHint: true },
       description:
-        "Upcoming departures at a stop: each row is labelled live (operator prediction), live-propagated (estimate from a delay reported upstream), " +
-        "canceled, or scheduled-only (timetable — NOT live) with the reason; plus destinations, delays, alerts, per-operator coverage and feed freshness.",
+        "Next departures at a stop from every operator serving it, in time order. The summary gives one line per departure, minutes first, each with its label: " +
+        "EN TIEMPO REAL (operator's live prediction), ESTIMACIÓN EN VIVO (estimated from a live delay reported earlier on the route), " +
+        "HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure); " +
+        "with an English language code: LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA. " +
+        "When the rider asks for the next one in real time / live, pass prefer \"live\": the next live prediction leads and earlier timetable-only departures are named after it. " +
+        "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one exact line, `towards` keeps trips that stop later at a place.",
       inputSchema: {
         stop_id: z.string().min(1).max(200),
         window_minutes: z.number().int().min(5).max(240).optional(),
-        limit: z.number().int().min(1).max(50).optional(),
+        limit: z.number().int().min(1).max(50).optional().describe("Departures to return (each operator here keeps at least its next one); the summary shows 3 unless set"),
+        line: z.string().min(1).max(20).optional().describe("Only this line, matched exactly (24 is not N24)"),
+        towards: z.string().min(1).max(120).optional().describe("Only trips that stop later at this place: a stop id, or part of a stop name (e.g. 'Cornellà')"),
+        prefer: z
+          .enum(["next", "live"])
+          .optional()
+          .describe('next (default): departures in time order. live: the rider asked for the next one "in real time": the summary leads with the next live prediction, or says first that there is none'),
+        language: z
+          .string()
+          .min(2)
+          .max(20)
+          .optional()
+          .describe("The rider's language code (e.g. en, es): en gives English status labels in the summary (LIVE, SCHEDULED...); any other keeps the default ones. structuredContent keeps the default values"),
+        detail: z
+          .enum(["brief", "full"])
+          .optional()
+          .describe('brief (default): the summary, stop ids and credits as text. full: also every field as JSON (it is always in structuredContent)'),
       },
     },
-    guarded(async (a: { stop_id: string; window_minutes?: number; limit?: number }) =>
+    guarded(async (a: { stop_id: string; window_minutes?: number; limit?: number; line?: string; towards?: string; prefer?: "next" | "live"; language?: string }) =>
       asResult(
         await stopBoard(stopsDeps(ctx), {
           stopId: a.stop_id,
           now: nowSec(ctx),
           ...(a.window_minutes ? { windowMinutes: a.window_minutes } : {}),
           ...(a.limit ? { limit: a.limit } : {}),
+          ...(a.line ? { line: a.line } : {}),
+          ...(a.towards ? { towards: a.towards } : {}),
+          ...(a.prefer ? { prefer: a.prefer } : {}),
+          ...(a.language ? { language: a.language } : {}),
         }),
       ),
     ),
