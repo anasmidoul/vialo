@@ -124,8 +124,8 @@
     },
     {
       "file": "test/scripts/amb-live-check.test.ts",
-      "minTests": 8,
-      "evidence": "synthetic stop_board answers: Madrid service hours (DST), ok / next hub / named failure signals of the AMB live-data monitor; one retry only for network, timeout and 502/503/504 failures"
+      "minTests": 9,
+      "evidence": "synthetic stop_board answers: Madrid service hours (DST), ok / next hub / named failure signals of the AMB live-data monitor; one retry only for network, timeout and 502/503/504 failures; manual runs ignore the hours"
     },
     {
       "file": "test/remote/stateless.test.ts",

@@ -9,6 +9,7 @@
  *
  * Usage: node --experimental-strip-types scripts/amb-live-check.ts <https://host/mcp> [hub stop ids…]
  * Exit 0 = ok or skipped, 1 = failed. VIALO_CHECK_NOW=<ISO time> overrides the clock for the hours check (tests).
+ * VIALO_IGNORE_HOURS=1 checks at any hour (the workflow sets it on a manual run; at night few buses may run).
  */
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -104,8 +105,8 @@ async function stopBoard(url: string, stopId: string): Promise<Board> {
   return msg.result.structuredContent;
 }
 
-export async function run(url: string, hubs: string[], now: Date, log: (line: string) => void): Promise<Outcome> {
-  if (!inServiceHours(now)) {
+export async function run(url: string, hubs: string[], now: Date, log: (line: string) => void, checkHours = true): Promise<Outcome> {
+  if (checkHours && !inServiceHours(now)) {
     const local = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", timeStyle: "short" }).format(now);
     return { verdict: "ok", message: `skipped: outside service hours (${local} Europe/Madrid; checked ${SERVICE_HOURS.from}:00–${SERVICE_HOURS.to}:00)` };
   }
@@ -142,7 +143,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error("usage: amb-live-check.ts <mcp-url> [hub stop ids…]");
     process.exit(2);
   }
-  const o = await run(url, args.length ? args : HUBS, process.env.VIALO_CHECK_NOW ? new Date(process.env.VIALO_CHECK_NOW) : new Date(), console.log);
+  const now = process.env.VIALO_CHECK_NOW ? new Date(process.env.VIALO_CHECK_NOW) : new Date();
+  const o = await run(url, args.length ? args : HUBS, now, console.log, process.env.VIALO_IGNORE_HOURS !== "1");
   const line = o.verdict === "fail" ? `FAIL [${o.signal}]: ${o.message}` : o.message.startsWith("skipped") ? o.message : `OK: ${o.message}`;
   console.log(process.env.GITHUB_ACTIONS && o.verdict === "fail" ? `::error title=AMB live data: ${o.signal}::${line}` : line);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### AMB live data\n\n${line}\n`);

@@ -79,5 +79,14 @@ describe("amb-live-check", () => {
     it("a healthy check makes one request", async () => {
       expect(await check(answer)).toMatchObject({ outcome: { verdict: "ok" }, calls: 1 });
     });
+
+    it("outside service hours: skipped without a request, unless the hours check is off (manual run)", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => answer()));
+      const night = new Date("2026-12-15T02:00:00Z");
+      expect((await run("https://example.test/mcp", ["S"], night, () => {})).message).toMatch(/^skipped: outside service hours/);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(await run("https://example.test/mcp", ["S"], night, () => {}, false)).toMatchObject({ verdict: "ok" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
   });
 });
