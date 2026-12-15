@@ -271,7 +271,7 @@ export function compareItineraries(
     reason = cheaper
       ? `It is the fastest; option ${alts.indexOf(cheaper) + 1} is cheaper (${cheaper.fare.reference!.display}) but arrives ${minutes(cheaper.itinerary.arrivalSeconds - best.itinerary.arrivalSeconds)} later, beyond the ${minutes(TIME_TOLERANCE_SECONDS)} tolerance.`
       : best.fare.reference === null
-        ? `It is the fastest; fares could not be compared${best.fare.reason ? ` (${best.fare.reason})` : ""}.`
+        ? "It is the fastest; fares could not be compared."
         : `It is the fastest and no alternative is cheaper${referenceTitle ? ` with ${referenceTitle}` : ""}.`;
     lines.push(reason);
   } else {

@@ -135,6 +135,6 @@ describe("compareItineraries ranking (synthetic)", () => {
       expect.objectContaining({ status: "unknown", reason: "region has no fare data", reference: null }),
     ]);
     expect(r.alternatives[0]!.summary).toContain("fare unknown: region has no fare data");
-    expect(r.recommendationReason).toBe("It is the fastest; fares could not be compared (region has no fare data).");
+    expect(r.recommendationReason).toBe("It is the fastest; fares could not be compared.");
   });
 });

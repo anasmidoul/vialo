@@ -165,7 +165,7 @@ describe("station title restrictions (L9 Sud airport-like stations)", () => {
       cost: null,
       productIds: ["TEN1"],
       description: "Ten: not valid at Airport T1 (metro)",
-      reason: `Ten is not valid to enter or exit Airport T1 (metro). ${REQUIREMENT}`,
+      reason: "Ten is not valid to enter or exit Airport T1 (metro); the notes say what to use instead",
     });
     expect(title(q, "Single")).toMatchObject({ status: "not-valid", cost: null });
     expect(title(q, "Pass")).toMatchObject({ status: "covered-by-pass" });
@@ -300,8 +300,9 @@ describe("plan_journey fare and recommendation through the airport stations", ()
     expect(r.alternatives.map((a) => a.itinerary)).toEqual([rail, metro, express]);
     expect(r.alternatives[0]!.fare.reference).toMatchObject({ title: "Ten", display: "€1.50" });
     expect(r.alternatives[1]!.fare.reference).toBeNull();
-    expect(r.alternatives[1]!.fare.reason).toBe(`Ten is not valid to enter or exit Airport T1 (metro). ${REQUIREMENT}`);
-    expect(r.alternatives[1]!.summary).toContain("fare unknown: Ten is not valid to enter or exit Airport T1 (metro).");
+    expect(r.alternatives[1]!.fare.reason).toBe("Ten is not valid to enter or exit Airport T1 (metro); the notes say what to use instead");
+    expect(r.alternatives[1]!.fare.notes.filter((n) => n.includes(REQUIREMENT))).toHaveLength(1);
+    expect(r.alternatives[1]!.summary).toContain("fare unknown: Ten is not valid to enter or exit Airport T1 (metro); the notes say what to use instead,");
     expect(r.alternatives[2]!.fare.reason).toContain("Airport Express (route EXPRESS)");
   });
 

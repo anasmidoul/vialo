@@ -87,8 +87,6 @@ export interface LegMatch {
     /** true = a rider-category product that was withheld anyway (eligibility not declared). */
     withheld: boolean;
     stations: string[];
-    /** What the rider needs instead (from the region config). */
-    requirement: string;
   }>;
 }
 

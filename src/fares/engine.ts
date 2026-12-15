@@ -780,11 +780,11 @@ export class FareEngine {
             riderCategoryId: o.riderCategoryId,
             withheld,
             stations,
-            requirement: res.cfg.requirement,
           })),
         ];
         const names = [...new Set(blocked.filter((b) => !b.withheld).map((b) => b.o.name ?? b.o.fareProductId))];
         if (!names.length) continue;
+        // The requirement text is long: it goes in the notes only, never on each refused title.
         const w =
           `${stations.join(" and ")}: ${names.join(", ")} ${names.length === 1 ? "is" : "are"} not valid to enter or exit ` +
           `${stations.length === 1 ? "this station" : "these stations"}. ${res.cfg.requirement}`;
@@ -1096,7 +1096,7 @@ export class FareEngine {
           status: "not-valid",
           cost: null,
           description: `${title}: not valid at ${where}`,
-          reason: `${title} is not valid to enter or exit ${where}. ${blocked.requirement}`,
+          reason: `${title} is not valid to enter or exit ${where}; the notes say what to use instead`,
         });
         continue;
       }
