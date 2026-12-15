@@ -115,7 +115,9 @@ Two sets of terms apply.
 - **Decision:** the six recorded FGC snapshots moved to the maintainer tree. Synthetic FGC-shaped
   payloads (`test/realtime/synthetic-adapters.test.ts`) cover the fetch path publicly.
 - **Also open for deployers:** the server fetches FGC data at runtime. Whether a given deployment
-  may show it under these terms is the deployer's question.
+  may show it under these terms is the deployer's question. A deployment can switch it off with
+  `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS=fgc`; the Vercel deployment (`api/mcp.js`) switches
+  off FGC and AMB live data by default until their terms are resolved and verified.
 
 ## 4. TMB — Transports Metropolitans de Barcelona
 

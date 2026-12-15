@@ -215,6 +215,7 @@ See [.env.example](.env.example) (`cp -n .env.example .env` to start one; `.env`
 | `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration (only `catalonia` ships). |
 | `TMB_APP_ID`, `TMB_APP_KEY` | unset: TMB scheduled-only | server, `verify:tmb` | TMB live bus and metro arrivals and TMB service alerts. Register yourself (free) at https://developer.tmb.cat. |
 | `TRANSIT_MCP_OFFLINE=1` | `0` | server, ingest | Never use the network. Real-time answers become `no-data` (reason `offline`) and show scheduled times; the ingest needs local feeds (`--offline --feed …`). |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | unset | server | Comma-separated operator ids (e.g. `fgc,amb`) whose live feeds are never fetched; their answers are scheduled-only with reason `disabled-on-server`. An unknown id is an error, so a typo cannot leave live data on. The Vercel deployment sets `fgc,amb` by default ([docs/vercel.md](docs/vercel.md)). |
 | `TRANSIT_MCP_ATM_GTFS_PATH`, `TRANSIT_MCP_RENFE_GTFS_PATH` | unset: public mirrors | ingest | Use a local GTFS zip or directory, for example a NAP download (free key at nap.transportes.gob.es), instead of the public mirrors. |
 | `TRAM_CLIENT_ID`, `TRAM_CLIENT_SECRET` | unset | `verify:tram` only | TRAM Open Data API check. The server does not read them. |
 | `ATM_OPEN_DATA_TOKEN` | unset | nothing yet | Reserved. The ATM real-time endpoint is undocumented, so it is reported as unverified. |

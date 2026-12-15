@@ -1,0 +1,25 @@
+# Health check for a public deployment (docs/vercel.md): fails, and GitHub emails the workflow's owner, when
+# /health is unreachable, not "ok", or the data snapshot is older than two days (the daily refresh failed twice).
+# Without the VIALO_HEALTH_URL repository variable (forks, local-only use) this does nothing.
+name: Monitor deployment
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check /health
+        env:
+          URL: ${{ vars.VIALO_HEALTH_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "VIALO_HEALTH_URL is not set: nothing to check."; exit 0; fi
+          body=$(curl -fsS --max-time 30 "$URL")
+          echo "$body" | jq '{status, version, store: {version: .store.version, ageHours: .store.ageHours}, problems}'
+          echo "$body" | jq -e '.status == "ok" and .store.available and .store.ageHours <= 48' > /dev/null

@@ -126,6 +126,36 @@ describe("offline, credentials, unverified sources", () => {
     expect(ff.calls).toHaveLength(0);
   });
 
+  it("operators listed in TRANSIT_MCP_REALTIME_DISABLED_OPERATORS are never fetched; the others stay live", async () => {
+    const ff = fakeFetch();
+    const s = new RealtimeService(catalonia, store, { fetch: ff.fetch, env: { TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: " fgc , amb " }, now: () => NOW });
+    for (const snap of [await s.alerts("fgc"), await s.tripUpdates("fgc"), await s.vehiclePositions("fgc"), await s.tripUpdates("amb"), await s.alerts("amb")]) {
+      expect(snap).toMatchObject({ coverage: "no-data", note: { reason: "disabled-on-server" }, provenance: null, items: [] });
+      expect(snap.note.detail).toMatch(/disabled on this server.*scheduled-only/);
+    }
+    expect(ff.calls).toHaveLength(0);
+    for (const id of ["fgc", "amb"]) {
+      const st = s.operatorStatus(id);
+      expect(st.mode).toBe("offline");
+      expect(Object.values(st.capabilities)).not.toContain("available");
+      expect(st.summary).toMatch(/live data is DISABLED on this server/);
+    }
+    // Renfe is not listed: it is fetched and live as before.
+    expect((await s.tripUpdates("renfe-rodalies")).coverage).toBe("live");
+    expect(ff.calls).toHaveLength(1);
+    expect(s.operatorStatus("renfe-rodalies").mode).toBe("online");
+    // The journey overlay leaves out disabled operators' trip updates.
+    const overlay = await s.buildOverlay(["fgc", "renfe-rodalies"]);
+    expect(ff.calls).toHaveLength(1);
+    expect(overlay).toBeDefined();
+  });
+
+  it("the disabled-operator option fails closed: an unknown operator id is a startup error, not a silent no-op", () => {
+    expect(() => new RealtimeService(catalonia, store, { env: { TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fcg" } })).toThrow(/unknown operator 'fcg'/);
+    expect(() => new RealtimeService(catalonia, store, { env: {}, disabledOperators: ["fgc"] })).not.toThrow();
+    expect(() => new RealtimeService(catalonia, store, { env: { TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "" } })).not.toThrow();
+  });
+
   it("TMB without keys → no-data missing-credentials naming env vars and portal; no request made", async () => {
     const ff = fakeFetch();
     const s = new RealtimeService(catalonia, store, { fetch: ff.fetch, env: {}, now: () => NOW });

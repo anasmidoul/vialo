@@ -1,0 +1,296 @@
+/**
+ * Stateless Streamable HTTP (TRANSIT_MCP_HTTP_STATELESS=1) and the Vercel Functions entry (src/vercel.ts).
+ * Serverless hosts may send consecutive requests of one client to different instances, so no request may
+ * depend on an earlier one: these tests run every tool through a stateless server, across two
+ * independent "instances", concurrently, and through the Vercel handler exactly as api/mcp.js builds it.
+ */
+import { readFileSync } from "node:fs";
+import { createServer as createHttp, type Server } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { AppContext } from "../../src/mcp/context.js";
+import { createServer } from "../../src/mcp/server.js";
+import { createVercelHandler, vercelEnv, type Handler } from "../../src/vercel.js";
+import { buildRenfeFixtureStore } from "../helpers/store-fixture.js";
+import { fakeFetch, RENFE_TU_TS } from "../realtime/helpers.js";
+import { sliceRegion } from "../stops/helpers.js";
+import { call, connect, INIT, MCP_HEADERS, raw, startServer, type Running } from "./helpers.js";
+
+const NOW_MS = (RENFE_TU_TS + 30) * 1000;
+const TOOLS = ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board"];
+const PLAN = { from_stop_id: "ROD_71708", to_stop_id: "ROD_79004", date: "2026-12-11", time: "21:46" };
+const PROTO = { ...MCP_HEADERS, "Mcp-Protocol-Version": "2025-11-25" };
+
+let dir: string;
+const newCtx = () => new AppContext({ region: sliceRegion, dataDir: dir, now: () => NOW_MS, realtime: { fetch: fakeFetch().fetch, env: {} } });
+let ctx: AppContext;
+let a: Running;
+let b: Running;
+let local: Client;
+
+/** The JSON-RPC message of an SSE or JSON response body. */
+function message(body: string): { result?: { structuredContent?: Record<string, unknown>; content?: Array<{ text: string }>; tools?: unknown[] }; error?: { message: string } } {
+  const data = body.startsWith("{") ? body : body.split("\n").find((l) => l.startsWith("data: "))!.slice(6);
+  return JSON.parse(data);
+}
+const toolCall = (id: number, name: string, args: Record<string, unknown>) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+
+beforeAll(async () => {
+  dir = (await buildRenfeFixtureStore()).dir;
+  ctx = newCtx();
+  // Two servers on two independent contexts: two serverless instances that share nothing but the data file.
+  a = await startServer(ctx, { stateless: true });
+  b = await startServer(newCtx(), { stateless: true });
+  const [x, y] = InMemoryTransport.createLinkedPair();
+  await createServer(ctx).connect(x);
+  local = new Client({ name: "local", version: "0" });
+  await local.connect(y);
+}, 120_000);
+
+afterAll(async () => {
+  await local?.close();
+  await a?.app.close();
+  await b?.app.close();
+});
+
+describe("stateless Streamable HTTP: protocol", () => {
+  it("initialize answers without an Mcp-Session-Id, and the SDK client works without a session", async () => {
+    const r = await raw(a.port, { method: "POST", headers: MCP_HEADERS, body: JSON.stringify(INIT) });
+    expect(r.status).toBe(200);
+    expect(r.headers["mcp-session-id"]).toBeUndefined();
+    expect(r.body).toMatch(/"protocolVersion":"2025-11-25"/);
+    const { client, transport } = await connect(a.url);
+    expect(transport.sessionId).toBeUndefined();
+    expect(client.getServerVersion()?.name).toBe("transit-mcp");
+    await client.close();
+    expect(a.app.sessionCount()).toBe(0);
+  });
+
+  it("lists the same ten tools, with the same schemas, as the in-memory transport", async () => {
+    const { client } = await connect(a.url);
+    const tools = (await client.listTools()).tools;
+    expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
+    expect(tools).toEqual((await local.listTools()).tools);
+    await client.close();
+  });
+
+  it("a request goes to another instance than the initialize: it is answered all the same", async () => {
+    expect((await raw(a.port, { method: "POST", headers: MCP_HEADERS, body: JSON.stringify(INIT) })).status).toBe(200);
+    const list = await raw(b.port, { method: "POST", headers: PROTO, body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) });
+    expect(list.status).toBe(200);
+    expect(message(list.body).result!.tools).toHaveLength(10);
+    const plan = await raw(b.port, { method: "POST", headers: PROTO, body: toolCall(3, "plan_journey", { ...PLAN, apply_realtime: false }) });
+    expect(plan.status).toBe(200);
+    expect(message(plan.body).result!.structuredContent!.plan).toBeTruthy();
+  });
+
+  it("GET and DELETE answer 405 with Allow: POST (no stream, no session to end)", async () => {
+    for (const method of ["GET", "DELETE"]) {
+      const r = await raw(a.port, { method, headers: { Accept: "text/event-stream" } });
+      expect(r.status).toBe(405);
+      expect(r.headers.allow).toBe("POST");
+    }
+  });
+
+  it("a session id sent by a client is ignored, never looked up (no 404)", async () => {
+    const r = await raw(a.port, { method: "POST", headers: { ...PROTO, "Mcp-Session-Id": "00000000-0000-4000-8000-000000000000" }, body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list" }) });
+    expect(r.status).toBe(200);
+  });
+});
+
+describe("stateless Streamable HTTP: all ten tools answer exactly as over the in-memory transport", () => {
+  const cases: Array<[string, Record<string, unknown>]> = [
+    ["coverage_report", {}],
+    ["lines_at_stop", { stop_id: "ROD_71802" }],
+    ["resolve_stop", { query: "Barcelona" }],
+    ["stop_board", { stop_id: "ROD_71802", window_minutes: 60 }],
+    ["nearby", { lat: 41.387, lon: 2.17, location_consent: true }],
+    ["service_alerts", { stop_id: "ROD_71802" }],
+    ["plan_journey", PLAN],
+    ["fare_quote", { from_stop_id: "ROD_71802", to_stop_id: "ROD_71708" }],
+    ["recommend_fare_title", { trips_per_month: 40, from_stop_id: "ROD_71802", to_stop_id: "ROD_71708" }],
+  ];
+  it.each(cases)("%s", async (name, args) => {
+    const { client } = await connect(a.url);
+    await call(local, name, args); // warm the shared real-time cache, so answers differ in nothing
+    const [h, l] = await Promise.all([call(client, name, args), call(local, name, args)]);
+    expect(h).toEqual(l);
+    expect(h.isError).toBe(false);
+    expect(h.s.attribution.length).toBeGreaterThan(0);
+    await client.close();
+  });
+
+  it("check_journey_disruptions on a planned itinerary (the canceled R2 is detected)", async () => {
+    const { client } = await connect(a.url);
+    const sched = await call(client, "plan_journey", { ...PLAN, apply_realtime: false });
+    const itinerary = sched.s.plan.alternatives[sched.s.plan.recommended].itinerary;
+    const [h, l] = await Promise.all([call(client, "check_journey_disruptions", { itinerary }), call(local, "check_journey_disruptions", { itinerary })]);
+    expect(h).toEqual(l);
+    expect(h.s.report.status).toBe("disrupted");
+    await client.close();
+  });
+
+  it("an invalid argument is rejected by schema validation, as on stdio", async () => {
+    const { client } = await connect(a.url);
+    const r = await client.callTool({ name: "plan_journey", arguments: { from_lat: 95, from_lon: 2, to_stop_id: "ROD_71802" } });
+    expect(r.isError).toBe(true);
+    expect((r.content as Array<{ text: string }>)[0]!.text).toMatch(/Input validation error/);
+    await client.close();
+  });
+});
+
+describe("stateless Streamable HTTP: concurrency, snapshot, limits, errors", () => {
+  it("40 concurrent calls from 8 clients on two instances all succeed, and every answer names the same data snapshot", async () => {
+    const wide = await startServer(newCtx(), { stateless: true, maxConcurrentRequests: 64 });
+    const clients = await Promise.all(Array.from({ length: 8 }, (_, i) => connect((i % 2 ? b : wide).url)));
+    const results = await Promise.all(
+      clients.flatMap(({ client }) => [
+        call(client, "coverage_report"),
+        call(client, "plan_journey", PLAN),
+        call(client, "stop_board", { stop_id: "ROD_71802" }),
+        call(client, "resolve_stop", { query: "Sants" }),
+        call(client, "coverage_report"),
+      ]),
+    );
+    expect(results).toHaveLength(40);
+    expect(results.every((r) => !r.isError)).toBe(true);
+    const versions = new Set(results.filter((_, i) => i % 5 === 0 || i % 5 === 4).map((r) => /store (\w+),/.exec(r.text)?.[1]));
+    expect(versions.size).toBe(1);
+    expect([...versions][0]).toMatch(/^[0-9a-f]{12}$/);
+    const plans = results.filter((_, i) => i % 5 === 1).map((r) => JSON.stringify(r.s.plan));
+    expect(new Set(plans).size).toBe(1);
+    await Promise.all(clients.map((c) => c.client.close()));
+    await wide.app.close();
+  });
+
+  it("the per-client rate limit still applies (per instance: it is not a global limit)", async () => {
+    const s = await startServer(newCtx(), { stateless: true, rateLimitPerMinute: 3 });
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await raw(s.port, { method: "POST", headers: PROTO, body: JSON.stringify({ jsonrpc: "2.0", id: i, method: "tools/list" }) })).status);
+    expect(statuses).toEqual([200, 200, 200, 429]);
+    await s.app.close();
+  });
+
+  it("invalid requests: malformed JSON 400, oversized body 413, unknown path 404, no internals in errors", async () => {
+    const bad = await raw(a.port, { method: "POST", headers: MCP_HEADERS, body: "{not json" });
+    expect(bad.status).toBe(400);
+    const big = await raw(a.port, { method: "POST", headers: MCP_HEADERS, body: JSON.stringify({ pad: "x".repeat(300 * 1024) }) });
+    expect(big.status).toBe(413);
+    expect((await raw(a.port, { path: "/api/other" })).status).toBe(404);
+    const unknown = await raw(a.port, { method: "POST", headers: PROTO, body: toolCall(9, "no_such_tool", {}) });
+    for (const r of [bad, big, unknown]) expect(r.body).not.toMatch(/\/Users\/|\/tmp\/|node_modules|TRANSIT_MCP_|\bat \S+ \(/);
+  });
+});
+
+describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
+  const servers: Server[] = [];
+  async function serve(handler: Handler): Promise<number> {
+    const s = createHttp(handler);
+    servers.push(s);
+    await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok));
+    return (s.address() as AddressInfo).port;
+  }
+  const baseEnv = () => ({
+    TRANSIT_MCP_DATA_DIR: dir,
+    TRANSIT_MCP_OFFLINE: "1",
+    TRANSIT_MCP_NOW_EPOCH_MS: String(NOW_MS),
+    TRANSIT_MCP_HTTP_ALLOWED_HOSTS: "127.0.0.1",
+    VERCEL_URL: "vialo-abc123.vercel.app",
+  });
+  afterAll(() => Promise.all(servers.map((s) => new Promise((ok) => s.close(ok)))));
+
+  it("vercelEnv: stateless always; one trusted hop and the Vercel host names by default; explicit settings win", () => {
+    const e = vercelEnv({ VERCEL_URL: "x.vercel.app", VERCEL_PROJECT_PRODUCTION_URL: "mcp.example.org", TRANSIT_MCP_HTTP_STATELESS: "0" });
+    expect(e).toMatchObject({
+      TRANSIT_MCP_HTTP_STATELESS: "1",
+      TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS: "1",
+      TRANSIT_MCP_HTTP_ALLOWED_HOSTS: "x.vercel.app,mcp.example.org",
+    });
+    expect(vercelEnv({ TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS: "2" }).TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS).toBe("2");
+  });
+
+  it("api/mcp.js keeps FGC and AMB live data off by default, below any explicit project setting", () => {
+    const shim = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../api/mcp.js"), "utf8");
+    expect(shim).toMatch(/DEFAULTS = \{ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc,amb" \}/);
+    expect(shim).toMatch(/createVercelHandler\(\{ \.\.\.DEFAULTS, \.\.\.process\.env \}\)/);
+  });
+
+  it("serves /mcp (all ten tools, real store) and /health, also when handed over as /api/mcp by a rewrite", async () => {
+    const port = await serve(createVercelHandler(baseEnv()));
+    const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(TOOLS);
+    const plan = await call(client, "plan_journey", PLAN);
+    expect(plan.isError).toBe(false);
+    expect(plan.s.plan.alternatives.length).toBeGreaterThan(0);
+    // TRANSIT_MCP_OFFLINE=1 here: nothing is fetched, and the coverage report says so up front.
+    expect((await call(client, "coverage_report")).text).toMatch(/Real-time mode: OFFLINE/);
+    await client.close();
+    for (const path of ["/health", "/api/mcp?route=health"]) {
+      const h = await raw(port, { path, headers: { Host: "127.0.0.1" } });
+      expect(h.status).toBe(200);
+      expect(JSON.parse(h.body)).toMatchObject({ service: "vialo", status: expect.stringMatching(/ok|degraded/), store: { available: true } });
+    }
+    const viaRewrite = await raw(port, { method: "POST", path: "/api/mcp", headers: { ...MCP_HEADERS, Host: "127.0.0.1" }, body: JSON.stringify(INIT) });
+    expect(viaRewrite.status).toBe(200);
+  });
+
+  it("with FGC and AMB live data off (the api/mcp.js default), the coverage report says so and Renfe stays online", async () => {
+    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_OFFLINE: "", TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc,amb" }));
+    const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
+    const cov = await call(client, "coverage_report");
+    // Every operator status object in the structured answer, by operator id.
+    const status = new Map<string, { mode: string; summary: string }>();
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") {
+        const o = v as Record<string, unknown>;
+        if (typeof o.operatorId === "string" && typeof o.summary === "string") status.set(o.operatorId, o as never);
+        Object.values(o).forEach(walk);
+      }
+    };
+    walk(cov.s);
+    for (const id of ["fgc", "amb"]) expect(status.get(id)).toMatchObject({ mode: "offline", summary: expect.stringMatching(/live data is DISABLED on this server/) });
+    expect(status.get("renfe-rodalies")).toMatchObject({ mode: "online" });
+    expect(status.get("renfe-rodalies")!.summary).not.toMatch(/DISABLED/);
+    // Renfe is still fetched: the report must not claim that the whole server is offline.
+    expect(cov.text).not.toMatch(/Real-time mode: OFFLINE/);
+    await client.close();
+  });
+
+  it("only the configured and Vercel-assigned host names are served", async () => {
+    const port = await serve(createVercelHandler(baseEnv()));
+    expect((await raw(port, { path: "/health", headers: { Host: "vialo-abc123.vercel.app" } })).status).toBe(200);
+    expect((await raw(port, { path: "/health", headers: { Host: "evil.example" } })).status).toBe(403);
+  });
+
+  it("a store older than TRANSIT_MCP_STORE_MAX_AGE_HOURS is reported as degraded (stale data is never silent)", async () => {
+    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_NOW_EPOCH_MS: String(Date.now() + 10 * 86_400_000), TRANSIT_MCP_STORE_MAX_AGE_HOURS: "72" }));
+    const h = JSON.parse((await raw(port, { path: "/health", headers: { Host: "127.0.0.1" } })).body);
+    expect(h.status).toBe("degraded");
+    expect(h.problems.join(" ")).toMatch(/static store is [\d.]+ h old/);
+  });
+
+  it("without a store (a deployment whose ingest produced nothing): health 503, tools answer 'no static data'", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_DATA_DIR: mkdtempSync(join(tmpdir(), "vialo-nostore-")) }));
+    expect((await raw(port, { path: "/health", headers: { Host: "127.0.0.1" } })).status).toBe(503);
+    const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
+    const r = await call(client, "plan_journey", PLAN);
+    expect(r.text).toMatch(/No static timetable data/);
+    await client.close();
+  });
+
+  it("a startup failure (bad setting) answers 503 'Server unavailable' and reveals nothing", async () => {
+    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fcg" }));
+    const r = await raw(port, { method: "POST", headers: { ...MCP_HEADERS, Host: "127.0.0.1" }, body: JSON.stringify(INIT) });
+    expect(r.status).toBe(503);
+    expect(r.body).toBe('{"jsonrpc":"2.0","error":{"code":-32000,"message":"Server unavailable"},"id":null}');
+    const bad = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_HTTP_MAX_BODY_BYTES: "lots" }));
+    expect((await raw(bad, { path: "/health", headers: { Host: "127.0.0.1" } })).status).toBe(503);
+  });
+});

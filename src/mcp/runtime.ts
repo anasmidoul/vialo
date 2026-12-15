@@ -4,7 +4,8 @@
  * HTTP entry (src/http.ts) differ only in the transport they connect createServer() to.
  *
  * Env: TRANSIT_MCP_REGION (default "catalonia"), TRANSIT_MCP_DATA_DIR (default "./data"),
- *      TRANSIT_MCP_OFFLINE=1 (never fetch real-time), TMB_APP_ID/TMB_APP_KEY, ATM_OPEN_DATA_TOKEN.
+ *      TRANSIT_MCP_OFFLINE=1 (never fetch real-time), TRANSIT_MCP_REALTIME_DISABLED_OPERATORS (operator ids
+ *      whose live feeds are never fetched, e.g. "fgc,amb"), TMB_APP_ID/TMB_APP_KEY, ATM_OPEN_DATA_TOKEN.
  * Verification-only: TRANSIT_MCP_RT_REPLAY_DIR (serve recorded GTFS-RT snapshots, labelled REPLAY),
  *      TRANSIT_MCP_NOW_EPOCH_MS (fixed clock, used with replay).
  */
@@ -29,7 +30,7 @@ export function runtimeFromEnv(env: NodeJS.ProcessEnv = process.env): Runtime {
     region,
     dataDir,
     ...(nowOverride ? { now: () => Number(nowOverride) } : {}),
-    ...(replayDir ? { realtime: { fetch: replayFetch(replayDir), offline: false } } : {}),
+    realtime: { env, ...(replayDir ? { fetch: replayFetch(replayDir), offline: false } : {}) },
   });
   return { ctx, dataDir, replayDir };
 }

@@ -42,6 +42,8 @@ export interface RealtimeServiceOptions {
   /** Epoch ms. */
   now?: () => number;
   offline?: boolean;
+  /** Operators whose live feeds are never fetched (default: TRANSIT_MCP_REALTIME_DISABLED_OPERATORS, comma-separated ids). */
+  disabledOperators?: string[];
   timeoutMs?: number;
   maxBytes?: number;
 }
@@ -80,6 +82,7 @@ export class RealtimeService {
   private readonly env: Record<string, string | undefined>;
   private readonly now: () => number;
   private readonly offline: boolean;
+  private readonly disabled: Set<string>;
   private readonly timeoutMs: number;
   private readonly maxBytes: number;
   private readonly cache: TtlCache<CachedCore>;
@@ -95,6 +98,14 @@ export class RealtimeService {
     this.env = opts.env ?? process.env;
     this.now = opts.now ?? (() => Date.now());
     this.offline = opts.offline ?? this.env.TRANSIT_MCP_OFFLINE === "1";
+    const disabled = opts.disabledOperators ?? (this.env.TRANSIT_MCP_REALTIME_DISABLED_OPERATORS ?? "").split(",");
+    this.disabled = new Set(disabled.map((s) => s.trim()).filter((s) => s.length > 0));
+    // Fail closed: a misspelt id would otherwise leave that operator's live data switched on.
+    for (const id of this.disabled) {
+      if (!region.operators.some((o) => o.id === id)) {
+        throw new Error(`TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: unknown operator '${id}'. Known: ${region.operators.map((o) => o.id).join(", ")}`);
+      }
+    }
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.cache = new TtlCache<CachedCore>(this.now);
@@ -151,7 +162,7 @@ export class RealtimeService {
       let cap: FeedCapability = "available";
       if (!adapter || adapter.unverified || feed.transport.kind === "unverified") cap = "unverified";
       if (auth.missing.length > 0 && feed.transport.kind !== "unverified") cap = "requires-credentials";
-      if (this.offline && feed.transport.kind !== "unverified") cap = "offline";
+      if ((this.offline || this.disabled.has(op.id)) && feed.transport.kind !== "unverified") cap = "offline";
       // Several feeds of one kind (e.g. metro + bus arrivals): "available" if any is.
       if (i === 0 || cap === "available") capabilities[kind] = cap;
       feeds.push({
@@ -170,7 +181,9 @@ export class RealtimeService {
     const anyNetwork = Object.values(capabilities).some((c) => c === "offline");
     const needsCreds = Object.values(capabilities).some((c) => c === "requires-credentials");
     const headline =
-      mode === "offline" && anyNetwork
+      mode === "offline" && anyNetwork && !this.offline
+        ? `${op.name}: live data is DISABLED on this server — live sources exist but nothing is fetched; every answer is scheduled-only.`
+        : mode === "offline" && anyNetwork
         ? `${op.name}: OFFLINE mode — live sources exist but nothing is fetched; every answer is scheduled-only.`
         : mode === "replay" && anyLive
           ? `${op.name}: REPLAY mode — "live" answers come from recorded snapshots, not current data.`
@@ -198,7 +211,7 @@ export class RealtimeService {
   // ---------------------------------------------------------------------------
 
   private mode(op: OperatorConfig): "online" | "offline" | "replay" {
-    if (this.offline) return "offline";
+    if (this.offline || this.disabled.has(op.id)) return "offline";
     const feeds = this.region.realtimeFeeds.filter((f) => op.realtimeFeedIds.includes(f.id) || f.operatorId === op.id);
     return feeds.some((f) => f.replayActive) ? "replay" : "online";
   }
@@ -333,6 +346,14 @@ export class RealtimeService {
         feed.id,
         "offline",
         "Offline mode (TRANSIT_MCP_OFFLINE=1): no live data is fetched; answers are scheduled-only.",
+      );
+    }
+    if (feed.transport.kind !== "unverified" && this.disabled.has(op.id)) {
+      return this.noData(
+        op.id,
+        feed.id,
+        "disabled-on-server",
+        `Live ${op.name} data is disabled on this server (TRANSIT_MCP_REALTIME_DISABLED_OPERATORS): nothing is fetched; answers are scheduled-only.`,
       );
     }
 

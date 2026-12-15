@@ -1,7 +1,8 @@
 /**
  * Vialo's remote transport: MCP Streamable HTTP (the SDK's StreamableHTTPServerTransport) on node:http.
  *
- *   POST/GET/DELETE /mcp   the MCP endpoint (stateful sessions, Mcp-Session-Id header)
+ *   POST/GET/DELETE /mcp   the MCP endpoint (stateful sessions, Mcp-Session-Id header; or, with
+ *                          config.stateless, POST only: one server and transport per request)
  *   GET /health            operational status (health.ts), separate from the protocol
  *
  * One AppContext (store, real-time caches, fare engine) is shared by every session; each session gets
@@ -50,6 +51,8 @@ export interface HttpServerOptions {
 
 export interface VialoHttpServer {
   readonly http: Server;
+  /** The request listener, for hosts that hand over requests themselves (a serverless function). */
+  readonly handle: (req: IncomingMessage, res: ServerResponse) => void;
   listen(): Promise<AddressInfo>;
   close(): Promise<void>;
   sessionCount(): number;
@@ -121,25 +124,26 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
   let inFlight = 0;
   let closing = false;
 
+  const listener = (req: IncomingMessage, res: ServerResponse): void => {
+    // Counted from arrival, so close() also waits for a POST that is still reading its body.
+    const counted = req.method === "POST";
+    if (counted) inFlight++;
+    handle(req, res)
+      .catch((e: unknown) => {
+        log("error", { message: e instanceof Error ? e.message : String(e) });
+        send(res, 500, rpcError(-32603, "Internal server error"));
+      })
+      .finally(() => {
+        if (counted) inFlight--;
+      });
+  };
   const http = createHttp(
     {
       headersTimeout: config.headersTimeoutMs,
       requestTimeout: config.requestTimeoutMs,
       connectionsCheckingInterval: opts.connectionsCheckingIntervalMs ?? 30_000,
     },
-    (req, res) => {
-      // Counted from arrival, so close() also waits for a POST that is still reading its body.
-      const counted = req.method === "POST";
-      if (counted) inFlight++;
-      handle(req, res)
-        .catch((e: unknown) => {
-          log("error", { message: e instanceof Error ? e.message : String(e) });
-          send(res, 500, rpcError(-32603, "Internal server error"));
-        })
-        .finally(() => {
-          if (counted) inFlight--;
-        });
-    },
+    listener,
   );
   // Longer than a reverse proxy's idle upstream timeout (nginx 60 s, the Caddy example 60 s): the proxy, not
   // this server, must close an idle kept-alive connection, or a request sent on it as it closes gets a 502.
@@ -246,8 +250,9 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
         return send(res, 401, rpcError(-32001, "Unauthorized"), { "WWW-Authenticate": 'Bearer realm="vialo"' });
       }
     }
-    if (req.method !== "POST" && req.method !== "GET" && req.method !== "DELETE") {
-      return send(res, 405, rpcError(-32000, "Method not allowed"), { Allow: "GET, POST, DELETE" });
+    if (config.stateless ? req.method !== "POST" : req.method !== "POST" && req.method !== "GET" && req.method !== "DELETE") {
+      const allow = config.stateless ? "POST" : "GET, POST, DELETE";
+      return send(res, 405, rpcError(-32000, "Method not allowed"), { Allow: allow });
     }
     if (closing) return send(res, 503, rpcError(-32000, "Server is shutting down"), { Connection: "close" });
     // inFlight already counts this request: fail fast instead of queueing behind a full event loop.
@@ -271,6 +276,20 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       }
     }
 
+    if (config.stateless) {
+      // No session to find: a fresh server answers this one request (tools keep no per-session state).
+      const server = createMcpServer(ctx);
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      res.on("close", () => void server.close().catch(() => {}));
+      await server.connect(transport);
+      const tool = toolName(body);
+      const t0 = Date.now();
+      const c0 = process.cpuUsage();
+      await transport.handleRequest(req, res, body);
+      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), status: res.statusCode });
+      return;
+    }
+
     const sessionId = req.headers["mcp-session-id"];
     if (typeof sessionId === "string") {
       const s = sessions.get(sessionId);
@@ -283,8 +302,9 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       s.lastSeen = Date.now();
       const tool = toolName(body);
       const t0 = Date.now();
+      const c0 = process.cpuUsage();
       await s.transport.handleRequest(req, res, body);
-      if (tool) log("call", { tool, ms: Date.now() - t0, status: res.statusCode });
+      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), status: res.statusCode });
       return;
     }
 
@@ -324,6 +344,7 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
 
   return {
     http,
+    handle: listener,
     listen: () =>
       new Promise((resolve, reject) => {
         http.once("error", reject);
@@ -349,6 +370,12 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
     },
     sessionCount: () => sessions.size,
   };
+}
+
+/** Process CPU time since `c0`, in ms: the call's own cost when calls do not overlap, an upper bound when they do. */
+function cpuMsSince(c0: NodeJS.CpuUsage): number {
+  const d = process.cpuUsage(c0);
+  return Math.round((d.user + d.system) / 1000);
 }
 
 /** Tool name of a tools/call request, for the call log (never its arguments). */
