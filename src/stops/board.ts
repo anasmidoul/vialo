@@ -728,10 +728,10 @@ export async function stopBoard(
     const cov = await ctx.coverages([]);
     return { status: "not-found", ...cov, stop: null, window, departures: [], liveArrivals: [], alerts: [], notes: [], summary: `Unknown stop id '${args.stopId}'. Use resolve_stop first to find a valid stop id.` };
   }
-  const family = stopFamily(deps.store, stop).map((id) => deps.store.getStop(id)!);
+  const family = stopFamily(deps.region, deps.store, stop).map((id) => deps.store.getStop(id)!);
   const filter: BoardFilter = { ...(args.line?.trim() ? { line: args.line.trim() } : {}), ...(args.towards?.trim() ? { towards: args.towards.trim() } : {}) };
   const core = await boardCore(ctx, family, args.now, windowMinutes, limit, filter);
-  const operatorStopIds = [stop.stopId, ...samePole(deps.store, stop).map((s) => s.stopId)];
+  const operatorStopIds = [stop.stopId, ...samePole(deps.region, deps.store, stop).map((s) => s.stopId)];
 
   const scope = {
     stopIds: new Set([...family.map((s) => s.stopId), ...(stop.parentStation ? [stop.parentStation] : [])]),

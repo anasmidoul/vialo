@@ -70,7 +70,7 @@ export async function nearby(
     examined++;
     const station = store.getStop(id);
     if (!station) continue;
-    const familyIds = stopFamily(store, station);
+    const familyIds = stopFamily(region, store, station);
     for (const f of familyIds) listed.add(f);
     const routes = sortLines(store.routesServingStops(familyIds));
     if (routes.length === 0) {

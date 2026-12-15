@@ -5,6 +5,7 @@ import { operatorOf as sharedOperatorOf } from "../regions/operator-of.js";
 import type { RealtimeProvenance } from "../core/types.js";
 import type { LocalizedText } from "../realtime/types.js";
 import { describeExpired, expiredTimetables } from "../store/index.js";
+import { compileVocabulary, isGenericToken, nameTokens, normalizeName, type CompiledVocabulary } from "../store/text.js";
 import type { RouteRow, StaticStore, StopRow } from "../store/types.js";
 import type { LocationRefusal, TransitMode } from "./types.js";
 
@@ -59,28 +60,39 @@ export function pickText(t: LocalizedText, languages: readonly string[]): { text
   return k ? { text: t[k]!, lang: k } : { text: null, lang: null };
 }
 
-/** A stop plus its children (platforms) if it is a station. */
 /**
- * Stops of OTHER publishers with the same stop code this close are the same pole: Catalan publishers
- * share stop-code registries (AMB/TMB, the Generalitat buses and the private operators), so one pole
- * appears once per publisher (e.g. AMB_000286 with N24 and TMB_2.286.693860 with 22, 24, V17).
- * Measured on the 2026-12-15 store: 5 733 same-code pairs within 30 m, every one the same pole.
+ * Records of OTHER publishers with the same stop code that are the same pole: Catalan publishers share
+ * stop-code registries (AMB/TMB, the Generalitat buses and the private operators), so one pole appears
+ * once per publisher (e.g. AMB_000286 with N24 and TMB_2.286.693860 with 22, 24, V17). Codes also come
+ * from separate registries (municipal buses), so an equal code alone is not proof: the records must be
+ * within SAME_POLE_EXACT_M, or within SAME_POLE_M with names that agree. On the 2026-12-15 store this
+ * keeps 5 675 of the 5 733 same-code pairs within 30 m; the other 58 stay separate stops (asked, not merged).
+ * Plain stops only: stations and their platforms are never merged. Exact code equality ("0370" ≠ "370").
  */
 export const SAME_POLE_M = 30;
+export const SAME_POLE_EXACT_M = 10;
 const publisher = (stopId: string) => stopId.split("_")[0];
+/** Same normalized name, or a significant word in common (not generic, not a bare number). */
+function namesAgree(a: string, b: string, vocab: CompiledVocabulary): boolean {
+  if (normalizeName(a, vocab) === normalizeName(b, vocab)) return true;
+  const sig = (n: string) => nameTokens(n, vocab).filter((t) => t.length > 1 && !/^\d+$/.test(t) && !isGenericToken(t, vocab));
+  const mine = new Set(sig(a));
+  return sig(b).some((t) => mine.has(t));
+}
 
-/** The other publishers' records of this pole (same code, ≤ SAME_POLE_M, plain stops only — never stations). */
-export function samePole(store: StaticStore, stop: StopRow): StopRow[] {
+export function samePole(region: RegionConfig, store: StaticStore, stop: StopRow): StopRow[] {
   if (!stop.stopCode || stop.parentStation || stop.locationType !== 0) return [];
-  return store
-    .findStopsByCode(stop.stopCode)
-    .filter((s) => s.locationType === 0 && !s.parentStation && publisher(s.stopId) !== publisher(stop.stopId) && haversineM(stop.lat, stop.lon, s.lat, s.lon) <= SAME_POLE_M);
+  return store.findStopsByCode(stop.stopCode).filter((s) => {
+    if (s.locationType !== 0 || s.parentStation || publisher(s.stopId) === publisher(stop.stopId)) return false;
+    const d = haversineM(stop.lat, stop.lon, s.lat, s.lon);
+    return d <= SAME_POLE_EXACT_M || (d <= SAME_POLE_M && namesAgree(stop.name, s.name, compileVocabulary(region.stopNameVocabulary)));
+  });
 }
 
 /** The stop, its platforms, and the same pole as published by other operators (samePole). */
-export function stopFamily(store: StaticStore, stop: StopRow): string[] {
+export function stopFamily(region: RegionConfig, store: StaticStore, stop: StopRow): string[] {
   const own = (s: StopRow) => [s.stopId, ...store.childStops(s.stopId).map((c) => c.stopId)];
-  return [...own(stop), ...samePole(store, stop).flatMap(own)];
+  return [...own(stop), ...samePole(region, store, stop).flatMap(own)];
 }
 
 export function sortLines(routes: RouteRow[]): RouteRow[] {
@@ -134,7 +146,7 @@ export function checkLocation(
  */
 export function stopOperatorIds(region: RegionConfig, store: StaticStore, stop: StopRow): Set<string> {
   const ids = new Set<string>();
-  for (const r of store.routesServingStops(stopFamily(store, stop))) {
+  for (const r of store.routesServingStops(stopFamily(region, store, stop))) {
     const op = operatorOf(region, r.routeId, store);
     if (op) ids.add(op.id);
   }

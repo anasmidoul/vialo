@@ -66,7 +66,7 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
   for (const r of rows) {
     const station = (r.parentStation ? store.getStop(r.parentStation) : undefined) ?? r;
     if (groups.has(station.stopId) || covered.has(station.stopId)) continue;
-    const poles = samePole(store, station);
+    const poles = samePole(region, store, station);
     for (const p of poles) covered.add(p.stopId);
     groups.set(station.stopId, { station, matched: r, poles });
   }
@@ -77,7 +77,7 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
     return { stopId: s.stopId, operatorId: op?.id ?? null, operatorName: op?.name ?? agencyLabel(routes), lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))] };
   };
   const out = [...groups.values()].map(({ station, matched, poles }): StopCandidate => {
-    const platformIds = stopFamily(store, station);
+    const platformIds = stopFamily(region, store, station);
     const operatorStops = [station, ...poles].map(operatorStop);
     const own = operatorStops[0]!;
     return {
@@ -130,6 +130,18 @@ function result(
 
 const NAME_SEARCH_LIMIT = 30;
 
+/**
+ * Stops whose code equals `code` up to leading zeros ("370", "0370", "000370"): codes from different
+ * registries can differ only by padding and still be different places, so every variant is a candidate
+ * and the caller asks when they are not one stop. Non-numeric codes match exactly.
+ */
+function findByCodeVariants(store: StopsDeps["store"], code: string): StopRow[] {
+  const bare = code.replace(/^0+(?=\d)/, "");
+  if (!/^\d+$/.test(bare)) return store.findStopsByCode(code);
+  const variants = new Set([code, ...Array.from({ length: Math.max(1, 9 - bare.length) }, (_, k) => "0".repeat(k) + bare)]);
+  return [...variants].flatMap((v) => store.findStopsByCode(v));
+}
+
 export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?: string; near?: NearPoint }): ResolveStopResult {
   const { store, region } = deps;
   const query = args.query.trim();
@@ -155,7 +167,7 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
     const c = cands[0]!;
     // The same digits may be a stop code elsewhere: say so instead of letting a reader assume this one.
     const code = c.stopCode ?? query.replace(/^0+(?=\d)/, "");
-    const elsewhere = toCandidates(deps, store.findStopsByCode(code).filter((s) => ofOp(s) && !c.platformIds.includes(s.stopId)), "stop-code");
+    const elsewhere = toCandidates(deps, findByCodeVariants(store, code).filter((s) => ofOp(s) && !c.platformIds.includes(s.stopId)), "stop-code");
     const also = elsewhere.length
       ? ` Code ${code} is also used by ${elsewhere.length} other stop(s): ${elsewhere.slice(0, 3).map((e) => `${e.name} [${ids(e)}]`).join(", ")} — if the rider is not at ${c.name}, ask.`
       : "";
@@ -163,9 +175,10 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
     return { ...r, suggestions: elsewhere.slice(0, 5), summary: r.summary + also };
   }
 
-  // 2. User-facing stop code (codes repeat across operators); "000276" is also tried as "276".
-  const codeQuery = store.findStopsByCode(query).filter(ofOp).length ? query : query.replace(/^0+(?=\d)/, "");
-  const byCode = store.findStopsByCode(codeQuery).filter(ofOp);
+  // 2. User-facing stop code (codes repeat across operators), with every zero-padding variant:
+  //    "0370" finds code 0370 (SSI) and code 370 (AMB/TMB), different places, so it is ambiguous.
+  const byCode = findByCodeVariants(store, query).filter(ofOp);
+  const codeQuery = [...new Set(byCode.map((s) => s.stopCode))].join("/") || query;
   if (byCode.length > 0) {
     let cands = toCandidates(deps, byCode, "stop-code");
     if (cands.length === 1) return result("resolved", cands, `Stop code ${codeQuery}.`);
@@ -183,7 +196,7 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   const digits = !looksLikeCode && byName.length === 0 ? /^\p{L}{1,3}[\s.\-_#:]*(\d{1,8})$/u.exec(query)?.[1] : undefined;
   if (digits) {
     const raw = prefixes.map((p) => store.getStop(p + digits)).filter((r): r is StopRow => !!r && ofOp(r));
-    const sugg = toCandidates(deps, [...raw, ...store.findStopsByCode(digits.replace(/^0+(?=\d)/, "")).filter(ofOp)], raw.length ? "stop-id" : "stop-code").slice(0, 5);
+    const sugg = toCandidates(deps, [...raw, ...findByCodeVariants(store, digits).filter(ofOp)], raw.length ? "stop-id" : "stop-code").slice(0, 5);
     if (sugg.length) {
       return result(
         "not-found",
@@ -235,7 +248,7 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
   if (!stop) {
     return { status: "not-found", stop: null, lines: [], destinationsAreSample: true, notes: [], staticProvenance, summary: `Unknown stop id '${args.stopId}'. Use resolve_stop first to find a valid stop id.` };
   }
-  const platformIds = stopFamily(store, stop);
+  const platformIds = stopFamily(region, store, stop);
   // Destinations: from the timetable of the local service day (headsign, or the trip's last stop).
   const nowS = args.now ?? Math.floor(Date.now() / 1000);
   const { date } = toLocal(nowS, region.timezone);
