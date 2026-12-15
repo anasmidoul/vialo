@@ -7,6 +7,10 @@
  * one with the lowest fare under the reference title wins (unknown fares rank last), then fewer
  * transfers, then earlier arrival, then less walking. The reference title is the per-journey title
  * (multi-trip, else single) priced in every transit alternative, so fares compare like for like.
+ * An unknown fare is never priced, treated as zero or compared: an alternative with one is
+ * recommended only when no priced alternative arrives within the tolerance (or none is priced),
+ * and the explanation then says its fare is unknown and names the best priced option, never
+ * calling one fare cheaper than an unknown one.
  */
 import type { FareEngine, FareQuote, JourneyTitleCost } from "../fares/index.js";
 import type { StaticStore } from "../store/types.js";
@@ -167,11 +171,19 @@ function pickReferenceTitle(fares: AlternativeFare[], isGeneral: (riderCategoryI
   if (priced.length === 0) return null;
   for (const kind of ["multi-trip", "single"] as const) {
     const candidates = new Map<string, number>();
-    for (const t of priced[0]!.titles) {
-      if (t.kind === kind && t.status === "priced" && isGeneral(t.riderCategoryId) && t.cost) candidates.set(t.title, t.cost.cents);
+    for (const f of priced) {
+      for (const t of f.titles) {
+        if (t.kind === kind && t.status === "priced" && isGeneral(t.riderCategoryId) && t.cost && !candidates.has(t.title)) candidates.set(t.title, t.cost.cents);
+      }
     }
+    // Like for like: priced in every alternative whose fare is complete, except where the fare data
+    // says the title is not valid (e.g. an airport station); those alternatives show the reason instead.
     const common = [...candidates.keys()].filter((title) =>
-      priced.every((f) => f.titles.some((t) => t.title === title && t.status === "priced" && isGeneral(t.riderCategoryId))),
+      priced.every(
+        (f) =>
+          f.status !== "complete" ||
+          f.titles.some((t) => t.title === title && isGeneral(t.riderCategoryId) && (t.status === "priced" || t.status === "not-valid")),
+      ),
     );
     // Prefer the title most riders hold: the cheapest common one of this kind.
     common.sort((a, b) => candidates.get(a)! - candidates.get(b)!);
@@ -192,8 +204,12 @@ export function compareItineraries(
   const referenceTitle = pickReferenceTitle(priced.map((p) => p.fare), isGeneral);
   const currency = priced.flatMap((p) => p.fare.titles).find((t) => t.cost)?.cost?.currency ?? null;
   for (const p of priced) {
-    const t = referenceTitle ? p.fare.titles.find((x) => x.title === referenceTitle && isGeneral(x.riderCategoryId) && x.status === "priced") : undefined;
-    if (t?.cost) p.fare.reference = { title: t.title, cents: t.cost.cents, display: t.cost.display, description: t.description };
+    const t = referenceTitle ? p.fare.titles.find((x) => x.title === referenceTitle && isGeneral(x.riderCategoryId)) : undefined;
+    if (t?.status === "priced" && t.cost) p.fare.reference = { title: t.title, cents: t.cost.cents, display: t.cost.display, description: t.description };
+    else if (p.fare.reason === null && p.fare.status === "complete") {
+      // Unpriced although every leg matched: say which title is refused and why (e.g. an airport station).
+      p.fare.reason = (t?.status === "not-valid" ? t : p.fare.titles.find((x) => x.status === "not-valid" && isGeneral(x.riderCategoryId)))?.reason ?? null;
+    }
     else if (p.fare.status === "no-fare-needed")
       p.fare.reference = { title: "walk", cents: 0, display: currency ? formatCents(0, currency) : "no fare", description: "walking, no ticket needed" };
   }
@@ -254,23 +270,39 @@ export function compareItineraries(
 
   const lines = [`Recommended: ${best.summary}.`];
   let reason: string;
+  const withTitle = referenceTitle ? ` with ${referenceTitle}` : "";
+  const anyUnknown = alts.some((a) => a.fare.reference === null);
+  // Cheapest priced alternative (earliest on a tie), named by the rank the rider sees.
+  const cheapestPriced = order.filter((a) => a.fare.reference !== null).sort((a, b) => cost(a) - cost(b) || a.rank - b.rank)[0];
+  const later = (a: ComparedAlternative) => minutes(a.itinerary.arrivalSeconds - best.itinerary.arrivalSeconds);
   if (best === fastest) {
-    const cheaper = alts.find((a) => cost(a) < cost(best));
-    reason = cheaper
-      ? `It is the fastest; option ${alts.indexOf(cheaper) + 1} is cheaper (${cheaper.fare.reference!.display}) but arrives ${minutes(cheaper.itinerary.arrivalSeconds - best.itinerary.arrivalSeconds)} later, beyond the ${minutes(TIME_TOLERANCE_SECONDS)} tolerance.`
-      : best.fare.reference === null
-        ? `It is the fastest; fares could not be compared${best.fare.reason ? ` (${best.fare.reason})` : ""}.`
-        : `It is the fastest and no alternative is cheaper${referenceTitle ? ` with ${referenceTitle}` : ""}.`;
+    if (best.fare.reference === null) {
+      reason = cheapestPriced
+        ? `It is the fastest, but its fare is unknown, so it is not presented as the cheaper option; option ${cheapestPriced.rank} has a known fare (${cheapestPriced.fare.reference!.display}${withTitle}) and arrives ${later(cheapestPriced)} later, beyond the ${minutes(TIME_TOLERANCE_SECONDS)} tolerance.`
+        : "It is the fastest; fares could not be compared.";
+    } else {
+      const cheaper = cost(cheapestPriced!) < cost(best) ? cheapestPriced : undefined;
+      reason = cheaper
+        ? `It is the fastest; option ${cheaper.rank} is cheaper (${cheaper.fare.reference!.display}) but arrives ${later(cheaper)} later, beyond the ${minutes(TIME_TOLERANCE_SECONDS)} tolerance.`
+        : `It is the fastest and no alternative${anyUnknown ? " with a known fare" : ""} is cheaper${withTitle}.`;
+    }
     lines.push(reason);
   } else {
     const slower = best.itinerary.arrivalSeconds - fastest.itinerary.arrivalSeconds;
     const why =
       cost(best) < cost(fastest)
-        ? `costs ${best.fare.reference!.display} instead of ${fastest.fare.reference?.display ?? "an unknown fare"}${referenceTitle ? ` with ${referenceTitle}` : ""}`
+        ? fastest.fare.reference
+          ? `costs ${best.fare.reference!.display} instead of ${fastest.fare.reference.display}${withTitle}`
+          : `has a known fare (${best.fare.reference!.display}${withTitle}) and the fastest option's fare is unknown`
         : best.transfers < fastest.transfers
           ? `has ${best.transfers} transfer${best.transfers === 1 ? "" : "s"} instead of ${fastest.transfers}`
           : "walks less";
     reason = `It is ${minutes(slower)} slower than the fastest option but ${why}.`;
+    if (best.fare.reference === null) {
+      reason += cheapestPriced
+        ? ` Its fare is unknown; option ${cheapestPriced.rank} has a known fare (${cheapestPriced.fare.reference!.display}${withTitle}) and arrives ${later(cheapestPriced)} later.`
+        : " Fares could not be compared.";
+    }
     lines.push(reason);
     const fareLegs = best.fare.fareLegs.length;
     if (fareLegs === 1 && best.itinerary.transfers > 0) lines.push("All its legs count as one integrated journey for the fare.");

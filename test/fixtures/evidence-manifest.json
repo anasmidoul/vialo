@@ -78,6 +78,11 @@
       "evidence": "fare engine on the synthetic network: zones, unknown stops, eligibility, transfer window, product recommendation"
     },
     {
+      "file": "test/fares/airport-restrictions.test.ts",
+      "minTests": 17,
+      "evidence": "synthetic network: Aerobús-like routes are not integrated; titles refused at the L9 Sud airport stations are not-valid with the Bitllet Aeroport warning; valid titles, other L9 Sud stops and the Rodalies airport station unchanged; plan_journey comparison and recommend_fare_title"
+    },
+    {
       "file": "test/realtime/review3-low.test.ts",
       "minTests": 64,
       "evidence": "TMB parsers on invented payloads; L11 guards that no TMB-derived count or pairing is published"
