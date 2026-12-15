@@ -84,7 +84,9 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
 .chat{position:relative;display:flex;flex-direction:column;min-height:500px;border-radius:18px;overflow:hidden;--panel:#fff;--me:#3D5BF0;--ai:#E9E9EB;background:var(--panel);color:#0B0B0F;
   font:15px/1.32 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Tight",system-ui,sans-serif;letter-spacing:-.01em}
 .cam{position:relative;flex:1;display:flex;flex-direction:column;transform-origin:0 0;transition:transform .7s cubic-bezier(.3,.7,.15,1)}
-.msgs{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:22px 18px}
+.msgs{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:46px 18px 22px}
+/* the chat is a mock-up: this tag says so, outside the camera so it stays put while the camera zooms */
+.demo{position:absolute;z-index:1;top:12px;left:50%;transform:translateX(-50%);margin:0;padding:4px 11px;border-radius:999px;background:#F2F2F7;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:12px;line-height:1.3;color:#55555B;white-space:nowrap}
 .b{position:relative;max-width:80%;padding:8px 13px;border-radius:19px;opacity:0;transform:translateY(10px) scale(.97);transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
 .b.on{opacity:1;transform:none}
 .b::before,.b::after{content:"";position:absolute;bottom:0;height:20px}
@@ -100,7 +102,7 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
 .ai::after{left:-26px;width:26px;background:var(--panel);border-bottom-right-radius:10px}
 .dlv{align-self:flex-end;margin:2px 6px 10px 0;font-size:11px;color:#8E8E93;opacity:0;transition:opacity .3s}
 .dlv.on{opacity:1}
-/* the MCP call between question and answer: "Consultando…" with a spinner, then the tool name and a check */
+/* between question and answer, the Vialo tool the assistant would use: "Eligiendo herramienta…" with a spinner, then the tool name and a check */
 .tool{align-self:flex-start;display:flex;align-items:center;gap:8px;max-width:100%;height:36px;margin:0 0 10px 2px;padding:0 8px 0 13px;border:1.5px solid rgba(61,91,240,.24);border-radius:18px;background:#FAFBFF;white-space:nowrap;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
 .tool.on{opacity:1;transform:none}
 .tool>svg{flex:none;height:13px;width:auto;fill:var(--me)}
@@ -114,7 +116,7 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
 @keyframes spin{to{transform:rotate(1turn)}}@keyframes pop{from{transform:scale(.3)}}
 .rows{width:fit-content;margin:7px 0;padding:6px 10px;border-radius:12px;background:#fff;font-size:14.5px;line-height:1.5;list-style:none}
 .rows li{padding:1px 0}
-.rows b{display:inline-block;min-width:2.4em;font-weight:600}
+.rows b{display:inline-block;min-width:2.4em;margin-right:.35em;font-weight:600}
 .rows small{margin-left:6px;font-size:12.5px;color:#6E6E73}
 .live{white-space:nowrap}.rows .live,.rt .live{color:#A15C00}
 /* the live line of each answer, on its own: a small white card the camera can get close to */
@@ -252,6 +254,7 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
           <div class="b ai" id="c-a"></div>
         </div>
       </div>
+      <p class="demo" aria-hidden="true">Ejemplo ilustrativo · datos inventados</p>
       <p id="c-sum" hidden></p>
     </div>
   </div>
@@ -307,36 +310,38 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
     document.querySelectorAll(".wheat").forEach((el) => (el.style.backgroundImage = `url(${cv.toDataURL()})`));
   }
 
-  // tabs: five of the ten tools, each with a sample chat (illustrative data) that turns on live data:
-  // TMB stop arrivals, Rodalies and FGC trip updates, as the README lists them. data-focus marks where the camera ends up.
+  // tabs: five of the ten tools, each with a sample chat. The data is invented and the chat says so on screen (.demo);
+  // the labels follow what Vialo really returns: "en tiempo real" only for AMB buses and Rodalies rows, "estimación" for a
+  // delay carried forward from an earlier stop, "según horario" for everything else (TMB, FGC, metro legs). data-focus marks where the camera ends up.
   const items = [
     ["Próximas llegadas", "Cuándo pasa el próximo bus o tren por tu parada. Cada fila dice si el dato es en vivo, una estimación o el horario programado.",
-      "oye, ¿cuánto le falta al bus en Diagonal con Pg. de Gràcia? voy con el tiempo justo 😅",
-      'Próximos buses en Diagonal – Pg. de Gràcia:<ul class="rows" data-focus><li><b>7</b><mark>2 min <small class="live">en tiempo real</small></mark></li><li><b>33</b><mark>6 min <small class="live">en tiempo real</small></mark></li><li><b>7</b>14 min <small>según horario</small></li></ul>Datos de TMB de hace 20 segundos. Si sales ya, pillas el 7.'],
+      "oye, ¿cuánto le falta al bus a Castelldefels en Pl. Espanya? voy con el tiempo justo 😅",
+      'Próximos buses hacia Castelldefels en Pl. Espanya:<ul class="rows" data-focus><li><b>L94</b><mark>3 min <small class="live">en tiempo real</small></mark></li><li><b>L95</b>9 min <small>estimación · +4 min</small></li><li><b>L94</b>21 min <small>según horario</small></li></ul>Datos en vivo de AMB de hace 40 segundos. Si sales ya, pillas el L94.'],
     ["Rutas con transbordos", "Alternativas para llegar a tu destino, con el tiempo, los transbordos y la tarifa de cada una.",
-      "tengo que estar en Girona antes de las 10, ¿qué tren pillo desde Sants?",
-      'Te va bien el R11 de las 8:16, sin transbordos:<span class="rt" data-focus><mark>R11 · 8:16 · va con 4 min de retraso</mark> <small class="live">en tiempo real</small></span>Saldrá sobre las 8:20 y llegarás a Girona hacia las 9:42.'],
-    ["Incidencias en tu trayecto", "Comprueba tu trayecto contra los datos en vivo y te dice si está afectado y qué tomar en su lugar.",
-      "¿cómo va la R2 Sud? cojo el de las 8:12 y hoy no puedo llegar tarde al curro",
-      'Ojo, tu tren va con retraso por una incidencia entre Sants y Bellvitge:<span class="rt" data-focus><mark>R2 Sud · 8:12 · +10 min</mark> <small class="live">en tiempo real</small></span>Si no quieres arriesgarte, la L1 de metro también te lleva a Bellvitge.'],
+      "salgo de Sants y tengo que estar en Badalona antes de las 10, ¿qué me conviene?",
+      'Te conviene el R1: llegas antes y sin transbordos.<ul class="rows" data-focus><li><b>R1</b><mark>9:22 → 9:41 · directo <small class="live">en tiempo real</small></mark></li><li><b>L5 + L2</b>9:18 → 9:52 · 1 transbordo <small>según horario</small></li></ul>Las dos cuestan lo mismo: un viaje de T-casual, €1,30. Datos de Renfe de hace 25 segundos.'],
+    ["Incidencias en tu trayecto", "Comprueba tu trayecto con los datos en vivo disponibles y te dice si está afectado y qué tomar en su lugar. Si tu línea no tiene datos en vivo, te lo dice en vez de suponer que va bien.",
+      "¿cómo va la R2 Sud? cojo el de las 8:12 de Sants a Bellvitge y hoy no puedo llegar tarde al curro",
+      'Ojo: tu tren va con retraso y llegar a tiempo está en riesgo.<span class="rt" data-focus><mark>R2 Sud · 8:12 · +10 min</mark> <small class="live">en tiempo real</small></span>Si no quieres arriesgarte, la L1 de metro también te deja en Bellvitge; la tienes en Plaça de Sants, a 7 min andando:<span class="rt"><mark>L1 · 8:09 · llegas a las 8:31</mark> <small>según horario</small></span>Datos de Renfe de hace 30 segundos.'],
     ["La tarifa que te conviene", "Cuánto cuesta cada trayecto con cada título y cuál te sale mejor para tu mes. Solo en el sistema integrado de Barcelona; fuera de él, la tarifa se indica como desconocida.",
-      "acabo de llegar a Barcelona y estoy en el aeropuerto, ¿cómo llego a la Torre Mapfre? ¿qué billete compro y qué es lo más rápido?",
-      'Compra una <b>T-casual</b>: vale para tren y metro con el transbordo incluido (el L9 del aeropuerto no la acepta). Lo más rápido: R2 Nord desde la T2 hasta Passeig de Gràcia y L4 hasta Ciutadella | Vila Olímpica.<span class="rt"><mark>R2 Nord · sale en 7 min · en hora</mark> <small class="live">en tiempo real</small></span>Si lo coges, llegarás a Passeig de Gràcia hacia las 10:51 y tendrás unos 5 min para coger la L4:<span class="rt" data-focus><mark>L4 · Passeig de Gràcia · pasa a las 10:56</mark> <small class="live">en tiempo real</small></span>'],
+      "voy a la uni en Rodalies, de Sants a Arc de Triomf, unos 40 viajes al mes. ¿qué abono me sale mejor?",
+      'Para 40 viajes al mes en una zona, lo que mejor te sale es la <b>T-usual</b>:<ul class="rows" data-focus><li><b>T-usual</b><mark>€22,80 cada 30 días</mark></li><li><b>T-casual</b>€52,00 al mes</li><li><b>Sencillo</b>€116,00 al mes</li></ul>La T-usual compensa a partir de 18 viajes al mes. ¿Tienes menos de 30 años? Puede haber un título con descuento: si me lo confirmas, lo calculo.'],
     ["Lo que tienes cerca", "El transporte público más cercano, solo si tu asistente comparte tu ubicación con tu permiso. Vialo no la guarda.",
-      "estoy en la Sagrada Família, ¿qué me pilla cerca para bajar al centro?",
-      'Tienes el metro Sagrada Família a 2 minutos andando:<span class="rt" data-focus><mark>L2 hacia Paral·lel · pasa en 3 min</mark> <small class="live">en tiempo real</small></span>En tres paradas estás en Passeig de Gràcia.'],
+      "te comparto mi ubicación 📍 ¿qué me pilla cerca para ir al centro?",
+      'Tienes la estación de Cornellà a 4 min andando:<ul class="rows" data-focus><li><b>R4</b><mark>6 min <small class="live">en tiempo real</small></mark></li><li><b>L5</b>3 min <small>según horario</small></li></ul>El R4 te deja en Sants en unos 10 minutos. Datos en vivo de Renfe de hace 20 segundos.'],
   ];
   const feat = document.querySelector(".feat"), bar = document.querySelector(".bar i");
   const btns = [...document.querySelectorAll(".tabs button")], [t, p, me, ai, sum] = ["#f-t", "#f-p", "#c-u", "#c-a", "#c-sum"].map((x) => document.querySelector(x));
   const [dlv, cam, msgs] = [".dlv", ".cam", ".msgs"].map((x) => document.querySelector(x)), timers = [];
   const DUR = 12500;
-  // the tool each question calls (README, "The ten tools")
-  const TOOLS = ["stop_board", "plan_journey", "check_journey_disruptions", "fare_quote", "nearby"];
+  // the Vialo tool an assistant would use for each question (README, "The ten tools"); the pill names it, it does not call it
+  const TOOLS = ["stop_board", "plan_journey", "check_journey_disruptions", "recommend_fare_title", "nearby"];
   const tool = document.querySelector(".tool"), LOGO = `<svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>`;
   const toolState = (i, done) => {
     tool.className = `tool on ${done ? "done" : "wait"}`;
-    tool.innerHTML = LOGO + (done ? `<span><b>MCP de </b>Vialo<code>${TOOLS[i]}</code></span><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.3 4.6-4.8"/></svg></i>`
-      : `<span>Consultando<code>${TOOLS[i]}</code>…</span><i></i>`);
+    // "Usaría" stays outside <b>, which narrow screens hide
+    tool.innerHTML = LOGO + (done ? `<span>Usaría<b> Vialo</b><code>${TOOLS[i]}</code></span><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.3 4.6-4.8"/></svg></i>`
+      : `<span>Eligiendo herramienta…</span><i></i>`);
   };
   // the camera: scale s around a bubble, centred on it but never showing past the chat's edges; no bubble pulls back
   function zoom(el, s) {
@@ -370,13 +375,13 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
     const uw = words(me, ask), aw = words(ai, answer), show = (w) => w.classList.remove("hid");
     // frame the message at its finished size, so the words fill a still shot instead of the camera chasing them
     const frame = (el, ws, s) => { ws.forEach(show); zoom(el, s); ws.forEach((w) => w.classList.add("hid")); };
-    sum.textContent = `Conversación de ejemplo. Pregunta: «${me.textContent}» Respuesta: «${ai.textContent}»`;
+    sum.textContent = `Ejemplo ilustrativo con datos inventados. Pregunta: «${me.textContent}» El asistente usaría la herramienta ${TOOLS[i]} de Vialo. Respuesta: «${ai.textContent}»`;
     if (still) { [...uw, ...aw].forEach(show); ai.classList.add("hl"); toolState(i, true); return [me, dlv, ai].forEach(on); }
     let t = 200;
     at(t, () => { frame(me, uw, 1.7); on(me); });
     uw.forEach((w, k) => at(t + k * 110, () => show(w)));
     t += uw.length * 110 + 900; at(t, () => { zoom(null); on(dlv); });
-    // the MCP call: close on the pill while it loads, the check lands, pull back
+    // the tool pill: close on it while the assistant picks the tool, the check lands, pull back
     t += 400; at(t, () => { toolState(i, false); zoom(tool, 1.9); });
     t += 1500; at(t, () => toolState(i, true));
     // no typing dots: once the check lands the answer arrives whole, the way an iMessage comes in
