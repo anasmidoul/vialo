@@ -213,9 +213,9 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(vercelEnv({ TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS: "2" }).TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS).toBe("2");
   });
 
-  it("api/mcp.js keeps FGC and AMB live data off by default, below any explicit project setting", () => {
+  it("api/mcp.js keeps FGC live data off by default (AMB on), below any explicit project setting", () => {
     const shim = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../api/mcp.js"), "utf8");
-    expect(shim).toMatch(/DEFAULTS = \{ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc,amb" \}/);
+    expect(shim).toMatch(/DEFAULTS = \{ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" \}/);
     expect(shim).toMatch(/createVercelHandler\(\{ \.\.\.DEFAULTS, \.\.\.process\.env \}\)/);
   });
 
@@ -238,11 +238,8 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(viaRewrite.status).toBe(200);
   });
 
-  it("with FGC and AMB live data off (the api/mcp.js default), the coverage report says so and Renfe stays online", async () => {
-    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_OFFLINE: "", TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc,amb" }));
-    const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
-    const cov = await call(client, "coverage_report");
-    // Every operator status object in the structured answer, by operator id.
+  // The coverage report's operator status objects, by operator id.
+  const operatorStatus = (structured: unknown): Map<string, { mode: string; summary: string }> => {
     const status = new Map<string, { mode: string; summary: string }>();
     const walk = (v: unknown): void => {
       if (Array.isArray(v)) v.forEach(walk);
@@ -252,7 +249,30 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
         Object.values(o).forEach(walk);
       }
     };
-    walk(cov.s);
+    walk(structured);
+    return status;
+  };
+
+  it("with FGC live data off (the api/mcp.js default), the coverage report says so; Renfe and AMB stay online", async () => {
+    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_OFFLINE: "", TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" }));
+    const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
+    const cov = await call(client, "coverage_report");
+    const status = operatorStatus(cov.s);
+    expect(status.get("fgc")).toMatchObject({ mode: "offline", summary: expect.stringMatching(/live data is DISABLED on this server/) });
+    for (const id of ["renfe-rodalies", "amb"]) {
+      expect(status.get(id)).toMatchObject({ mode: "online" });
+      expect(status.get(id)!.summary).not.toMatch(/DISABLED/);
+    }
+    // Renfe is still fetched: the report must not claim that the whole server is offline.
+    expect(cov.text).not.toMatch(/Real-time mode: OFFLINE/);
+    await client.close();
+  });
+
+  it("a project setting can still switch AMB live data off (fgc,amb)", async () => {
+    const port = await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_OFFLINE: "", TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc,amb" }));
+    const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
+    const cov = await call(client, "coverage_report");
+    const status = operatorStatus(cov.s);
     for (const id of ["fgc", "amb"]) expect(status.get(id)).toMatchObject({ mode: "offline", summary: expect.stringMatching(/live data is DISABLED on this server/) });
     expect(status.get("renfe-rodalies")).toMatchObject({ mode: "online" });
     expect(status.get("renfe-rodalies")!.summary).not.toMatch(/DISABLED/);

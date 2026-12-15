@@ -109,9 +109,9 @@ timestamp. No publisher below endorses, sponsors or takes part in this project.
    https://www.amb.cat/en/web/area-metropolitana/dades-obertes/cataleg/detall/-/dataset/gtfs-real-time-bus-service/6332347/11692
    Licence stated there: "Autorització segons Llei 37/2007" (Spanish law 37/2007 on the reuse of
    public-sector information); legal notice https://www.amb.cat/web/area-metropolitana/dades-obertes/avis-legal
-   Conditions of use: https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us (read 2026-12-12
-   and 2026-12-14 through a summarising fetch; the phrases below are as reported there, not checked
-   word for word against the page):
+   Conditions of use: https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us (the
+   phrases below checked word for word against the page and the dataset pages on 2026-12-15;
+   docs/data-licensing.md, section 5):
    - "Que se'n citi la font" — cite the source: "Font: Àrea Metropolitana de Barcelona (AMB)".
    - "Que el contingut de la informació no sigui alterat" / "Que no es desnaturalitzi el sentit de la
      informació". What the server does: alert text is only decoded from HTML character

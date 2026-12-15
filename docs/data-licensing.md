@@ -117,7 +117,8 @@ Two sets of terms apply.
 - **Also open for deployers:** the server fetches FGC data at runtime. Whether a given deployment
   may show it under these terms is the deployer's question. A deployment can switch it off with
   `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS=fgc`; the Vercel deployment (`api/mcp.js`) switches
-  off FGC and AMB live data by default until their terms are resolved and verified.
+  off FGC live data by default until its terms are resolved. (AMB was switched off the same way
+  until its terms were read word for word on 2026-12-15, section 5.)
 
 ## 4. TMB — Transports Metropolitans de Barcelona
 
@@ -149,15 +150,52 @@ Two sets of terms apply.
 
 ## 5. AMB — Àrea Metropolitana de Barcelona
 
-- **Terms:** https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us: free reuse
-  under Llei 37/2007, CC BY 4.0 by default, CC BY-ND 4.0 for third-party data; do not alter or
-  distort; cite the source and the date of the last update. The GTFS-RT dataset page states
-  "Autorització segons Llei 37/2007". (Read through a summarising fetch, not quoted verbatim.)
+Read word for word on **2026-12-15** (the pages' own text, not a summary). Quotes in Catalan, as
+published, with an English gloss.
+
+- **Dataset pages.** Both real-time datasets carry the same licence line:
+  - "Servei GTFS Real time autobusos"
+    (https://www.amb.cat/ca/web/area-metropolitana/dades-obertes/cataleg/detall/-/dataset/servei-gtfs-real-time-autobusos/6332347/11692):
+    "temps real de pas, per les parades, dels autobusos de l'AMB (excepte els de TMB)";
+    "Freqüència d'actualització: Cada 30 segons"; "Font de les dades: AMB Informació";
+    "Llicència: Autorització segons Llei 37/2007".
+  - "Servei GTFS Alertes"
+    (https://www.amb.cat/ca/web/area-metropolitana/dades-obertes/cataleg/detall/-/dataset/servei-gtfs-alertes/10869345/11692):
+    "Alertes del servei de transport d'autobusos de l'AMB (excepte autobusos TMB)";
+    "Font de les dades: AMB Informació"; "Llicència: Autorització segons Llei 37/2007".
+- **Conditions of use** (https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us).
+  The licence named on the dataset pages is the first of the options listed there:
+  - "Segons el tipus de dades facilitades per baixar, l'usuari s'acollirà en cada cas a
+    l'autorització, llicència o condició clarament establerta per a cada conjunt de dades:
+    Autorització lliure i gratuïta de reutilització de la informació pública segons la Llei
+    37/2007." (Each dataset states its own authorisation or licence; this one is the free, no-cost
+    authorisation to reuse public-sector information under Spanish law 37/2007.)
+  - The other options on that page, CC BY 4.0 and, "En el cas de dades on hi ha participació de
+    tercers", CC BY-ND 4.0, are not the ones these two datasets name.
+  - Obligations: "Que el contingut de la informació no sigui alterat. Que no es desnaturalitzi el
+    sentit de la informació. Que se'n citi la font i que compleixi amb els requisits establerts en
+    la llicència d'ús de les dades. Que s'esmenti la data de l'última actualització." (Do not
+    alter the content; do not distort its meaning; cite the source; state the date of the last
+    update.)
+- **Runtime use — VERIFIED.** The dataset pages authorise reuse under Llei 37/2007, whose purpose
+  is the reuse of public-sector information by third parties for commercial or non-commercial
+  ends. No key, registration or rate limit is stated. How the server meets the four obligations:
+  - not altered: predicted times are shown as published; alert text is only decoded from HTML
+    character references ("Pla&ccedil;a" → "Plaça"); delays are computed by the server
+    (predicted − scheduled) and labelled as derived;
+  - meaning not distorted: AMB data is used as live only when it matches the timetable (the 90%
+    gate) and is fresh; otherwise the answer says scheduled-only and why;
+  - source: every answer that fetched AMB data lists "Font: Àrea Metropolitana de Barcelona (AMB)."
+    (AMB Informació, named on the dataset pages, is AMB's information company);
+  - last update: every real-time answer carries the feed's own timestamp (`feedTimestamp`).
+  This is a reading of the published terms, not legal advice.
 - **Redistribution of the synthetic feeds — UNRESOLVED.** `amb_synthetic_*.pb` invent every
   prediction and text but keep real trip, route and stop references, which resolve against AMB rows
   taken from the ATM feed (section 2).
 - **Attribution (runtime):** "Font: Àrea Metropolitana de Barcelona (AMB)".
-- **Decision:** moved to the maintainer tree with the AMB static rows. An AMB alert quoted as an
+- **Decision (runtime):** AMB live data is on in every deployment, the Vercel one included since
+  2026-12-15.
+- **Decision (repository):** the synthetic feeds were moved to the maintainer tree with the AMB static rows. An AMB alert quoted as an
   example in the README (its stop and the lines its text named) was replaced by a generic example.
   No AMB real-time observations are published either: the coverage baseline and
   `docs/entity-resolution.md` give AMB's results as outcomes (status `verified-trip-level`, no
