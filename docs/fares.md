@@ -215,6 +215,50 @@ titles restricted to a network are not applied, and the quote lists them by name
 (`LegMatch.droppedForNetwork`, plus a note). The MCP `fare_quote` tool rejects route ids that are not
 in the static store, so a typo is an error instead of a silent loss of titles.
 
+### Airport stations and Aerobús (verified 2026-12-15)
+
+Two rules of the integrated system are not in ATM's fare data, so they are region configuration
+(`src/regions/catalonia.ts`), each with its source.
+
+**L9 Sud stations Aeroport T1 and Aeroport T2** (`stationTitleRestrictions`). The feed puts these
+stations in plain zone 1 and has no airport product, but not every title is valid to enter or exit
+them. The config lists every stop id of the two stations (station, platforms, entrances) and the
+products that ARE valid there; any other product (including one added to the feed later) is treated
+as not valid until checked. A fare leg (joined legs included) that boards or alights at one of them:
+
+- loses the refused products from `match.options` / `withheldOptions`; they are listed in
+  `match.notValidAtStations` with the station names;
+- reports each refused title as `status: "not-valid"`, `cost: null`, with a reason naming the station
+  and the ticket required;
+- puts one warning first in the quote's `notes`, naming the station, the refused titles and the
+  ticket required. `plan_journey` alternatives (`fare.notes`) and `recommend_fare_title` (its notes
+  and `excluded`) carry it too.
+
+The Bitllet Aeroport is not in the feed and its price is not on TMB's ticket page, so no price is
+given ("price not in the official fare data"). The Rodalies R2 Nord station Aeroport (`ROD_72400`) is
+not listed: the official exclusions name only the metro stations.
+
+| Title | Aeroport T1/T2 (L9 Sud) | Source (quote) |
+|---|---|---|
+| Bitllet senzill | not valid | t-mobilitat.cat bitllet-senzill: "El bitllet senzill per viatjar fins a o des de les estacions de metro d'Aeroport T1 i Aeroport T2 de la línia L9 Sud és especial per a fer aquest trajecte." |
+| T-Casual | not valid | t-mobilitat.cat t-casual: "La T-casual no és vàlida per viatjar fins a o des de les estacions de metro d'Aeroport T1 i Aeroport T2 de la línia L9 Sud." |
+| T-Familiar | not valid | t-mobilitat.cat t-familiar: "La T-familiar no és vàlida per viatjar fins a o des de …" |
+| T-Grup | not valid | t-mobilitat.cat t-grup: "La T-grup no és vàlida per viatjar fins a o des de …" |
+| T-Usual, T-usual FM/FN | valid | t-mobilitat.cat t-usual / t-usual-fm-fn: "… permet viatjar cap a i des de les estacions de metro d'Aeroport T1 i Aeroport T2 de la línia L9 Sud." |
+| T-Jove, T-jove FM/FN | valid | t-mobilitat.cat t-jove / t-jove-fm-fn (same wording) |
+| T-70/90 FM/FN | valid | t-mobilitat.cat t-70-90-fm-fn (same wording) |
+| T-16 | valid (zone-1 cards) | tmb.cat t-16: "T-16 tickets issued for zone 1 can also be used at the L9 Sud metro stations Aeroport T1 and Aeroport T2." |
+| T-Dia | valid, one journey to and one from | t-mobilitat.cat t-dia: "La T-dia permet fer un viatge d'anada i un de tornada des de les estacions de metro d'Aeroport T1 i Aeroport T2 de la línia L9 Sud." Not enforced per journey; stated in the warning. |
+| Bitllet Aeroport, Hola Barcelona | valid (not in the feed) | tmb.cat aeroport-ticket; tmb.cat metro-airport |
+
+**Aerobús A1/A2** (`nonIntegratedRoutes`, routes `AMB_130`, `AMB_269`). ATM's `route_networks.txt`
+lists both in `STI_Barcelona`, but the Aerobús rules of use (V03.2026) say: "L'Aerobús no és un
+servei integrat en el Sistema Tarifari per tant cal comprar el bitllet propi de l'Aerobús, o els
+títols combinats." A leg on these routes is `unknown` with that reason, is never joined with other
+legs, and makes the journey `partial` (or `unknown`), so no integrated total is shown. Its price is
+not in the feed, so none is given. `fare_quote` without a `route_id` cannot know the leg is an
+Aerobús; it then prices the stops like any integrated route.
+
 ### Journey pricing by title name
 
 A journey's cost is computed per **title** = `fare_product_name` (+ rider category): on each fare
@@ -307,5 +351,5 @@ These points could not be verified:
 Listed in `FareRegionConfig.outOfScope` and returned with every answer:
 
 - timeframe (time-of-day) rules, which ATM does not have
-- the airport supplement
+- the price of the Bitllet Aeroport (L9 Sud Aeroport T1/T2) and of Aerobús tickets: not in the fare data
 - non-integrated medium- and long-distance fares
