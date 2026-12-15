@@ -167,11 +167,19 @@ function pickReferenceTitle(fares: AlternativeFare[], isGeneral: (riderCategoryI
   if (priced.length === 0) return null;
   for (const kind of ["multi-trip", "single"] as const) {
     const candidates = new Map<string, number>();
-    for (const t of priced[0]!.titles) {
-      if (t.kind === kind && t.status === "priced" && isGeneral(t.riderCategoryId) && t.cost) candidates.set(t.title, t.cost.cents);
+    for (const f of priced) {
+      for (const t of f.titles) {
+        if (t.kind === kind && t.status === "priced" && isGeneral(t.riderCategoryId) && t.cost && !candidates.has(t.title)) candidates.set(t.title, t.cost.cents);
+      }
     }
+    // Like for like: priced in every alternative whose fare is complete, except where the fare data
+    // says the title is not valid (e.g. an airport station); those alternatives show the reason instead.
     const common = [...candidates.keys()].filter((title) =>
-      priced.every((f) => f.titles.some((t) => t.title === title && t.status === "priced" && isGeneral(t.riderCategoryId))),
+      priced.every(
+        (f) =>
+          f.status !== "complete" ||
+          f.titles.some((t) => t.title === title && isGeneral(t.riderCategoryId) && (t.status === "priced" || t.status === "not-valid")),
+      ),
     );
     // Prefer the title most riders hold: the cheapest common one of this kind.
     common.sort((a, b) => candidates.get(a)! - candidates.get(b)!);
@@ -192,8 +200,12 @@ export function compareItineraries(
   const referenceTitle = pickReferenceTitle(priced.map((p) => p.fare), isGeneral);
   const currency = priced.flatMap((p) => p.fare.titles).find((t) => t.cost)?.cost?.currency ?? null;
   for (const p of priced) {
-    const t = referenceTitle ? p.fare.titles.find((x) => x.title === referenceTitle && isGeneral(x.riderCategoryId) && x.status === "priced") : undefined;
-    if (t?.cost) p.fare.reference = { title: t.title, cents: t.cost.cents, display: t.cost.display, description: t.description };
+    const t = referenceTitle ? p.fare.titles.find((x) => x.title === referenceTitle && isGeneral(x.riderCategoryId)) : undefined;
+    if (t?.status === "priced" && t.cost) p.fare.reference = { title: t.title, cents: t.cost.cents, display: t.cost.display, description: t.description };
+    else if (p.fare.reason === null && p.fare.status === "complete") {
+      // Unpriced although every leg matched: say which title is refused and why (e.g. an airport station).
+      p.fare.reason = (t?.status === "not-valid" ? t : p.fare.titles.find((x) => x.status === "not-valid" && isGeneral(x.riderCategoryId)))?.reason ?? null;
+    }
     else if (p.fare.status === "no-fare-needed")
       p.fare.reference = { title: "walk", cents: 0, display: currency ? formatCents(0, currency) : "no fare", description: "walking, no ticket needed" };
   }

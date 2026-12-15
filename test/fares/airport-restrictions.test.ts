@@ -291,6 +291,20 @@ describe("plan_journey fare and recommendation through the airport stations", ()
     expect(r.alternatives[0]!.summary).toContain("fare unknown: Airport Express (route EXPRESS)");
   });
 
+  it("compared with a rail alternative, the rail one keeps its price and the metro one gives the airport reason", () => {
+    const rail = itinerary([ride("RAIL", "CITY_A", "RAIL_AIR", 28800, 30000)]);
+    const metro = itinerary([ride("METRO_AIR", "CITY_A", "AIR1_PL", 28800, 29900)]);
+    const express = itinerary([ride("EXPRESS", "CITY_A", "AIR1_ST", 28800, 30000)]);
+    const r = compareItineraries([metro, rail, express], engine, null);
+    expect(r.referenceTitle).toBe("Ten");
+    expect(r.alternatives.map((a) => a.itinerary)).toEqual([rail, metro, express]);
+    expect(r.alternatives[0]!.fare.reference).toMatchObject({ title: "Ten", display: "€1.50" });
+    expect(r.alternatives[1]!.fare.reference).toBeNull();
+    expect(r.alternatives[1]!.fare.reason).toBe(`Ten is not valid to enter or exit Airport T1 (metro). ${REQUIREMENT}`);
+    expect(r.alternatives[1]!.summary).toContain("fare unknown: Ten is not valid to enter or exit Airport T1 (metro).");
+    expect(r.alternatives[2]!.fare.reason).toContain("Airport Express (route EXPRESS)");
+  });
+
   it("the rail alternative to the airport keeps its integrated price when compared on its own", () => {
     const rail = itinerary([ride("RAIL", "CITY_A", "RAIL_AIR", 28800, 30000)]);
     const r = compareItineraries([rail], engine, null);
