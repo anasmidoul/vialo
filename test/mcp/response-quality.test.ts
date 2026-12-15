@@ -83,13 +83,16 @@ describe("tool annotations and server instructions", () => {
     }
   });
 
-  it("instructions: lead with the answer, label live vs scheduled, surface warnings, keep credits, safety rules", () => {
+  it("instructions: answer first and brief, a label on every time, never guess a stop, surface warnings, keep credits, safety rules", () => {
     const i = client.getInstructions() ?? "";
     expect(i).toMatch(/^Vialo answers/);
-    expect(i).toMatch(/Lead with the answer/);
-    expect(i).toMatch(/live or scheduled/);
-    expect(i).toMatch(/source and age/);
-    expect(i).toMatch(/Always pass on warnings/);
+    expect(i).toMatch(/the answer first, no introduction/);
+    expect(i).toMatch(/minutes first .* the clock time first/);
+    expect(i).toMatch(/EN TIEMPO REAL \(.*ESTIMACIÓN EN VIVO \(.*HORARIO \(.*SIN DATOS EN TIEMPO REAL \(/);
+    expect(i).toMatch(/Never call a HORARIO or SIN DATOS time live, on time or confirmed/);
+    expect(i).toMatch(/never pick, guess or substitute one/);
+    expect(i).toMatch(/24 is not N24/);
+    expect(i).toMatch(/Pass on the warnings the summary gives/);
     expect(i).toMatch(/Do not recite coverage metadata unless asked/);
     expect(i).toMatch(/'attribution'.*terms require.*'Sources:' line/);
     expect(i).toMatch(/Never assume a rider category/);

@@ -74,7 +74,8 @@ describe("replayed real-time data is labelled in the text", () => {
   it("stop_board, nearby and alerts summaries carry the REPLAY label", async () => {
     const d = makeDeps(store, { region: replayRegion });
     const b = await stopBoard(d, { stopId: "ROD_71802", now: NOW });
-    expect(b.summary).toMatch(/\(live from arrival prediction, .* feed \[REPLAY of recorded snapshot — not current data\]/);
+    expect(b.summary).toMatch(/EN TIEMPO REAL \((?:[^)]*, )?from arrival prediction, timetable \d\d:\d\d\)/);
+    expect(b.summary).toMatch(/Renfe: live feed [^\n]*\[REPLAY of recorded snapshot — not current data\]/);
     expect(b.summary).toContain(`alert(s) affect this stop or its lines ${LABEL}`);
     const n = (await nearby(d, { lat: 41.387, lon: 2.17, consent: true, now: NOW })) as NearbyResult;
     expect(n.summary).toContain(LABEL);

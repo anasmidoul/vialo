@@ -29,8 +29,10 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
       title: "Find a stop by id, code or name",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Resolves a stop id (as returned by other tools), a user-facing stop code or a name. " +
-        "Stop codes repeat across operators: an ambiguous code returns candidates (with operator and lines) and never a silent guess; pass operator_id to disambiguate.",
+        "Resolves a stop id (as returned by other tools, or an operator's own id such as 000276), a user-facing stop code or a name. " +
+        "One physical stop served by several operators is one candidate listing each operator's stop id and lines. " +
+        "Stop codes repeat across operators and towns: an ambiguous code returns candidates and never a silent guess, and a query that is not an id or code " +
+        "(e.g. n000276) returns not-found with suggestions: ask the user which one; pass operator_id to disambiguate.",
       inputSchema: {
         query: z.string().min(1).max(120),
         operator_id: z.string().max(100).optional().describe(`Operator id, one of: ${ctx.region.operators.map((o) => `'${o.id}'`).join(", ")}`),
@@ -58,21 +60,27 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
       title: "Next departures at a stop (live where available)",
       annotations: { readOnlyHint: true, openWorldHint: true },
       description:
-        "Upcoming departures at a stop: each row is labelled live (operator prediction), live-propagated (estimate from a delay reported upstream), " +
-        "canceled, or scheduled-only (timetable — NOT live) with the reason; plus destinations, delays, alerts, per-operator coverage and feed freshness.",
+        "Next departures at a stop from every operator serving it, in time order. The summary gives one line per departure, minutes first, each with its label: " +
+        "EN TIEMPO REAL (operator's live prediction), ESTIMACIÓN EN VIVO (estimated from a live delay reported earlier on the route), " +
+        "HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure). " +
+        "Rows keep the detail (status, reason, delay, feed age); `line` filters one exact line, `towards` keeps trips that stop later at a place.",
       inputSchema: {
         stop_id: z.string().min(1).max(200),
         window_minutes: z.number().int().min(5).max(240).optional(),
-        limit: z.number().int().min(1).max(50).optional(),
+        limit: z.number().int().min(1).max(50).optional().describe("Departures to return (each operator here keeps at least its next one); the summary shows 3 unless set"),
+        line: z.string().min(1).max(20).optional().describe("Only this line, matched exactly (24 is not N24)"),
+        towards: z.string().min(1).max(120).optional().describe("Only trips that stop later at this place: a stop id, or part of a stop name (e.g. 'Cornellà')"),
       },
     },
-    guarded(async (a: { stop_id: string; window_minutes?: number; limit?: number }) =>
+    guarded(async (a: { stop_id: string; window_minutes?: number; limit?: number; line?: string; towards?: string }) =>
       asResult(
         await stopBoard(stopsDeps(ctx), {
           stopId: a.stop_id,
           now: nowSec(ctx),
           ...(a.window_minutes ? { windowMinutes: a.window_minutes } : {}),
           ...(a.limit ? { limit: a.limit } : {}),
+          ...(a.line ? { line: a.line } : {}),
+          ...(a.towards ? { towards: a.towards } : {}),
         }),
       ),
     ),

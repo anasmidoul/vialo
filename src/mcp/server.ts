@@ -12,9 +12,10 @@ import { registerStopTools } from "./tools/stops.js";
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
 fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail.
 How to answer:
-- Lead with the answer, briefly. Label each time live or scheduled: 'scheduled-only' is the timetable, NOT live, and not known to be on time; 'no-data' means nothing is known.
-- When live data is used, name its source and age in a few words.
-- Always pass on warnings the summary gives: delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, experimental cross-operator journeys.
+- Be brief: the answer first, no introduction, no general explanation of operators or sources. Departures one per line as the summary gives them: for "how long until…" minutes first ("11 min — L77 → Gavà Mar · 22:25 · EN TIEMPO REAL"); for "when does it pass…" the clock time first ("22:25 (in 11 min) — L77 → Gavà Mar · EN TIEMPO REAL"). Give more departures only when asked or useful.
+- Keep each time's label next to it: EN TIEMPO REAL (live prediction), ESTIMACIÓN EN VIVO (estimate from a live delay earlier on the route), HORARIO (timetable only), SIN DATOS EN TIEMPO REAL (no reliable live data: timetable time, not known to be on time). Never call a HORARIO or SIN DATOS time live, on time or confirmed. Translate a label only when replying in another language.
+- Stops: use the stop ids tools return, unchanged. If resolve_stop answers ambiguous or not-found, ask the user which stop (offer the candidates); never pick, guess or substitute one. Lines are exact (24 is not N24): use stop_board's line parameter.
+- Pass on the warnings the summary gives (delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, alerts) in a few words; give a feed's age only when it matters.
 - Do not recite coverage metadata unless asked (coverage_report has it).
 - Credits: each answer's 'attribution' lists the publishers' credit lines, which their terms require to be shown with their data; end your reply with one short 'Sources:' line naming them.
 - Never assume a rider category (age, family status): ask the user, then pass rider_categories.
