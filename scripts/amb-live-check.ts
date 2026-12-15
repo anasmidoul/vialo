@@ -5,6 +5,7 @@
  *   2. secondary: at least one live AMB row at one of the hubs.
  * It stops at the first hub with live rows (one call on a normal day) and fails at once when the feed itself
  * is not live, since that is the same at every stop. Outside 07:00–21:00 Europe/Madrid it skips without calling.
+ * A network error, timeout or gateway error (502/503/504) is retried once after 10 s; any answer is final.
  *
  * Usage: node --experimental-strip-types scripts/amb-live-check.ts <https://host/mcp> [hub stop ids…]
  * Exit 0 = ok or skipped, 1 = failed. VIALO_CHECK_NOW=<ISO time> overrides the clock for the hours check (tests).
@@ -19,6 +20,8 @@ export const FEED_ID = "amb-trip-updates";
 export const MAX_AGE_S = 180;
 export const SERVICE_HOURS = { from: 7, to: 21 }; // Europe/Madrid local hours; the window is [from, to)
 const PAUSE_MS = 3000; // between calls: the production firewall allows 30 requests a minute per address
+const RETRY_MS = 10_000; // one retry, only for a transient failure to reach the endpoint
+const TRANSIENT_STATUS = [502, 503, 504];
 const FETCH_FAILURES = ["fetch-failed", "http-status", "decode-failed", "unrecognized-response", "unexpected-payload"];
 
 export interface Outcome {
@@ -76,6 +79,7 @@ export function assessBoard(stopId: string, b: Board): Outcome {
 
 /** One stateless tools/call (no initialize needed). Throws on anything but a tool answer. */
 async function stopBoard(url: string, stopId: string): Promise<Board> {
+  const transient = (e: Error) => Object.assign(e, { transient: true });
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -86,9 +90,12 @@ async function stopBoard(url: string, stopId: string): Promise<Board> {
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "stop_board", arguments: { stop_id: stopId, window_minutes: 60, limit: 20 } } }),
     signal: AbortSignal.timeout(30_000),
-  });
+  }).catch((e: Error) => Promise.reject(transient(e)));
   const text = await res.text();
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+  if (!res.ok) {
+    const e = new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+    throw TRANSIENT_STATUS.includes(res.status) ? transient(e) : e;
+  }
   // The server answers either plain JSON or one SSE "message" event whose data line is the JSON-RPC response.
   const json = (res.headers.get("content-type") ?? "").includes("text/event-stream") ? (/^data: (.*)$/m.exec(text)?.[1] ?? "") : text;
   const msg = JSON.parse(json) as { error?: { message: string }; result?: { isError?: boolean; structuredContent?: Board; content?: Array<{ text?: string }> } };
@@ -106,12 +113,17 @@ export async function run(url: string, hubs: string[], now: Date, log: (line: st
   let feedLive = false;
   for (const [i, stopId] of hubs.entries()) {
     if (i > 0) await new Promise((ok) => setTimeout(ok, PAUSE_MS));
-    let board: Board;
-    try {
-      board = await stopBoard(url, stopId);
-    } catch (e) {
-      const err = e as Error & { cause?: { code?: string } };
-      return { verdict: "fail", signal: "endpoint", message: `${url} stop_board ${stopId}: ${err.message}${err.cause?.code ? ` (${err.cause.code})` : ""}` };
+    let board: Board | undefined;
+    for (let attempt = 1; !board; attempt++) {
+      try {
+        board = await stopBoard(url, stopId);
+      } catch (e) {
+        const err = e as Error & { cause?: { code?: string }; transient?: boolean };
+        const what = `${url} stop_board ${stopId}: ${err.message}${err.cause?.code ? ` (${err.cause.code})` : ""}`;
+        if (attempt > 1 || !err.transient) return { verdict: "fail", signal: "endpoint", message: attempt > 1 ? `${what} (after one retry)` : what };
+        log(`${what}; retrying once in ${RETRY_MS / 1000} s`);
+        await new Promise((ok) => setTimeout(ok, RETRY_MS));
+      }
     }
     const o = assessBoard(stopId, board);
     if (o.verdict !== "next") return o;

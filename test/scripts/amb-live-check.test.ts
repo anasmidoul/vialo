@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { assessBoard, inServiceHours, MAX_AGE_S } from "../../scripts/amb-live-check.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { assessBoard, inServiceHours, MAX_AGE_S, run } from "../../scripts/amb-live-check.js";
 
 // Synthetic stop_board answers (structuredContent), shaped like src/stops/types.ts StopBoardResult.
 const board = (feed: { coverage: string; reason: string | null }, counts: Record<string, number>, ageSeconds: number | null = 40) => ({
@@ -38,5 +38,46 @@ describe("amb-live-check", () => {
     expect(sig(board(live, { live: 3 }, MAX_AGE_S + 1))).toBe("AMB feed stale");
     expect(sig(board({ coverage: "no-data", reason: "fetch-failed" }, {}, null))).toBe("AMB feed fetch failed");
     expect(sig(board({ coverage: "scheduled-only", reason: "low-resolution-rate" }, {}))).toBe("AMB feed not live");
+  });
+
+  describe("one retry, only when the endpoint could not be reached", () => {
+    const NOON = new Date("2026-12-15T11:00:00Z");
+    const answer = () =>
+      new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent: board(live, { live: 2 }) } }), { headers: { "content-type": "application/json" } });
+    const check = async (...replies: Array<() => Response | Promise<never>>) => {
+      const fetch = vi.fn();
+      for (const r of replies) fetch.mockImplementationOnce(async () => r());
+      vi.stubGlobal("fetch", fetch);
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      const log: string[] = [];
+      const done = run("https://example.test/mcp", ["S"], NOON, (l) => log.push(l));
+      await vi.runAllTimersAsync();
+      return { outcome: await done, calls: fetch.mock.calls.length, log };
+    };
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it("a network error, then an answer: ok after one retry", async () => {
+      const r = await check(() => Promise.reject(new TypeError("fetch failed")), answer);
+      expect(r).toMatchObject({ outcome: { verdict: "ok" }, calls: 2 });
+      expect(r.log[0]).toMatch(/fetch failed; retrying once in 10 s/);
+    });
+
+    it("a gateway error twice: fails after exactly one retry", async () => {
+      const r = await check(() => new Response("bad gateway", { status: 502 }), () => new Response("bad gateway", { status: 502 }));
+      expect(r).toMatchObject({ outcome: { verdict: "fail", signal: "endpoint" }, calls: 2 });
+      expect(r.outcome.message).toMatch(/HTTP 502.*\(after one retry\)/);
+    });
+
+    it("a 403 (firewall or protection) is an answer: no retry", async () => {
+      const r = await check(() => new Response("forbidden", { status: 403 }));
+      expect(r).toMatchObject({ outcome: { verdict: "fail", signal: "endpoint" }, calls: 1 });
+    });
+
+    it("a healthy check makes one request", async () => {
+      expect(await check(answer)).toMatchObject({ outcome: { verdict: "ok" }, calls: 1 });
+    });
   });
 });
