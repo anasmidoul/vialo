@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vialo — El transporte público, a una pregunta</title>
+<meta name="description" content="Vialo es un servidor MCP de código abierto que conecta tu asistente de IA con el transporte público: rutas, llegadas, tarifas e incidencias. Disponible únicamente en Cataluña. España entera, próximamente.">
+<meta name="theme-color" content="#05071A">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-322 -322 644 644%22%3E%3Cstyle%3Eg%7Bfill:%2305071A%7D%40media (prefers-color-scheme:dark)%7Bg%7Bfill:%23F4F1EA%7D%7D%3C/style%3E%3Cg%3E%3Cpath transform=%22translate(-22 -35)%22 d=%22M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z%22/%3E%3Cpath transform=%22translate(22 35)%22 d=%22M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&text=Vialo&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05071A;--card:#0D1026;--ink:#F4F1EA;--muted:rgba(244,241,234,.66);--line:rgba(244,241,234,.16);--red:#E24A2E;--gold:#F2D548;
+  --serif:"Instrument Serif",Georgia,serif;--gap:10px}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;font-family:"Inter Tight","Helvetica Neue",Arial,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,p{margin:0;font-weight:400}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:6px}
+.serif{font-family:var(--serif);letter-spacing:-.005em;line-height:1.02}
+.pill{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 20px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(244,241,234,.4);font-size:14.5px;white-space:nowrap;transition:background .25s,color .25s,box-shadow .25s}
+.pill:hover{background:var(--ink);color:var(--bg)}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.45;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 1 1 0 -1  1 1 1 0 -1  1 1 1 0 -1  0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* ---------- hero: the drawn train scene in a rounded frame ---------- */
+.hero{position:relative;margin:var(--gap);border-radius:32px;overflow:hidden;isolation:isolate;background:#0E1450;
+  display:flex;flex-direction:column;
+  --hh:max(calc(100svh - 2*var(--gap)),560px);--u:calc(min((100vw - 2*var(--gap))/1440,var(--hh)/1000)*1.3);height:var(--hh)}
+/* the drawn scene from tren-dibujado: sky with a low sun, then hills, catenary, the AVE and wheat on a 250u band at the bottom */
+.hbg{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.gs{position:absolute;inset:0;transform:scale(1.08)}
+.g{position:absolute;inset:0;--glow:244 214 110;background:
+  radial-gradient(34% 50% at 76% 79%,rgb(var(--glow) / .95),rgb(var(--glow) / .5) 34%,rgb(var(--glow) / 0) 100%),
+  radial-gradient(70% 90% at 78% 80%,rgb(var(--glow) / .34),rgb(var(--glow) / 0) 100%),
+  linear-gradient(#0E1450,#2338A8 82%)}
+.hscene{position:absolute;inset:auto 0 0;height:calc(250*var(--u));--tx:650}
+.hscene .train{fill:none}
+.hero::before{content:"";position:absolute;inset:0 0 auto;height:55%;z-index:0;pointer-events:none;background:linear-gradient(rgba(10,18,90,.38),rgba(10,18,90,0))}
+.top{position:relative;z-index:1;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:64px;padding:0 28px;font-size:14px}
+.wm{justify-self:start;display:inline-flex;align-items:center;gap:10px;font-family:Syne,var(--serif);font-weight:700;font-size:22px;letter-spacing:-.045em}
+.wm svg{height:22px;width:auto;fill:currentColor}
+.top nav{display:flex;gap:30px}
+.top nav a,.go{transition:opacity .2s}
+.top nav a:hover{opacity:.62}
+.top .pill{justify-self:end;height:34px;padding:0 16px;font-size:13.5px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.lead{position:relative;z-index:1;max-width:760px;margin:auto;padding:16px 24px calc(175*var(--u) + 16px);text-align:center;text-shadow:0 1px 24px rgba(10,18,90,.35)}
+h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
+.lead p{max-width:34em;margin:20px auto 0;font-size:16.5px;line-height:1.5;color:rgba(255,255,255,.86)}
+.lead .pill{margin-top:28px;text-shadow:none;background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+
+/* ---------- what it does: a heading, a tabbed card and a sample conversation ---------- */
+.does{max-width:1240px;margin:0 auto;padding:clamp(72px,9vw,120px) var(--gap) 0}
+.does>h2{max-width:13em;margin:0;font-size:clamp(36px,4.4vw,62px)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-top:clamp(40px,5vw,64px)}
+.feat{display:flex;flex-direction:column;justify-content:center;min-height:500px;padding:clamp(28px,4vw,56px);border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(244,241,234,.06)}
+.feat h3{font-size:clamp(34px,3vw,44px)}
+.feat__txt{max-width:27em;min-height:4.5em;margin-top:16px;font-size:15.5px;line-height:1.5;color:var(--muted)}
+.feat h3,.feat__txt{transition:opacity .35s,transform .35s}
+.feat.swap h3,.feat.swap .feat__txt{opacity:0;transform:translateY(6px)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:30px}
+.tabs button{height:32px;padding:0 14px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px var(--line);font-size:13.5px;cursor:pointer;transition:background .25s,color .25s}
+.tabs button:hover{background:rgba(244,241,234,.08)}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.bar{height:2px;margin-top:26px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--ink);transform-origin:0 50%;transform:scaleX(var(--p,0))}
+.conn{margin-top:30px}.conn>p{margin:0 0 14px;font-size:16px}.conn>div{display:flex;gap:10px}@media(max-width:600px){.conn>div{flex-wrap:wrap}}
+.cp{justify-content:flex-start;gap:10px;height:40px;border-radius:20px;padding:0 14px 0 5px;box-shadow:inset 0 0 0 1px rgba(244,241,234,.2);border:0;font:inherit;font-size:15px;color:inherit;background:var(--card);cursor:pointer}
+.cp svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cp>svg{opacity:.7}
+/* "Copiado": label and icon fade out and back in, and the tick draws itself */
+.cp .lb,.cp>svg{transition:opacity .18s,transform .18s}.cp.fade .lb,.cp.fade>svg{opacity:0;transform:translateY(4px)}
+.cp .tk{stroke-dasharray:20;animation:draw .4s .1s cubic-bezier(.3,.7,.2,1) backwards}@keyframes draw{from{stroke-dashoffset:20}}.cp .br{width:14px;height:14px;fill:currentColor;stroke:none}.ico{display:flex;border-radius:15px;background:inherit}
+.ico i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:inherit;box-shadow:inset 0 0 0 1px rgba(244,241,234,.2)}
+.cp:hover .ico i{box-shadow:inset 0 0 0 1px rgba(5,7,26,.25)}.ico i+i{margin-left:-8px}
+.conn small{display:block;margin-top:12px;font-size:13px;color:var(--muted)}.conn small a{text-decoration:underline}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* an iMessage-style conversation, light; it replays for each tab, not interactive.
+   .cam is the "camera": it zooms onto each message as it lands, then pulls back */
+.chat{position:relative;display:flex;flex-direction:column;min-height:500px;border-radius:18px;overflow:hidden;--panel:#fff;--me:#3D5BF0;--ai:#E9E9EB;background:var(--panel);color:#0B0B0F;
+  font:15px/1.32 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Tight",system-ui,sans-serif;letter-spacing:-.01em}
+.cam{position:relative;flex:1;display:flex;flex-direction:column;transform-origin:0 0;transition:transform .7s cubic-bezier(.3,.7,.15,1)}
+.msgs{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:22px 18px}
+.b{position:relative;max-width:80%;padding:8px 13px;border-radius:19px;opacity:0;transform:translateY(10px) scale(.97);transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
+.b.on{opacity:1;transform:none}
+.b::before,.b::after{content:"";position:absolute;bottom:0;height:20px}
+.me{align-self:flex-end;margin-right:4px;background:var(--me);color:#fff;transform-origin:100% 100%}
+.me::before{right:-7px;width:20px;background:var(--me);border-bottom-left-radius:16px 14px}
+.me::after{right:-26px;width:26px;background:var(--panel);border-bottom-left-radius:10px}
+.ai{align-self:flex-start;margin-left:4px;background:var(--ai);transform-origin:0 100%}
+/* an incoming iMessage: the bubble springs up from its tail, overshoots a touch and settles; its text is there at once */
+.ai.on{animation:recv .85s cubic-bezier(.25,.75,.3,1)}
+@keyframes recv{0%{opacity:0;transform:translateY(10px) scale(.8)}65%{opacity:1;transform:translateY(-1px) scale(1.008)}100%{transform:none}}
+.ai .w:not(.hid),.ai .rt,.ai .rows li{animation:none}
+.ai::before{left:-7px;width:20px;background:var(--ai);border-bottom-right-radius:16px 14px}
+.ai::after{left:-26px;width:26px;background:var(--panel);border-bottom-right-radius:10px}
+.dlv{align-self:flex-end;margin:2px 6px 10px 0;font-size:11px;color:#8E8E93;opacity:0;transition:opacity .3s}
+.dlv.on{opacity:1}
+/* the MCP call between question and answer: "Consultando…" with a spinner, then the tool name and a check */
+.tool{align-self:flex-start;display:flex;align-items:center;gap:8px;max-width:100%;height:36px;margin:0 0 10px 2px;padding:0 8px 0 13px;border:1.5px solid rgba(61,91,240,.24);border-radius:18px;background:#FAFBFF;white-space:nowrap;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
+.tool.on{opacity:1;transform:none}
+.tool>svg{flex:none;height:13px;width:auto;fill:var(--me)}
+.tool span{overflow:hidden;text-overflow:ellipsis}.tool b{font-weight:inherit}
+@media (max-width:480px){.tool b{display:none}}.tool.wait span{color:#8E8E93}
+.tool code{margin-left:4px;font:13px ui-monospace,"SF Mono",Menlo,monospace;color:#8E8E93}
+.tool i{flex:none;display:grid;place-items:center;width:20px;height:20px;margin-left:4px;border-radius:50%}
+.tool.wait i{width:16px;height:16px;margin:0 2px 0 6px;border:2px solid #DCE2FC;border-top-color:var(--me);animation:spin .8s linear infinite}
+.tool.done i{background:var(--me);animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+.tool i svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+@keyframes spin{to{transform:rotate(1turn)}}@keyframes pop{from{transform:scale(.3)}}
+.rows{width:fit-content;margin:7px 0;padding:6px 10px;border-radius:12px;background:#fff;font-size:14.5px;line-height:1.5;list-style:none}
+.rows li{padding:1px 0}
+.rows b{display:inline-block;min-width:2.4em;font-weight:600}
+.rows small{margin-left:6px;font-size:12.5px;color:#6E6E73}
+.live{white-space:nowrap}.rows .live,.rt .live{color:#A15C00}
+/* the live line of each answer, on its own: a small white card the camera can get close to */
+.rt{display:block;width:fit-content;margin:7px 0;padding:6px 10px;border-radius:12px;background:#fff;font-size:14.5px;line-height:1.5}
+.rt small{font-size:12.5px}
+.live::before{content:"";display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:#F2B705;animation:ping 1.8s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(242,183,5,.6)}70%,100%{box-shadow:0 0 0 6px rgba(242,183,5,0)}}
+.ai mark{color:inherit;border-radius:4px;background:linear-gradient(rgba(242,183,5,.34),rgba(242,183,5,.34)) no-repeat 0 0/0 100%;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-size .8s cubic-bezier(.3,.7,.2,1)}
+.ai.hl mark{background-size:100% 100%}
+.rt:not(:has(.w:not(.hid))),.live:not(:has(.w:not(.hid)))::before,.w.hid,.rows li:not(:has(.w:not(.hid))),.rows:not(:has(.w:not(.hid))){display:none}
+/* each word fades in out of a light blur as it is typed; the live card and the rows do the same */
+.w:not(.hid),.rt,.rows li{animation:wIn .35s ease-out}@keyframes wIn{from{opacity:0;filter:blur(3px)}}
+/* the user's bubble is born at its final size and the words fill it, slower and softer, instead of the bubble growing word by word */
+.me .w.hid{display:inline;visibility:hidden}.me .w:not(.hid){animation:wIn .6s cubic-bezier(.25,.6,.3,1)}
+.band{position:absolute;left:0;width:calc(100% + var(--w)*var(--u));background-repeat:repeat-x;background-size:calc(var(--w)*var(--u)) 100%;transform:translateX(calc((var(--x,0) - var(--w))*var(--u)));will-change:transform}
+.hills{top:calc(84*var(--u));height:calc(40*var(--u));background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 40' preserveAspectRatio='none'%3E%3Cpath fill='%2327287C' d='M0 40C130 40 210 13 340 12 480 11 560 40 690 40ZM840 40C920 40 980 23 1070 23 1160 23 1220 40 1310 40Z'/%3E%3C/svg%3E")}
+.cat{position:absolute;inset:0;-webkit-mask:linear-gradient(90deg,transparent 37%,#000 50%);mask:linear-gradient(90deg,transparent 37%,#000 50%)}
+.wire{position:absolute;inset:calc(28*var(--u)) 0 auto;height:max(1px,calc(1.1*var(--u)));background:rgba(20,22,84,.55)}
+.npoles{top:calc(16*var(--u));height:calc(118*var(--u));background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 118' preserveAspectRatio='none'%3E%3Cpath d='M80 0V118M80 13h24' fill='none' stroke='%23141654' stroke-opacity='.55' stroke-width='1.2'/%3E%3C/svg%3E")}
+.train{position:absolute;top:calc(22*var(--u));left:calc(var(--tx)*var(--u));width:calc(3000*var(--u));height:calc(115*var(--u));stroke:none;will-change:transform}
+.wheat{top:calc(108*var(--u));height:calc(142*var(--u));background-image:linear-gradient(transparent 16%,#F7E3A4 16%,#E0BB66 55%,#2F3046)}
+
+/* ---------- closing: a beam of light low across the panel ---------- */
+.join{position:relative;display:flex;flex-direction:column;margin:clamp(72px,9vw,120px) var(--gap) var(--gap);--px:clamp(20px,9.4vw,136px);padding:clamp(56px,7.9vw,114px) var(--px) 0;border-radius:32px;overflow:hidden;isolation:isolate;background:#0A0E2C}
+/* mirrored: the arc rises on the right, where the left-aligned text leaves room */
+.beam{position:absolute;inset:0;z-index:-1;transform:scaleX(-1)}
+.beam i{position:absolute;inset:0}
+.beam i:nth-child(1){background:radial-gradient(50% 44% at 80% 92%,rgba(60,84,210,.55),rgba(60,84,210,0)),radial-gradient(40% 36% at 6% 70%,rgba(60,84,210,.32),rgba(60,84,210,0))}
+/* only the streak moves. Its layers overhang the frame by 12% each side and 8% top and bottom (124% x 116%);
+   the gradient numbers are the old ones (125% 74% at 22% 112%) restated in that larger box */
+.beam i:nth-child(n+2){inset:-8% -12%;will-change:transform;animation:drift 11s ease-in-out infinite alternate}
+.beam i:nth-child(2){filter:blur(7px);background:radial-gradient(100.8% 63.8% at 27.4% 103.4%,rgba(4,6,26,0) 57%,rgba(255,234,190,.95) 59.5%,rgba(242,160,60,.9) 61.5%,rgba(226,74,46,.75) 64.5%,rgba(110,40,110,.45) 70%,rgba(30,40,130,.3) 77%,rgba(4,6,26,0) 86%)}
+.beam i:nth-child(3){filter:blur(34px);background:radial-gradient(100.8% 63.8% at 27.4% 103.4%,rgba(4,6,26,0) 54%,rgba(242,150,60,.55) 62%,rgba(226,74,46,0) 74%)}
+/* 6% of 124% is 7.4% of the frame sideways, 3% of 116% is 3.5% vertically: both inside the overhang, so no edge ever shows */
+@keyframes drift{from{transform:translate(-6%,3%)}to{transform:translate(6%,-1.5%)}}
+.join small{font-size:14px;color:var(--muted)}
+.join h2{font-size:clamp(48px,5vw,72px);line-height:1}
+.join p{max-width:40em;margin:14px 0 0;font-size:16px;line-height:1.5;color:rgba(244,241,234,.8)}
+.cta{display:flex;align-items:center;gap:26px;margin-top:24px}.cta .pill{height:34px}
+.go{font-size:14.5px;color:rgba(244,241,234,.8)}
+.go:hover{opacity:.62}
+.legal::before{content:"";position:absolute;z-index:-1;inset:-90px calc(-1*var(--px)) 0;background:linear-gradient(rgba(10,14,44,0),rgba(10,14,44,.82) 55%)}
+.legal{position:relative;margin-top:42px;padding:26px 0 54px;border-top:1px solid var(--line);text-align:left;font-size:15px;line-height:1.5}
+.legal .wm{font-size:30px}.legal .wm svg{height:30px}
+.legal>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px 28px}
+.legal .brand{display:flex;flex-direction:column;align-items:flex-start;gap:14px}.legal nav{padding-top:6px}
+.legal nav{display:flex;flex-wrap:wrap;gap:8px 30px;font-size:16px}.legal a{transition:opacity .2s}.legal nav a:hover,.legal p a:hover{opacity:.62}
+.legal p{max-width:none;margin:0;font-size:15px;color:var(--muted)}.legal p a{text-decoration:underline}
+
+@media (max-width:860px){
+  .top{grid-template-columns:1fr auto;padding:0 18px}
+  .top nav{display:none}
+  .hero{--u:calc(100vw / 440)}.hscene{--tx:150}
+  .pair{grid-template-columns:1fr}
+  .feat{min-height:0}
+  .chat{min-height:580px}
+  .join{padding-top:90px}
+}
+@media (prefers-reduced-motion:reduce){.beam i,.live::before,.tool i,.ai.on,.w,.w:not(.hid),.me .w:not(.hid),.rt,.rows li{animation:none}.cam{transform:none!important}*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hbg" aria-hidden="true">
+    <div class="gs"><i class="g"></i></div>
+    <div class="hscene">
+      <i class="band hills" style="--w:1440;--v:12"></i>
+      <div class="cat"><i class="wire"></i><i class="band npoles" style="--w:160;--v:270"></i></div>
+      <svg class="train" viewBox="0 -50 3000 115">
+          <!-- high-speed train in the manner of the Spanish AVE: white body, long low "duck-bill" nose, purple line. No operator logo or lettering. -->
+          <defs><pattern id="car" x="190" width="212" height="62" patternUnits="userSpaceOnUse">
+            <rect width="1.6" y="5" height="57" fill="#9C9EB4"/>
+<path fill="#C9CBD8" d="M8 9h1v47H8zM21 9h1v47h-1z"/>
+            <g fill="#2B2E4E"><rect x="11" y="15" width="8" height="16" rx="2"/><rect x="30" y="19" width="19" height="12" rx="3"/><rect x="55" y="19" width="19" height="12" rx="3"/><rect x="80" y="19" width="19" height="12" rx="3"/><rect x="105" y="19" width="19" height="12" rx="3"/><rect x="130" y="19" width="19" height="12" rx="3"/><rect x="155" y="19" width="19" height="12" rx="3"/><rect x="180" y="19" width="19" height="12" rx="3"/></g>
+          </pattern></defs>
+          <path fill="#F3F1EC" d="M0 51C20 47 52 45 76 41C100 37 112 10 164 6H3000V62H26C12 62 2 58 0 51Z"/>
+          <path fill="#A9ABBF" d="M164 6H3000v3.500H146Z"/>
+          <path fill="#22233F" d="M100 35C116 24 142 18 174 18H184V35Z"/>
+          <path fill="#B4B6C8" d="M3 55H3000V62H26C15 62 7 59.500 3 55Z"/>
+          <rect x="190" width="2810" height="62" fill="url(#car)"/>
+          <path fill="#8B1A7C" d="M86 40.500H3000v3.200H58Z"/>
+          <circle cx="9" cy="50.500" r="2.200" fill="#FFE9A8"/>
+          <path stroke="#3A3C58" stroke-width="1.600" d="M612 6 624-44 636 6M613-44h22"/>
+        </svg>
+      <i class="band wheat" style="--w:568;--v:340"></i>
+    </div>
+    <i class="grain"></i>
+  </div>
+  <div class="top">
+    <a class="wm" href="https://github.com/anasmidoul/vialo"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>Vialo</a>
+    <nav aria-label="Principal">
+      <a href="https://github.com/anasmidoul/vialo#coverage-across-catalonia">Cobertura</a>
+      <a href="https://github.com/anasmidoul/vialo#the-ten-tools">Herramientas</a>
+      <a href="https://github.com/anasmidoul/vialo#example-prompts">Ejemplos</a>
+      <a href="https://github.com/anasmidoul/vialo#readme">Docs</a>
+    </nav>
+    <a class="pill" href="https://github.com/anasmidoul/vialo#quick-start">Empezar</a>
+  </div>
+  <div class="lead">
+    <h1 class="serif">El transporte público, a una pregunta</h1>
+    <p>Vialo es un servidor MCP de código abierto que conecta tu asistente de IA con el transporte público: rutas, llegadas, tarifas e incidencias. Hoy, en Cataluña.</p>
+    <a class="pill" href="https://github.com/anasmidoul/vialo#quick-start">Instalar Vialo</a>
+  </div>
+</header>
+
+<main class="does">
+  <h2 class="serif">Para que llegues a tiempo, sin abrir otra app.</h2>
+  <div class="pair">
+    <section class="feat" aria-label="Qué puedes preguntar">
+      <h3 class="serif" id="f-t">Próximas llegadas</h3>
+      <p class="feat__txt" id="f-p">Cuándo pasa el próximo bus o tren por tu parada. Cada fila dice si el dato es en vivo, una estimación o el horario programado.</p>
+      <div class="tabs" role="group" aria-label="Herramientas">
+        <button type="button" aria-pressed="true">Llegadas</button>
+        <button type="button" aria-pressed="false">Rutas</button>
+        <button type="button" aria-pressed="false">Incidencias</button>
+        <button type="button" aria-pressed="false">Tarifas</button>
+        <button type="button" aria-pressed="false">Cerca de ti</button>
+      </div>
+      <div class="bar" aria-hidden="true"><i></i></div>
+      <div class="conn">
+        <p>Claude Code, Codex, Cursor, VS Code o Instinct</p>
+        <div>
+          <button type="button" class="pill cp" data-copy="cc"><span class="ico"><i><svg class="br" viewBox="0 0 24 24" aria-hidden="true"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></i><i><svg class="br" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></svg></i><i><svg class="br" viewBox="0 0 24 24" aria-hidden="true"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg></i></span><span class="lb">Conecta tu agente</span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="4" width="10" height="13" rx="2.5"/><path d="M8 2.5h4v3H8z"/></svg></button>
+          <button type="button" class="pill cp" data-copy="cd"><span class="ico"><i><svg class="br" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.25 4h1.5v16h-1.5zM9.5 4h5v1.2h-5zM9.5 18.8h5V20h-5z"/></svg></i></span><span class="lb">Para Instinct</span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="4" width="10" height="13" rx="2.5"/><path d="M8 2.5h4v3H8z"/></svg></button>
+        </div>
+        <span class="vh" role="status"></span>
+      </div>
+    </section>
+    <div class="chat" role="img" aria-labelledby="c-sum">
+      <div class="cam" aria-hidden="true">
+        <div class="msgs">
+          <p class="b me" id="c-u"></p>
+          <p class="dlv">Entregado</p>
+          <p class="tool"></p>
+          <div class="b ai" id="c-a"></div>
+        </div>
+      </div>
+      <p id="c-sum" hidden></p>
+    </div>
+  </div>
+</main>
+
+<section class="join" aria-labelledby="join-t">
+  <div class="beam" aria-hidden="true"><i></i><i></i><i></i></div>
+  <i class="grain" aria-hidden="true"></i>
+  <h2 class="serif" id="join-t">Súbete al tren</h2>
+  <p>Instala Vialo, conéctalo a tu cliente MCP y pregúntale cuándo pasa tu próximo tren. Hoy funciona en Cataluña; el resto de España llegará más adelante.</p>
+  <div class="cta">
+    <a class="pill" href="https://github.com/anasmidoul/vialo#quick-start">Instalar Vialo</a>
+    <a class="go" href="https://github.com/anasmidoul/vialo">Ver en GitHub</a>
+  </div>
+  <footer class="legal">
+    <div>
+      <div class="brand"><a class="wm" href="https://github.com/anasmidoul/vialo"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>Vialo</a>
+        <p>© 2026 Vialo contributors · <a href="https://github.com/anasmidoul/vialo/blob/main/LICENSE">Licencia MIT</a></p>
+      </div>
+      <nav aria-label="Pie de página">
+      <a href="https://github.com/anasmidoul/vialo#coverage-across-catalonia">Cobertura</a>
+      <a href="https://github.com/anasmidoul/vialo#the-ten-tools">Herramientas</a>
+      <a href="https://github.com/anasmidoul/vialo#example-prompts">Ejemplos</a>
+      <a href="https://github.com/anasmidoul/vialo#readme">Docs</a>
+      </nav>
+    </div>
+  </footer>
+</section>
+
+<script>
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Wheat field: one seamless tile of slanted strokes, drawn once from a fixed seed.
+  {
+    const W = 1136, H = 284, cv = Object.assign(document.createElement("canvas"), { width: W, height: H }), c = cv.getContext("2d");
+    let s = 7; const R = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+    const fill = (stops, y) => { const g = c.createLinearGradient(0, 0, 0, H); stops.forEach(([o, col]) => g.addColorStop(o, col)); c.fillStyle = g; c.fillRect(0, y, W, H); };
+    fill([[.16, "#F7E3A4"], [.35, "#F3D484"], [.55, "#E0BB66"], [.75, "#B99752"], [.9, "#7A6446"], [1, "#2F3046"]], H * .22);
+    const pal = [["#FBEDB4", "#F6E19A", "#F3D98A", "#F8E7A6", "#EFD07E", "#C9BC74"], ["#EACB74", "#DDB860", "#D2A955", "#6F7646", "#E0BC62", "#E6C46C"], ["#9A7C49", "#4C5642", "#3B4743", "#2E3348", "#6E6245", "#B08F50"]];
+    c.lineCap = "round";
+    Array.from({ length: 5200 }, () => [H * (.13 + R() * .92), R() * W]).sort((a, b) => a[0] - b[0]).forEach(([y, x]) => {
+      const d = y / H, len = (26 + R() * 44) * (.6 + d * .7), a = (40 + R() * 26) * Math.PI / 180;
+      c.strokeStyle = pal[d < .45 ? 0 : d < .8 ? 1 : 2][Math.floor(R() * 6)]; c.lineWidth = 1.6 + R() * 2.4;
+      for (const o of [-W, 0, W]) { c.beginPath(); c.moveTo(x + o, y); c.quadraticCurveTo(x + o + len * .08, y - len * .62, x + o + Math.cos(a) * len, y - Math.sin(a) * len); c.stroke(); }
+    });
+    fill([[.72, "rgba(42,44,70,0)"], [1, "rgba(42,44,70,.9)"]], 0);
+    // the reference's specks: warm ones high in the field, red and green pairs low in the dark
+    for (let i = 0; i < 150; i++) { const low = i % 3 === 0, x = R() * W, y = H * (low ? .82 + R() * .18 : .2 + R() * .4), r = 1.4 + R() * 1.4;
+      c.globalAlpha = low ? .9 : .6; c.fillStyle = low ? "#F0705C" : R() < .5 ? "#F0A268" : "#EE8F7A"; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+      if (low) { c.fillStyle = "#86E08C"; c.beginPath(); c.arc(x + r * 1.6, y, r, 0, 7); c.fill(); } }
+    c.globalAlpha = 1;
+    document.querySelectorAll(".wheat").forEach((el) => (el.style.backgroundImage = `url(${cv.toDataURL()})`));
+  }
+
+  // tabs: five of the ten tools, each with a sample chat (illustrative data) that turns on live data:
+  // TMB stop arrivals, Rodalies and FGC trip updates, as the README lists them. data-focus marks where the camera ends up.
+  const items = [
+    ["Próximas llegadas", "Cuándo pasa el próximo bus o tren por tu parada. Cada fila dice si el dato es en vivo, una estimación o el horario programado.",
+      "oye, ¿cuánto le falta al bus en Diagonal con Pg. de Gràcia? voy con el tiempo justo 😅",
+      'Próximos buses en Diagonal – Pg. de Gràcia:<ul class="rows" data-focus><li><b>7</b><mark>2 min <small class="live">en tiempo real</small></mark></li><li><b>33</b><mark>6 min <small class="live">en tiempo real</small></mark></li><li><b>7</b>14 min <small>según horario</small></li></ul>Datos de TMB de hace 20 segundos. Si sales ya, pillas el 7.'],
+    ["Rutas con transbordos", "Alternativas para llegar a tu destino, con el tiempo, los transbordos y la tarifa de cada una.",
+      "tengo que estar en Girona antes de las 10, ¿qué tren pillo desde Sants?",
+      'Te va bien el R11 de las 8:16, sin transbordos:<span class="rt" data-focus><mark>R11 · 8:16 · va con 4 min de retraso</mark> <small class="live">en tiempo real</small></span>Saldrá sobre las 8:20 y llegarás a Girona hacia las 9:42.'],
+    ["Incidencias en tu trayecto", "Comprueba tu trayecto contra los datos en vivo y te dice si está afectado y qué tomar en su lugar.",
+      "¿cómo va la R2 Sud? cojo el de las 8:12 y hoy no puedo llegar tarde al curro",
+      'Ojo, tu tren va con retraso por una incidencia entre Sants y Bellvitge:<span class="rt" data-focus><mark>R2 Sud · 8:12 · +10 min</mark> <small class="live">en tiempo real</small></span>Si no quieres arriesgarte, la L1 de metro también te lleva a Bellvitge.'],
+    ["La tarifa que te conviene", "Cuánto cuesta cada trayecto con cada título y cuál te sale mejor para tu mes. Solo en el sistema integrado de Barcelona; fuera de él, la tarifa se indica como desconocida.",
+      "acabo de llegar a Barcelona y estoy en el aeropuerto, ¿cómo llego a la Torre Mapfre? ¿qué billete compro y qué es lo más rápido?",
+      'Compra una <b>T-casual</b>: vale para tren y metro con el transbordo incluido (el L9 del aeropuerto no la acepta). Lo más rápido: R2 Nord desde la T2 hasta Passeig de Gràcia y L4 hasta Ciutadella | Vila Olímpica.<span class="rt"><mark>R2 Nord · sale en 7 min · en hora</mark> <small class="live">en tiempo real</small></span>Si lo coges, llegarás a Passeig de Gràcia hacia las 10:51 y tendrás unos 5 min para coger la L4:<span class="rt" data-focus><mark>L4 · Passeig de Gràcia · pasa a las 10:56</mark> <small class="live">en tiempo real</small></span>'],
+    ["Lo que tienes cerca", "El transporte público más cercano, solo si tu asistente comparte tu ubicación con tu permiso. Vialo no la guarda.",
+      "estoy en la Sagrada Família, ¿qué me pilla cerca para bajar al centro?",
+      'Tienes el metro Sagrada Família a 2 minutos andando:<span class="rt" data-focus><mark>L2 hacia Paral·lel · pasa en 3 min</mark> <small class="live">en tiempo real</small></span>En tres paradas estás en Passeig de Gràcia.'],
+  ];
+  const feat = document.querySelector(".feat"), bar = document.querySelector(".bar i");
+  const btns = [...document.querySelectorAll(".tabs button")], [t, p, me, ai, sum] = ["#f-t", "#f-p", "#c-u", "#c-a", "#c-sum"].map((x) => document.querySelector(x));
+  const [dlv, cam, msgs] = [".dlv", ".cam", ".msgs"].map((x) => document.querySelector(x)), timers = [];
+  const DUR = 12500;
+  // the tool each question calls (README, "The ten tools")
+  const TOOLS = ["stop_board", "plan_journey", "check_journey_disruptions", "fare_quote", "nearby"];
+  const tool = document.querySelector(".tool"), LOGO = `<svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>`;
+  const toolState = (i, done) => {
+    tool.className = `tool on ${done ? "done" : "wait"}`;
+    tool.innerHTML = LOGO + (done ? `<span><b>MCP de </b>Vialo<code>${TOOLS[i]}</code></span><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.3 4.6-4.8"/></svg></i>`
+      : `<span>Consultando<code>${TOOLS[i]}</code>…</span><i></i>`);
+  };
+  // the camera: scale s around a bubble, centred on it but never showing past the chat's edges; no bubble pulls back
+  function zoom(el, s) {
+    if (!el) return (cam.style.transform = "");
+    const a = new DOMMatrix(getComputedStyle(cam).transform).a, c = cam.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const W = cam.offsetWidth, H = cam.offsetHeight, w = b.width / a, h = b.height / a;
+    s = Math.max(1, Math.min(s, .94 * W / w, .9 * H / h));
+    const bx = (b.left - c.left) / a + w / 2, by = (b.top - c.top) / a + h / 2;
+    const tx = Math.min(0, Math.max(W - s * W, W / 2 - s * bx)), ty = Math.min(0, Math.max(H - s * H, H / 2 - s * by));
+    cam.style.transform = `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${s.toFixed(3)})`;
+  }
+  // put html in el with every word in a hidden span; returns the spans in reading order
+  function words(el, html) {
+    el.innerHTML = html;
+    const walk = (n) => [...n.childNodes].forEach((c) => {
+      if (c.nodeType !== 3) return walk(c);
+      if (!/\S/.test(c.textContent)) return; // keep the spaces between tags
+      c.replaceWith(...(c.textContent.match(/\s*\S+\s*/g) || []).map((w) => Object.assign(document.createElement("span"), { className: "w hid", textContent: w })));
+    });
+    walk(el);
+    return [...el.querySelectorAll(".w")];
+  }
+  // the user types word by word with the camera close on it, pulls back, "Entregado", the assistant types, answers word by word (close again), the camera lands on the live data, pulls back
+  function play(i) {
+    const [, , ask, answer] = items[i], on = (el) => el.classList.add("on"), at = (ms, f) => timers.push(setTimeout(f, ms));
+    timers.splice(0).forEach(clearTimeout);
+    [me, dlv, ai].forEach((el) => el.classList.remove("on"));
+    tool.className = "tool"; toolState(i, false); tool.classList.remove("on");
+    ai.classList.remove("hl");
+    zoom(null);
+    const uw = words(me, ask), aw = words(ai, answer), show = (w) => w.classList.remove("hid");
+    // frame the message at its finished size, so the words fill a still shot instead of the camera chasing them
+    const frame = (el, ws, s) => { ws.forEach(show); zoom(el, s); ws.forEach((w) => w.classList.add("hid")); };
+    sum.textContent = `Conversación de ejemplo. Pregunta: «${me.textContent}» Respuesta: «${ai.textContent}»`;
+    if (still) { [...uw, ...aw].forEach(show); ai.classList.add("hl"); toolState(i, true); return [me, dlv, ai].forEach(on); }
+    let t = 200;
+    at(t, () => { frame(me, uw, 1.7); on(me); });
+    uw.forEach((w, k) => at(t + k * 110, () => show(w)));
+    t += uw.length * 110 + 900; at(t, () => { zoom(null); on(dlv); });
+    // the MCP call: close on the pill while it loads, the check lands, pull back
+    t += 400; at(t, () => { toolState(i, false); zoom(tool, 1.9); });
+    t += 1500; at(t, () => toolState(i, true));
+    // no typing dots: once the check lands the answer arrives whole, the way an iMessage comes in
+    t += 700; at(t, () => { aw.forEach(show); zoom(ai, 1.5); on(ai); });
+    // then the camera goes in close on the live data and underlines it, and pulls back to show the whole chat
+    t += 1800; at(t, () => { on(ai); ai.classList.add("hl"); zoom(ai.querySelector("[data-focus]"), 2.2); });
+    at(t + 2400, () => zoom(null));
+  }
+  let cur = 0, since = performance.now(), held = false;
+  function show(i) {
+    cur = i; since = performance.now();
+    btns.forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+    feat.classList.add("swap"); play(i);
+    setTimeout(() => { [t.textContent, p.textContent] = items[i]; feat.classList.remove("swap"); }, still ? 0 : 300);
+  }
+  btns.forEach((b, i) => b.addEventListener("click", () => show(i)));
+  // hovering or focusing the card holds the current tab
+  for (const [ev, v] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) feat.addEventListener(ev, () => { held = v; since = performance.now() - (+bar.style.getPropertyValue("--p") || 0) * DUR; });
+
+  const bands = [...document.querySelectorAll(".band")].map((el) => [el, +el.style.getPropertyValue("--w"), +el.style.getPropertyValue("--v")]);
+  const htrain = document.querySelector(".train"), gs = document.querySelector(".gs"), out3 = (x) => 1 - (1 - Math.min(1, x)) ** 3;
+  function render(ms) {
+    const s = ms / 1000;
+    bands.forEach(([el, w, v]) => el.style.setProperty("--x", ((s * v) % w).toFixed(2)));
+    const sway = (k) => `translate(calc(${(k + Math.sin(s * .8) * 6).toFixed(2)}*var(--u)),calc(${(Math.sin(s * 9) * .3).toFixed(2)}*var(--u)))`;
+    htrain.style.transform = sway((1 - out3(s / 1.8)) * 1300);
+    gs.style.transform = `translate(${(Math.sin(s * .23) * 2.2).toFixed(3)}%,${(Math.cos(s * .19) * 1.6).toFixed(3)}%) scale(1.08)`;
+    if (!held) { const k = (ms - since) / DUR; if (k >= 1) show((cur + 1) % items.length); else bar.style.setProperty("--p", k.toFixed(4)); }
+  }
+  play(0);
+  if (still) { bar.style.setProperty("--p", 1); return render(3000); }
+  requestAnimationFrame(function frame(ms) { render(ms); requestAnimationFrame(frame); });
+})();
+</script>
+<script>
+const CMD={cc:'claude mcp add vialo -e TRANSIT_MCP_DATA_DIR="$PWD/data" -- node "$PWD/dist/src/index.js"',
+cd:JSON.stringify({mcpServers:{vialo:{command:"node",args:["/absolute/path/to/vialo/dist/src/index.js"],env:{TRANSIT_MCP_DATA_DIR:"/absolute/path/to/vialo/data"}}}},null,2)};
+const OK='<path class="tk" d="M4.5 10.5l3.5 3.5 7.5-8"/>';
+const swap=(b,f)=>{b.classList.add("fade");setTimeout(()=>{f();b.classList.remove("fade")},180)};
+for(const b of document.querySelectorAll(".cp"))b.addEventListener("click",async()=>{if(b.dataset.busy)return;b.dataset.busy=1;
+const i=b.lastElementChild,old=i.innerHTML,txt=b.querySelector(".lb"),label=txt.textContent,st=document.querySelector(".conn .vh");
+b.style.minWidth=b.offsetWidth+"px"; // the button keeps its width while it says "Copiado"
+try{await navigator.clipboard.writeText(CMD[b.dataset.copy]);swap(b,()=>{i.innerHTML=OK;txt.textContent="Copiado"});st.textContent="Copiado"}catch{st.textContent="No se ha podido copiar"}
+setTimeout(()=>swap(b,()=>{i.innerHTML=old;txt.textContent=label;st.textContent="";b.style.minWidth="";delete b.dataset.busy}),1600)});
+</script>
+</body>
+</html>
