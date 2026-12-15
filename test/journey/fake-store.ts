@@ -261,6 +261,21 @@ export function stubFareEngine(priceByRoute: Record<string, number>, currency = 
   return {
     riderCategories: () => [],
     legOptions: (legs: Array<{ routeId: string; fromStopId: string; toStopId: string }>) => {
+      // A route without a price: the fare is unknown with a reason, as the engine reports it.
+      const unpriced = legs.find((l) => priceByRoute[l.routeId] === undefined);
+      if (unpriced) {
+        const reason = `route ${unpriced.routeId} is not in the integrated fare system`;
+        return {
+          status: "unknown",
+          rawLegs: [],
+          effectiveLegs: [{ legIndexes: legs.map((_, i) => i), fromStopId: legs[0]!.fromStopId, toStopId: legs.at(-1)!.toStopId, match: null, status: "unknown", reason }],
+          transfers: [],
+          titles: [{ title: "Synthetic single", kind: "single", status: "unknown", riderCategoryId: null, cost: null, description: "Synthetic single: fare unknown", reason }],
+          eligibility: { riderCategoryIds: null, asked: false, withheldCategoryIds: [] },
+          notes: [],
+          outOfScope: [],
+        };
+      }
       const cents = legs.reduce((s, l) => s + priceByRoute[l.routeId]!, 0);
       return {
         status: "complete",

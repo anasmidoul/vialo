@@ -138,3 +138,57 @@ describe("compareItineraries ranking (synthetic)", () => {
     expect(r.recommendationReason).toBe("It is the fastest; fares could not be compared.");
   });
 });
+
+describe("compareItineraries with unknown fares (synthetic; AERO has no price, like the Aerobús)", () => {
+  const prices = { RAIL: 300, MID: 200, BUS: 100 };
+
+  it("an unknown fare more than the tolerance faster is recommended, its fare shown unknown, never called cheaper", () => {
+    const aero = itinerary([ride("AERO", "08:00", "08:20")]);
+    const rail = itinerary([ride("RAIL", "08:05", "08:40")]);
+    const bus = itinerary([ride("BUS", "08:10", "08:50")]);
+    const r = compareItineraries([rail, aero, bus], stubFareEngine(prices), null);
+    expect(r.alternatives.map((a) => a.itinerary)).toEqual([aero, bus, rail]);
+    const best = r.alternatives[0]!;
+    expect(best.fare).toMatchObject({ status: "unknown", reference: null });
+    expect(best.summary).toContain("fare unknown: route AERO is not in the integrated fare system");
+    expect(r.recommendationReason).toBe(
+      "It is the fastest, but its fare is unknown, so it is not presented as the cheaper option; option 2 has a known fare (€1.00 with Synthetic single) and arrives 30 min later, beyond the 5 min tolerance.",
+    );
+    expect(r.explanation).not.toMatch(/€0\.00|is cheaper|no alternative is cheaper/);
+  });
+
+  it("within the tolerance a priced alternative ranks before a faster unknown one, without a 'cheaper than unknown' claim", () => {
+    const aero = itinerary([ride("AERO", "08:00", "08:20")]);
+    const rail = itinerary([ride("RAIL", "08:02", "08:23")]);
+    const r = compareItineraries([aero, rail], stubFareEngine(prices), null);
+    expect(r.alternatives.map((a) => a.itinerary)).toEqual([rail, aero]);
+    expect(r.recommendationReason).toBe(
+      "It is 3 min slower than the fastest option but has a known fare (€3.00 with Synthetic single) and the fastest option's fare is unknown.",
+    );
+  });
+
+  it("a fastest priced option is not called the cheapest when another fare is unknown", () => {
+    const rail = itinerary([ride("RAIL", "08:00", "08:20")]);
+    const aero = itinerary([ride("AERO", "08:05", "08:40")]);
+    const r = compareItineraries([aero, rail], stubFareEngine(prices), null);
+    expect(r.alternatives[0]!.itinerary).toBe(rail);
+    expect(r.recommendationReason).toBe("It is the fastest and no alternative with a known fare is cheaper with Synthetic single.");
+  });
+
+  it("when every fast option's fare is unknown, the reason says fares could not be compared", () => {
+    const twoLegs = itinerary([ride("AERO", "08:00", "08:10"), ride("AERO2", "08:12", "08:20")]);
+    const direct = itinerary([ride("AERO3", "08:03", "08:23")]);
+    const r = compareItineraries([twoLegs, direct], stubFareEngine(prices), null);
+    expect(r.alternatives[0]!.itinerary).toBe(direct);
+    expect(r.recommendationReason).toBe("It is 3 min slower than the fastest option but has 0 transfers instead of 1. Fares could not be compared.");
+  });
+
+  it("'option N' is the rank shown to the rider and the cheapest priced one, not the planner's order", () => {
+    const fast = itinerary([ride("RAIL", "08:00", "08:20")]);
+    const mid = itinerary([ride("MID", "08:05", "08:40")]);
+    const cheap = itinerary([ride("BUS", "08:10", "08:50")]);
+    const r = compareItineraries([mid, fast, cheap], stubFareEngine(prices), null);
+    expect(r.alternatives.map((a) => a.itinerary)).toEqual([fast, cheap, mid]);
+    expect(r.recommendationReason).toBe("It is the fastest; option 2 is cheaper (€1.00) but arrives 30 min later, beyond the 5 min tolerance.");
+  });
+});

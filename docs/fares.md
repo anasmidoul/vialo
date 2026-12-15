@@ -235,7 +235,17 @@ as not valid until checked. A fare leg (joined legs included) that boards or ali
   and `excluded`) carry it too.
 
 The Bitllet Aeroport is not in the feed and its price is not on TMB's ticket page, so no price is
-given ("price not in the official fare data"). The Rodalies R2 Nord station Aeroport (`ROD_72400`) is
+given ("price not in the official fare data").
+
+**Ranking with unknown fares** (`plan_journey`, `src/journey/compare.ts`). An alternative whose
+fare is unknown (Aerobús, an L9 Sud airport trip with the reference title refused, no fare data)
+is never priced, treated as zero or compared. Among the alternatives that arrive within 5 minutes
+of the fastest, priced ones rank first (cheapest first) and unknown ones last. An unknown-fare
+alternative is therefore recommended only when it is more than 5 minutes faster than every priced
+one, or when none is priced. Its summary then shows "fare unknown: <reason>", and the
+recommendation says its fare is unknown and names the cheapest priced option by rank. No
+alternative is ever called cheaper than an unknown fare, and "no alternative is cheaper" becomes
+"no alternative with a known fare is cheaper" when some fares are unknown. The Rodalies R2 Nord station Aeroport (`ROD_72400`) is
 not listed: the official exclusions name only the metro stations.
 
 | Title | Aeroport T1/T2 (L9 Sud) | Source (quote) |
