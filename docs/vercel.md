@@ -1,0 +1,93 @@
+# Vialo on Vercel Functions
+
+This guide covers running the remote MCP endpoint (`/mcp`) on Vercel without a server to maintain. It uses the same server code as the Docker deployment ([remote-mcp.md](remote-mcp.md)) and stdio, with the same 10 tools and schemas. The [Docker deployment](remote-mcp.md#deploying-it-publicly) still works unchanged.
+
+## How it works
+
+| Piece | What it is |
+|---|---|
+| `api/mcp.js` | The Vercel Function. It is a two-line shim over `src/vercel.ts`, which builds the same HTTP server as `transit-mcp-http` and hands it each request. |
+| `vercel.json` | Holds the build command, the region (`cdg1`, Paris, close to the Catalan feed servers), the routes for `/mcp` and `/health`, and the rule that puts `data/store/**` in the function. |
+| Data snapshot | The build runs `node dist/src/ingest.js --region catalonia`, the same ingest as everywhere else. The resulting SQLite store (about 420 MB) ships **inside** the function. |
+| Refresh | Data is refreshed by redeploying. `.github/workflows/refresh-data.yml` calls a Vercel Deploy Hook once a day. |
+| Live data | Fetched on demand and cached in each running instance, as in the Docker deployment. |
+
+This design gives the following guarantees:
+
+- **Immutable, versioned snapshots.** Each deployment has exactly one store, read-only. Concurrent requests read the same file, and no ingest ever runs while serving.
+- **Atomic publication.** A new snapshot goes live when Vercel switches production to the new deployment. Requests already running finish on the old deployment.
+- **A failed ingest publishes nothing.** If the feeds cannot be fetched or fail validation, the build fails and production keeps serving the last good deployment. Instant rollback works as for any Vercel deployment.
+- **Stale data is reported.** If refreshes keep failing, `/health` reports `degraded` once the store is older than `TRANSIT_MCP_STORE_MAX_AGE_HOURS` (72 h). Every answer still carries its feed dates.
+
+**The server is stateless.** Consecutive requests from one client may reach different instances, so `src/vercel.ts` always sets `TRANSIT_MCP_HTTP_STATELESS=1`:
+
+- every POST is answered by a fresh MCP server over the shared, already-open store;
+- no `Mcp-Session-Id` is issued;
+- GET and DELETE answer 405.
+
+None of the tools keeps per-session state, so their answers are identical to the stateful server's (`test/remote/stateless.test.ts`).
+
+**Large function.** The function is larger than the classic 250 MB limit, so it uses Vercel's large-functions beta (up to 5 GB, Node.js runtime, Fluid Compute). New projects are enrolled automatically. An existing project opts in with the environment variable `VERCEL_SUPPORT_LARGE_FUNCTIONS=1`.
+
+## Settings
+
+`src/vercel.ts` and `api/mcp.js` set these. A project environment variable of the same name overrides a default; `TRANSIT_MCP_HTTP_STATELESS` cannot be overridden.
+
+| Variable | Value on Vercel | Why |
+|---|---|---|
+| `TRANSIT_MCP_HTTP_STATELESS` | `1` (fixed) | Instances do not share sessions. |
+| `TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS` | `1` | Vercel's edge sets `X-Forwarded-For` to the client address. |
+| `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` | the project setting, plus `VERCEL_URL`, `VERCEL_BRANCH_URL` and `VERCEL_PROJECT_PRODUCTION_URL` | Host check. Set it to your custom domain, e.g. `mcp.example.org`. |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | `fgc,amb` | FGC and AMB live data stay off until their reuse terms are resolved ([data-licensing.md](data-licensing.md)). Renfe live data stays on. TMB live data needs keys, which are not set, so TMB is scheduled-only. |
+
+Do not set TMB keys or other secrets in a public deployment unless you intend to serve that data publicly.
+
+## Deploying
+
+1. **Create the project.** Use framework "Other" and Node.js 22.x. `vercel.json` provides the rest.
+2. **Preview from a clean public tree only.** `vercel deploy` uploads the working directory minus `.vercelignore`. Run it from a checkout of the public repository, never from a tree with private material.
+3. **Production from Git.** Connect the project to the GitHub repository, with production branch `main`. Pushes to `main` deploy.
+4. **Daily refresh.**
+   1. In the project's Settings > Git > Deploy Hooks, create a hook for `main`.
+   2. Store its URL as the repository secret `VERCEL_DEPLOY_HOOK_URL`. Treat it as a secret: anyone with it can trigger builds.
+   3. The workflow calls it daily. Without the secret it does nothing.
+   4. GitHub pauses scheduled workflows in repositories with no activity for 60 days, so check that it still runs.
+5. **Custom domain** (DNS hosted elsewhere): add only the subdomain to the project. At the DNS host, create the CNAME Vercel shows for it.
+   - If the apex domain belongs to another Vercel team, Vercel also asks for a TXT record at `_vercel.<apex>`. That record proves access without moving the apex.
+   - Leave the apex's existing records alone.
+   - A CAA record, if present, must allow Let's Encrypt.
+   - Set the project environment variable `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` to the custom host (for example `mcp.example.org`) for Production. Otherwise the server answers 403 on that host, because the host names Vercel provides are fixed when each deployment is built.
+6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health`. The `Monitor deployment` workflow checks it every 3 hours. It fails, and GitHub emails you, when the endpoint is down, not `ok`, or its data is older than 48 hours. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
+
+## Limits and cost (Hobby plan)
+
+| | Hobby includes (per month) | Vialo's use |
+|---|---|---|
+| Active CPU | 4 CPU-hours | The binding limit. Billed Active CPU per call, measured on a Vercel preview (cdg1, December 2026, 8 calls per tool, on a new and on a warm instance): `plan_journey` 0.8–1.1 s on average (up to 1.4 s); `check_journey_disruptions` 0.03–0.3 s on average (up to 1.2 s); `lines_at_stop` 0.03–0.14 s (up to 0.9 s at a large station on a new instance); `stop_board`, `nearby`, `resolve_stop`, `fare_quote` 25–60 ms; `coverage_report`, `service_alerts`, `recommend_fare_title` 10–16 ms; `initialize` plus `tools/list` about 40 ms. A new instance's first request was billed 50 ms. That is about 13,000 journey plans a month, or about 11,000 mixed conversations. Vercel ran about 2.5× slower per call than a recent laptop, so do not size from local measurements. |
+| Invocations | 1,000,000 | Each tool call costs 1–4 HTTP requests (initialize, list, call). |
+| Provisioned memory | 360 GB-hours | Instances run with 2 GB; measured peak use was 384 MB. |
+| Fast Origin Transfer | 10 GB | Answers are a few KB each. |
+| Builds | No byte limit; 45 min per build | About 2–4 minutes a day. |
+
+**Hobby does not charge for overage. It pauses the whole team** (503 `DEPLOYMENT_PAUSED`), which does not resume on its own until the usage window allows. Run Vialo in a Hobby team of its own so a pause cannot affect other projects. Hobby is for "personal or non-commercial use" (Vercel Terms, section 4).
+
+## Rate limiting on serverless
+
+- **The built-in limiter counts per instance.** Its per-address token buckets are in memory, so on Vercel they limit each instance separately, not the service as a whole. Treat them as a local backstop.
+- **For a service-wide limit**, add a Vercel Firewall rate-limiting rule. Hobby includes one rule (fixed window, keyed by IP, 1 M allowed requests a month), and it is enforced before the function runs.
+- **Claude's requests come from Anthropic's shared outbound addresses.** A per-IP rule must therefore be generous, for example 1,200 requests a minute. It stops a single abusive address, not a distributed flood.
+- **The limits protect availability, not the monthly CPU budget.** One client sending `plan_journey` at the default 120 requests a minute uses about 2 CPU-minutes a minute, so the whole month's 4 CPU-hours in about 2 hours. Keep the endpoint in its own Hobby team, so that a pause affects nothing else.
+- **A true per-user limit across instances** needs a shared store such as Redis, which this setup deliberately does not use.
+
+## Verifying a deployment
+
+```bash
+curl -s https://<host>/health                     # status ok, store version, feed dates
+node <client> https://<host>/mcp                  # initialize, tools/list (10), tools/call
+```
+
+Check these as well:
+
+- `coverage_report` names FGC and AMB live data as disabled on this server, and Renfe live as available.
+- `X-Forwarded-For` sent by a client does not change the address the server logs.
+- The function log shows `vercel instance ready in … ms` once per new instance.

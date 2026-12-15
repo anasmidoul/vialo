@@ -111,7 +111,7 @@ describe("excessive usage", () => {
 });
 
 describe("operator logs", () => {
-  it("each tool call is logged with its name and duration, never its arguments; a forwarded header without trusted proxies is warned about once", async () => {
+  it("each tool call is logged with its name, duration and CPU time, never its arguments; a forwarded header without trusted proxies is warned about once", async () => {
     const lines: Array<[string, Record<string, unknown>]> = [];
     const srv = await startServer(ctx, {}, { log: (e, f = {}) => lines.push([e, f]) });
     const c = await connect(srv.url, { "X-Forwarded-For": ANTHROPIC });
@@ -119,7 +119,7 @@ describe("operator logs", () => {
     await call(c.client, "coverage_report");
     const calls = lines.filter(([e]) => e === "call").map(([, f]) => f);
     expect(calls.map((f) => f.tool)).toEqual(["resolve_stop", "coverage_report"]);
-    expect(calls.every((f) => typeof f.ms === "number" && f.status === 200)).toBe(true);
+    expect(calls.every((f) => typeof f.ms === "number" && typeof f.cpuMs === "number" && (f.cpuMs as number) >= 0 && f.status === 200)).toBe(true);
     expect(JSON.stringify(lines)).not.toContain("SECRET-QUERY");
     expect(lines.filter(([e]) => e === "warning")).toHaveLength(1);
     await srv.app.close();

@@ -41,6 +41,11 @@ export interface HttpConfig {
   ingestOnStart: boolean;
   /** /health reports "degraded" when the static store is older than this. */
   storeMaxAgeHours: number;
+  /**
+   * No MCP sessions: every POST gets its own server and transport (the SDK's stateless mode), GET and
+   * DELETE answer 405. For hosts that may route consecutive requests to different instances (serverless).
+   */
+  stateless: boolean;
 }
 
 export class ConfigError extends Error {
@@ -124,5 +129,6 @@ export function httpConfigFromEnv(env: NodeJS.ProcessEnv = process.env): HttpCon
     refreshIntervalHours: int(env, "TRANSIT_MCP_REFRESH_INTERVAL_HOURS", 0, 0, 24 * 30),
     ingestOnStart: env.TRANSIT_MCP_INGEST_ON_START === "1",
     storeMaxAgeHours: int(env, "TRANSIT_MCP_STORE_MAX_AGE_HOURS", 72, 1, 24 * 365),
+    stateless: env.TRANSIT_MCP_HTTP_STATELESS === "1",
   };
 }

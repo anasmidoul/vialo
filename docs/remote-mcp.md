@@ -38,6 +38,7 @@ src/remote/config.ts     environment → validated HTTP config (refuses unsafe c
 src/remote/rate-limit.ts per-client token bucket; client address with an explicit proxy-hop count
 src/remote/refresh.ts    scheduled re-ingest in a child process, never two at once
 src/remote/health.ts     GET /health
+src/vercel.ts            Vercel Functions entry (api/mcp.js): the same server, stateless (docs/vercel.md)
 ```
 
 - **Transport.** The official MCP TypeScript SDK (`@modelcontextprotocol/sdk` 1.32.2) handles the protocol: `StreamableHTTPServerTransport` does initialization, protocol-version negotiation (2025-11-25 down to 2024-10-07), JSON-RPC, SSE responses and the `Mcp-Session-Id` header. Vialo adds no custom transport.
@@ -95,6 +96,8 @@ All variables are optional except `TRANSIT_MCP_HTTP_ALLOWED_HOSTS`, which is req
 | `TRANSIT_MCP_INGEST_ON_START` | unset | `1`: if there is no store yet, ingest at startup in the background. |
 | `TRANSIT_MCP_REFRESH_INTERVAL_HOURS` | `0` (off) | Re-ingest every N hours in a child process. |
 | `TRANSIT_MCP_STORE_MAX_AGE_HOURS` | `72` | `/health` reports `degraded` when the store is older than this. |
+| `TRANSIT_MCP_HTTP_STATELESS` | unset | `1`: no MCP sessions. Every POST gets its own server and transport, and GET and DELETE answer 405. For hosts that may send consecutive requests to different instances; the Vercel entry sets it. Session limits then do not apply. |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | unset | Operator ids whose live feeds are never fetched, e.g. `fgc,amb` (see [data-licensing.md](data-licensing.md)). |
 
 Placeholders for all of them are in [.env.example](../.env.example). Never put real secrets in the image, in `docker-compose.yml` or in the repository. Pass them through your host's secret store or environment.
 
@@ -184,7 +187,8 @@ For nginx, that means: `proxy_set_header Host $host; proxy_set_header X-Forwarde
 | **One small VM (any provider) + `deploy/compose.yml`** | The VM's local disk (Docker named volume) | Low to moderate: OS updates, firewall, Docker. TLS is automatic. | **Recommended.** Everything needed is in this repository, it costs least, and nothing is provider-specific. |
 | Container platform with volumes (e.g. Fly.io Machines, Railway, Render with a persistent disk) | A platform volume attached to exactly one instance | Low: managed TLS and deploys, but platform-specific config not in this repo | Works if you keep exactly one instance (sessions and limits are in memory) and the volume is on block storage. |
 | Serverless containers (e.g. Cloud Run, App Runner, scale-to-zero Container Apps) | None suitable: the local disk is ephemeral, and network filesystems are not safe for SQLite | Low to run, but needs changes | Not suitable: scale-to-zero stops the scheduled refresh, and several instances split sessions. |
-| Functions / edge (e.g. Vercel Functions, Cloudflare Workers) | None | n/a | Not suitable: no long-running process, no native SQLite module, no local disk. |
+| Vercel Functions (`api/mcp.js`, `vercel.json`) | None needed: each deployment carries its own read-only data snapshot, built by the deployment's build step | Low: no server to maintain; data is refreshed by redeploying (a daily deploy hook) | Works, stateless, on the free Hobby plan within its monthly limits. See [vercel.md](vercel.md). |
+| Edge runtimes (e.g. Cloudflare Workers) | None | n/a | Not suitable: no native SQLite module, no local disk. |
 | Kubernetes (StatefulSet + PersistentVolumeClaim) | PVC | High | Works, but out of proportion for a first beta. |
 
 Check each provider's current prices and terms yourself; they change.
@@ -230,7 +234,7 @@ All logs go to stderr as one line per event, with a JSON payload: `docker compos
 | Line | Meaning |
 |---|---|
 | `[transit-mcp] ready: …` | Started; shows the address, region, real-time mode, access mode and rate limit. |
-| `http call {"tool":"plan_journey","ms":182,"status":200}` | One tool call: name, duration and HTTP status. Never the arguments. A stop name or a location is user content and is not logged. |
+| `http call {"tool":"plan_journey","ms":182,"cpuMs":170,"status":200}` | One tool call: name, duration, process CPU time during the call (an upper bound when calls overlap) and HTTP status. Never the arguments. A stop name or a location is user content and is not logged. |
 | `http session-opened` / `session-closed {"reason":…}` | Session lifecycle, with the active count. The reason is `transport`, `idle`, `evicted` or `shutdown`. |
 | `http rejected {"reason":…}` | A refused request. The reason is `host`, `origin`, `rate`, `session-rate`, `client-sessions`, `max-sessions` or `busy`. Rejections tied to one client (`rate`, `session-rate`, `client-sessions`) include its address, so that abuse can be traced. That address is personal data: keep logs only as long as you need them (compose rotates them at 5 × 10 MB per container). |
 | `http warning` | A configuration problem seen at run time, e.g. `X-Forwarded-For` arriving while no proxy is trusted. |

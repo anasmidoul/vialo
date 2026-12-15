@@ -1,0 +1,16 @@
+# Uploaded by `vercel deploy`: the sources the build needs, nothing else. Never secrets or data.
+**/.env
+**/.env.*
+node_modules
+# Leading slash: only the top-level folder (src/coverage and docs/coverage are sources).
+/dist
+/data
+/coverage
+/test
+/website
+/deploy
+/.scratch
+*.log
+.DS_Store
+docs/reviews
+docs/transcripts

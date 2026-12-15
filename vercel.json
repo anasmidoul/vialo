@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build && node dist/src/ingest.js --region catalonia",
+  "outputDirectory": "public",
+  "regions": ["cdg1"],
+  "functions": {
+    "api/mcp.js": { "includeFiles": "data/store/**", "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/health", "destination": "/api/mcp?route=health" }
+  ]
+}

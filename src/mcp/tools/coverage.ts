@@ -27,10 +27,11 @@ export function registerCoverageTools(server: McpServer, ctx: AppContext): void 
       const lines = operators.map((o) => `- ${o.summary}`);
       lines.push("- Any other operator in the timetable (e.g. intercity buses): static timetables only, no live data source.");
       const outOfScope = region.fares?.outOfScope ?? [];
-      const modes = new Set(operators.map((o) => ("mode" in o ? o.mode : "online")));
-      const modeLine = modes.has("offline")
+      const modes = operators.map((o) => ("mode" in o ? o.mode : "online"));
+      // OFFLINE only when nothing is fetched at all; operators switched off one by one say so in their own line.
+      const modeLine = modes.every((m) => m === "offline")
         ? "Real-time mode: OFFLINE — nothing live is fetched; all answers are scheduled-only.\n"
-        : modes.has("replay")
+        : modes.includes("replay")
           ? "Real-time mode: REPLAY — 'live' data comes from recorded snapshots, not current feeds.\n"
           : "";
       const baseline = region.realtimeCoverageBaseline;

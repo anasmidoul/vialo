@@ -34,8 +34,8 @@
     },
     {
       "file": "test/realtime/service.test.ts",
-      "minTests": 19,
-      "evidence": "recorded Renfe feeds + synthetic payloads (M3): staleness, failures, cache, offline, credentials"
+      "minTests": 21,
+      "evidence": "recorded Renfe feeds + synthetic payloads (M3): staleness, failures, cache, offline, credentials, per-operator live-data switch (fails closed on unknown ids)"
     },
     {
       "file": "test/realtime/review-regressions.test.ts",
@@ -111,6 +111,11 @@
       "file": "test/remote/limits.test.ts",
       "minTests": 10,
       "evidence": "public-beta limits: 40 concurrent Claude-like conversations from one Anthropic outbound address succeed with defaults; same traffic from an ordinary address is throttled; per-session limit, shared-address allowance, concurrency cap (503), LRU idle-session eviction at the cap, tool-call log without arguments, X-Forwarded-For warning, keep-alive past the header timeout, CIDR config validation"
+    },
+    {
+      "file": "test/remote/stateless.test.ts",
+      "minTests": 27,
+      "evidence": "stateless Streamable HTTP for serverless hosts (synthetic Renfe fixture): no session id, all 10 tools equal to the in-memory server, a request answered by another instance than its initialize, 40 concurrent calls on two instances naming one data snapshot, GET/DELETE 405, per-instance rate limit, invalid requests; the Vercel entry (src/vercel.ts): /mcp, /health and /api/mcp rewrites, FGC/AMB live data off by default in api/mcp.js, host allowlist with Vercel host names, stale store degraded, missing store 503, startup failure 503 without details"
     }
   ]
 }
