@@ -151,8 +151,9 @@ function assessLeg(
   if (skipped.has(leg.toStopSequence)) {
     return { ...base, ...prov, status: "alight-stop-skipped", reason: "stop-skipped", detail: `The vehicle will not stop at ${stopLabel(store, leg.toStopId)}: alighting there is impossible.` };
   }
-  const dDet = delayDetail(st, leg.fromStopSequence, "dep");
-  const aDet = delayDetail(st, leg.toStopSequence, "arr");
+  const rows = store.tripStopTimes(leg.tripId);
+  const dDet = delayDetail(st, leg.fromStopSequence, "dep", rows);
+  const aDet = delayDetail(st, leg.toStopSequence, "arr", rows);
   const dd = dDet?.delay ?? null;
   const ad = aDet?.delay ?? null;
   const departureEstimate = dDet && dDet.basis !== "exact" ? ESTIMATE_REASON[dDet.basis] : null;

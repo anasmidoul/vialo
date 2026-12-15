@@ -238,6 +238,8 @@ export function scanRounds(
       if (tripEnter[t] === -1) {
         if (prev.ready[conns.depStop[i]!]! > dep) continue;
         tripEnter[t] = i;
+      } else if (conns.depSeq[i]! < conns.depSeq[tripEnter[t]!]!) {
+        continue; // never alight before the boarding stop, whatever order live times put them in
       }
       const a = conns.arrTime[i]!;
       const s = conns.arrStop[i]!;
