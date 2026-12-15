@@ -131,6 +131,11 @@
       "file": "test/remote/stateless.test.ts",
       "minTests": 27,
       "evidence": "stateless Streamable HTTP for serverless hosts (synthetic Renfe fixture): no session id, all 10 tools equal to the in-memory server, a request answered by another instance than its initialize, 40 concurrent calls on two instances naming one data snapshot, GET/DELETE 405, per-instance rate limit, invalid requests; the Vercel entry (src/vercel.ts): /mcp, /health and /api/mcp rewrites, FGC/AMB live data off by default in api/mcp.js, host allowlist with Vercel host names, stale store degraded, missing store 503, startup failure 503 without details"
+    },
+    {
+      "file": "test/stops/rider-answers.test.ts",
+      "minTests": 19,
+      "evidence": "synthetic ATM-shaped feed + synthetic AMB GTFS-RT under the production real-time config: exact stop ids (000276/000286), every operator of a shared pole, exact lines (24 is not N24), towards, a rider label on every departure, stale feed and stale trip update, invalid/ambiguous ids never guessed, no live data"
     }
   ]
 }

@@ -1,0 +1,287 @@
+/**
+ * Rider answers on a SYNTHETIC ATM-shaped feed (test/fixtures/rider-board, ids shaped like the real
+ * ones) with SYNTHETIC AMB GTFS-RT built here, under the production real-time config (FGC disabled,
+ * no TMB key). One block per regression scenario: exact stop ids, every operator at a pole, exact
+ * lines, `towards`, a label on every departure, stale feeds, invalid ids, no live data.
+ * The same scenarios run on the real store in test/maintainer/stops/rider-answers-real.test.ts.
+ */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import GtfsRealtimeBindings from "gtfs-realtime-bindings";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { RegionConfig } from "../../src/config/types.js";
+import { serviceTimeToEpoch } from "../../src/core/time.js";
+import { AppContext } from "../../src/mcp/context.js";
+import { createServer } from "../../src/mcp/server.js";
+import { RealtimeService } from "../../src/realtime/service.js";
+import { catalonia } from "../../src/regions/catalonia.js";
+import { nearby, resolveStop, stopBoard, type NearbyResult, type StopBoardResult, type StopsDeps } from "../../src/stops/index.js";
+import { ingestRegion } from "../../src/store/ingest.js";
+import { openCurrentStore, type SqliteStore } from "../../src/store/sqlite-store.js";
+
+const FEED = fileURLToPath(new URL("../fixtures/rider-board/atm", import.meta.url));
+const DATE = "20270113";
+const NOW = serviceTimeToEpoch(DATE, 22 * 3600 + 30 * 60, "Europe/Madrid"); // 22:30 local
+const region: RegionConfig = { ...catalonia, staticFeeds: catalonia.staticFeeds.filter((f) => f.id === "atm").map((f) => ({ ...f, hasFares: false })) };
+const url = (id: string) => {
+  const t = catalonia.realtimeFeeds.find((f) => f.id === id)!.transport;
+  return t.kind === "gtfs-rt-url" ? t.url : "";
+};
+const PROD_ENV = { TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" };
+
+const T = GtfsRealtimeBindings.transit_realtime;
+/**
+ * SYNTHETIC AMB TripUpdates, absolute predicted times as AMB publishes them (delaySemantics
+ * "absolute-times"): L77_1 +29 min at the stop, N24_1 +6 min, L77_2 +2 min one stop earlier only.
+ */
+function ambTripUpdates(header: number, tripTimestamp?: number): Uint8Array {
+  const at = (hhmm: string) => serviceTimeToEpoch(DATE, +hhmm.slice(0, 2) * 3600 + +hhmm.slice(3) * 60, "Europe/Madrid");
+  const tu = (id: string, trip: string, seq: number, stopId: string, scheduled: string, delay: number) => ({
+    id,
+    tripUpdate: {
+      trip: { tripId: trip, startDate: DATE },
+      ...(tripTimestamp ? { timestamp: tripTimestamp } : {}),
+      stopTimeUpdate: [{ stopSequence: seq, stopId, departure: { time: at(scheduled) + delay } }],
+    },
+  });
+  return T.FeedMessage.encode(
+    T.FeedMessage.fromObject({
+      header: { gtfsRealtimeVersion: "2.0", timestamp: header },
+      entity: [tu("e1", "L77_1", 1, "000276", "22:23", 29 * 60), tu("e2", "N24_1", 1, "000286", "22:48", 6 * 60), tu("e3", "L77_2", 1, "000902", "22:40", 120)],
+    }),
+  ).finish();
+}
+const emptyAlerts = (header: number) => T.FeedMessage.encode(T.FeedMessage.fromObject({ header: { gtfsRealtimeVersion: "2.0", timestamp: header }, entity: [] })).finish();
+
+function feeds(opts: { header?: number; tripTimestamp?: number; ambDown?: boolean } = {}) {
+  const fetched: string[] = [];
+  const header = opts.header ?? NOW - 20;
+  const fetchFn = (async (input: string | URL | Request) => {
+    const u = String(input);
+    fetched.push(u);
+    if (opts.ambDown && u.includes("ambmobilitat")) throw new TypeError("network down");
+    if (u === url("amb-trip-updates")) return new Response(ambTripUpdates(header, opts.tripTimestamp), { status: 200 });
+    if (u === url("amb-alerts")) return new Response(emptyAlerts(header), { status: 200 });
+    throw new TypeError(`unexpected fetch ${u}`);
+  }) as typeof globalThis.fetch;
+  return { fetch: fetchFn, fetched };
+}
+
+let store: SqliteStore;
+let dataDir: string;
+const deps = (opts: Parameters<typeof feeds>[0] & { now?: number } = {}): StopsDeps & { fetched: string[] } => {
+  const f = feeds(opts);
+  const realtime = new RealtimeService(region, store, { fetch: f.fetch, env: PROD_ENV, now: () => (opts.now ?? NOW) * 1000 });
+  return { store, region, realtime, fetched: f.fetched };
+};
+const board = (stopId: string, extra: { line?: string; towards?: string; limit?: number } = {}, d = deps()) =>
+  stopBoard(d, { stopId, now: NOW, ...extra });
+/** The departure lines of a summary ("- …"). */
+const lines = (b: StopBoardResult) => b.summary.split("\n").filter((l) => l.startsWith("- "));
+
+beforeAll(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "transit-mcp-rider-"));
+  await ingestRegion({ region, dataDir, offline: true, feedOverrides: { atm: FEED } });
+  store = openCurrentStore(region.id, dataDir);
+}, 120_000);
+
+describe("1. 'parada 000276, ¿cuánto falta para el próximo bus en tiempo real?'", () => {
+  it("000276 is AMB's own stop id: resolved exactly, with the TMB record of the same pole, and the other code-276 stop named", () => {
+    const r = resolveStop(deps(), { query: "000276" });
+    expect(r.status).toBe("resolved");
+    const c = r.candidates[0]!;
+    expect(c.matchedBy).toBe("stop-id");
+    expect(c.operatorStops.map((o) => [o.stopId, o.operatorId, o.lines])).toEqual([
+      ["AMB_000276", "amb", ["L46", "L77"]],
+      ["TMB_2.276.691697", "tmb", ["78"]],
+    ]);
+    expect(r.summary).toContain("Centre Miquel Martí i Pol [AMB_000276 + TMB_2.276.691697, code 276]");
+    expect(r.summary).toContain("Code 276 is also used by 1 other stop(s): Vallpineda - Passeig de Sant Didac [TCC_13746]");
+    expect(r.suggestions.map((s) => s.stopId)).toEqual(["TCC_13746"]);
+  });
+
+  it("the board: every operator, time order, minutes first, a label on every line, live delay only where AMB predicted it", async () => {
+    const b = await board("AMB_000276");
+    expect(b.stop?.operatorStopIds).toEqual(["AMB_000276", "TMB_2.276.691697"]);
+    expect(b.departures.map((r) => [r.tripId, r.dataStatus, r.minutes])).toEqual([
+      ["TMB_78_1", "HORARIO", 14],
+      ["AMB_L77_1", "EN TIEMPO REAL", 22],
+      ["AMB_L77_2", "ESTIMACIÓN EN VIVO", 25],
+      ["AMB_L46_1", "SIN DATOS EN TIEMPO REAL", 40],
+    ]);
+    expect(lines(b)).toEqual([
+      "- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO",
+      "- 22 min — AMB L77 → Gavà Mar · 22:52 · EN TIEMPO REAL (+29 min, timetable 22:23)",
+      "- 25 min — AMB L77 → Gavà Mar · 22:55 · ESTIMACIÓN EN VIVO (+2 min per a live update earlier on the route; timetable 22:53)",
+    ]);
+    expect(b.summary.split("\n")[0]).toBe("Centre Miquel Martí i Pol [AMB_000276 + TMB_2.276.691697]:");
+    expect(b.summary).toContain("TMB: HORARIO = live data not configured on this server.");
+    // L46 is not in AMB's feed: the rider is told, although its departure is not among the three shown.
+    expect(b.summary).toContain("AMB: live feed 20 s old; no live time for L46.");
+    // Concise: no intro, no operator essay, no source list; short.
+    expect(b.summary.length).toBeLessThan(600);
+    expect(b.summary).not.toMatch(/Sources|publishes live updates|Live data not usable/);
+  });
+});
+
+describe("2. '¿Cuál es el próximo bus en la parada 000286?'", () => {
+  it("000286 resolves to the pole with both operators; the board merges TMB 22/24 and AMB N24 in time order", async () => {
+    const r = resolveStop(deps(), { query: "000286" });
+    expect(r.status).toBe("resolved");
+    expect(r.candidates[0]!.operatorStops.map((o) => `${o.stopId}:${o.lines.join(",")}`)).toEqual(["AMB_000286:N24", "TMB_2.286.693860:22,24"]);
+    const b = await board("AMB_000286");
+    expect(b.departures.map((r) => `${r.routeShortName} ${r.scheduledLocal} ${r.dataStatus}`)).toEqual([
+      "22 22:37 HORARIO",
+      "24 22:40 HORARIO",
+      "N24 22:48 EN TIEMPO REAL",
+      "24 22:58 HORARIO",
+      "N24 23:08 SIN DATOS EN TIEMPO REAL",
+    ]);
+    // Three lines by default, plus nothing else: AMB is already among them.
+    expect(lines(b)).toHaveLength(3);
+    expect(b.summary).toContain("(2 more in departures[])");
+  });
+});
+
+describe("3. '¿Cuándo pasa el bus 24 en esta parada?' (24 is not N24)", () => {
+  it("line 24 → only TMB 24; line N24 → only AMB N24", async () => {
+    const b24 = await board("AMB_000286", { line: "24" });
+    expect(b24.filter).toEqual({ line: "24", towards: null });
+    expect(b24.departures.map((r) => `${r.operatorId} ${r.routeShortName} ${r.scheduledLocal}`)).toEqual(["tmb 24 22:40", "tmb 24 22:58"]);
+    expect(b24.summary).not.toContain("N24");
+    const bN = await board("AMB_000286", { line: "n24" });
+    expect(bN.departures.map((r) => r.routeShortName)).toEqual(["N24", "N24"]);
+  });
+
+  it("a line that does not stop here is said so, with the lines that do; nothing similar is substituted", async () => {
+    const b = await board("AMB_000286", { line: "25" });
+    expect(b.departures).toEqual([]);
+    expect(b.summary).toContain("Line 25 does not stop here (lines here: AMB N24; TMB 22, 24). Not substituted by a similar line.");
+  });
+});
+
+describe("4. 'Plaça Espanya, FGC, ¿cuándo pasa el próximo tren para Cornellà?'", () => {
+  it("towards keeps only trains that stop later at Cornellà, with their time there; FGC is HORARIO (live off on this server)", async () => {
+    expect(resolveStop(deps(), { query: "Plaça Espanya", operatorId: "fgc" }).candidates[0]?.stopId).toBe("FGC_PE");
+    const b = await board("FGC_PE", { towards: "Cornella" });
+    expect(b.departures.map((r) => [r.tripId, r.via?.name, r.via?.scheduledLocal, r.dataStatus])).toEqual([
+      ["FGC_L8_1", "Cornellà Riera", "23:00", "HORARIO"],
+      ["FGC_S8_1", "Cornellà Riera", "23:15", "HORARIO"],
+    ]);
+    expect(lines(b)[0]).toBe("- 15 min — FGC L8 → Molí Nou - Ciutat Cooperativa (via Cornellà Riera 23:00) · 22:45 · HORARIO");
+    expect(b.summary).toContain("FGC: HORARIO = live data switched off on this server.");
+    expect(b.summary).not.toMatch(/EN TIEMPO REAL|ESTIMACIÓN/);
+  });
+
+  it("no train going there: said, not replaced by another destination", async () => {
+    const b = await board("FGC_PE", { towards: "Terrassa" });
+    expect(b.departures).toEqual([]);
+    expect(b.summary).toContain("No departure stopping later at 'Terrassa' in the next 60 min.");
+  });
+});
+
+describe("5. multi-operator pole: no operator dropped, one bus published twice listed once", () => {
+  it("each operator's next departure is in the summary even beyond the first three", async () => {
+    const b = await board("AMB_000286", { limit: 1 });
+    expect(lines(b)).toEqual([
+      "- 7 min — TMB 22 → Pl. Catalunya · 22:37 · HORARIO",
+      "- 24 min — AMB N24 → La Barceloneta · 22:54 · EN TIEMPO REAL (+6 min, timetable 22:48)",
+    ]);
+  });
+
+  it("GEN and Sagalés publish the same N62 at the same pole and minute: one row, the configured operator's", async () => {
+    const b = await board("GEN_PF1");
+    expect(b.departures.map((r) => [r.tripId, r.operatorId])).toEqual([["SAG_N62_1", "sagales"]]);
+  });
+
+  it("nearby lists a shared pole once, with both operators' lines", async () => {
+    const n = (await nearby(deps(), { lat: 41.396421, lon: 2.155036, radiusM: 50, consent: true, now: NOW })) as NearbyResult;
+    expect(n.stops.map((s) => [s.stopId, s.lines.map((l) => l.shortName).join(",")])).toEqual([["AMB_000286", "22,24,N24"]]);
+  });
+});
+
+describe("6. stale feed: never presented as live", () => {
+  it("an AMB snapshot 10 min old downgrades every AMB row to SIN DATOS EN TIEMPO REAL and says how old", async () => {
+    const b = await board("AMB_000286", {}, deps({ header: NOW - 600 }));
+    expect(b.departures.filter((r) => r.operatorId === "amb").map((r) => r.dataStatus)).toEqual(["SIN DATOS EN TIEMPO REAL", "SIN DATOS EN TIEMPO REAL"]);
+    expect(b.departures.every((r) => r.liveTime === null)).toBe(true);
+    expect(b.summary).not.toMatch(/EN TIEMPO REAL \(|ESTIMACIÓN/);
+    expect(b.summary).toMatch(/AMB: SIN DATOS EN TIEMPO REAL = live feed too old \(/);
+  });
+
+  it("a fresh feed with an old update for the trip itself: that prediction is not used", async () => {
+    const b = await board("AMB_000286", { line: "N24" }, deps({ tripTimestamp: NOW - 900 }));
+    expect(b.departures[0]).toMatchObject({ tripId: "AMB_N24_1", status: "scheduled-only", reasonCode: "trip-update-stale", dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null });
+  });
+});
+
+describe("7. invalid or ambiguous stop id: never guessed", () => {
+  it("n000276 is not an id or code: not-found, the digit matches offered and marked as not assumed", () => {
+    const r = resolveStop(deps(), { query: "n000276" });
+    expect(r.status).toBe("not-found");
+    expect(r.candidates).toEqual([]);
+    expect(r.suggestions.map((s) => s.stopId)).toEqual(["AMB_000276", "TCC_13746"]);
+    expect(r.summary).toMatch(/^'n000276' is not a stop id or code\. .*not assumed: confirm with the rider/);
+  });
+
+  it("276 is a code at two different places: ambiguous, the shared pole counted once", () => {
+    const r = resolveStop(deps(), { query: "276" });
+    expect(r.status).toBe("ambiguous");
+    expect(r.candidates.map((c) => c.operatorStops.map((o) => o.stopId).join("+"))).toEqual(["AMB_000276+TMB_2.276.691697", "TCC_13746"]);
+    expect(r.summary).toContain("Stop code 276 exists at 2 different stops");
+    expect(r.summary).toContain("Ask the rider which one");
+  });
+
+  it("a zero-padded code that is not an operator id still finds the code (0286 → 286), ambiguous", () => {
+    expect(resolveStop(deps(), { query: "0286" }).candidates.map((c) => c.stopId)).toEqual(["AMB_000286", "CAS_13198"]);
+  });
+
+  it("an unknown stop id on the board is refused, not substituted", async () => {
+    const b = await board("AMB_000999");
+    expect(b.status).toBe("not-found");
+    expect(b.summary).toContain("Unknown stop id 'AMB_000999'. Use resolve_stop first");
+  });
+});
+
+describe("8. no live data", () => {
+  it("an operator without a live source is HORARIO; an AMB feed that fails is SIN DATOS EN TIEMPO REAL", async () => {
+    const tcc = await board("TCC_13746");
+    expect(tcc.departures.map((r) => r.dataStatus)).toEqual(["HORARIO"]);
+    expect(tcc.summary).toContain("HORARIO = no live source");
+    const down = await board("AMB_000286", { line: "N24" }, deps({ ambDown: true }));
+    expect(down.departures.map((r) => r.dataStatus)).toEqual(["SIN DATOS EN TIEMPO REAL", "SIN DATOS EN TIEMPO REAL"]);
+    expect(down.summary).toContain("AMB: SIN DATOS EN TIEMPO REAL = live feed unavailable.");
+  });
+
+  it("FGC (disabled) and TMB (no key) are never fetched", async () => {
+    const d = deps();
+    await board("AMB_000286", {}, d);
+    await board("FGC_PE", {}, d);
+    expect(d.fetched.every((u) => u.includes("ambmobilitat.cat"))).toBe(true);
+  });
+});
+
+describe("through the MCP server: the new optional inputs reach the board", () => {
+  it("stop_board line and towards are applied, not silently dropped", async () => {
+    const f = feeds();
+    // Credits only for the one static feed this store has (the region validator checks them).
+    const mcpRegion = { ...region, attribution: (region.attribution ?? []).filter((x) => x.staticFeedIds.length === 0 || x.staticFeedIds.includes("atm")) };
+    const ctx = new AppContext({ region: mcpRegion, dataDir, now: () => NOW * 1000, realtime: { fetch: f.fetch, env: PROD_ENV } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(ctx).connect(a);
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(b);
+    const r = await client.callTool({ name: "stop_board", arguments: { stop_id: "AMB_000286", line: "24" } });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped structured tool output
+    const s = r.structuredContent as any;
+    expect(s.departures.map((x: { routeShortName: string }) => x.routeShortName)).toEqual(["24", "24"]);
+    const t = await client.callTool({ name: "stop_board", arguments: { stop_id: "FGC_PE", towards: "Cornellà" } });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped structured tool output
+    expect((t.structuredContent as any).departures.map((x: { tripId: string }) => x.tripId)).toEqual(["FGC_L8_1", "FGC_S8_1"]);
+    await client.close();
+  });
+});

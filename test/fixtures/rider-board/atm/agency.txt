@@ -1,0 +1,8 @@
+agency_id,agency_name,agency_url,agency_timezone
+AMB_44,Synthetic AMB bus company,https://example.invalid,Europe/Madrid
+TMB_,Synthetic TMB,https://example.invalid,Europe/Madrid
+FGC_,Synthetic FGC,https://example.invalid,Europe/Madrid
+CAS_3,Synthetic Casas,https://example.invalid,Europe/Madrid
+TCC_1,Synthetic TCC,https://example.invalid,Europe/Madrid
+GEN_42673,Synthetic Generalitat bus,https://example.invalid,Europe/Madrid
+SAG_13,Synthetic Sagales,https://example.invalid,Europe/Madrid
