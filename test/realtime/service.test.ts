@@ -156,17 +156,22 @@ describe("offline, credentials, unverified sources", () => {
     expect(() => new RealtimeService(catalonia, store, { env: { TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "" } })).not.toThrow();
   });
 
-  it("TMB without keys → no-data missing-credentials naming env vars and portal; no request made", async () => {
+  it("TMB without keys → no-data missing-credentials in rider terms (no setup instructions); env vars in the operator status; no request made", async () => {
     const ff = fakeFetch();
     const s = new RealtimeService(catalonia, store, { fetch: ff.fetch, env: {}, now: () => NOW });
     const snap = await s.stopArrivals("tmb", "108");
     expect(snap.coverage).toBe("no-data");
     expect(snap.note.reason).toBe("missing-credentials");
-    expect(snap.note.detail).toContain("TMB_APP_ID");
-    expect(snap.note.detail).toContain("TMB_APP_KEY");
-    expect(snap.note.detail).toContain("developer.tmb.cat");
+    // The note reaches rider-facing answers: it says what it means, not how to configure the server.
+    expect(snap.note.detail).toMatch(/not enabled on this server.*scheduled/);
+    expect(snap.note.detail).not.toMatch(/TMB_APP_ID|TMB_APP_KEY|developer\.tmb\.cat|environment/);
     expect(ff.calls).toHaveLength(0);
-    expect(s.operatorStatus("tmb").capabilities["stop-arrivals"]).toBe("requires-credentials");
+    const status = s.operatorStatus("tmb");
+    expect(status.capabilities["stop-arrivals"]).toBe("requires-credentials");
+    // Setup guidance stays available to server operators (coverage_report shows it).
+    expect(status.feeds.find((f) => f.feedId === "tmb-bus-arrivals")).toMatchObject({ credentials: "missing", credentialEnvVars: ["TMB_APP_ID", "TMB_APP_KEY"] });
+    expect(status.headline).toMatch(/need credentials this server does not have; answers are scheduled-only/);
+    expect(catalonia.operators.find((o) => o.id === "tmb")!.noRealtimeReason).not.toMatch(/TMB_APP_ID|TMB_APP_KEY/);
   });
 
   it("TMB with an unrecognized payload → no-data unrecognized-response (nothing guessed)", async () => {

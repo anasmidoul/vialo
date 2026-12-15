@@ -48,6 +48,11 @@
       "evidence": "Renfe fixture slice (CC BY 4.0) + recorded Renfe feeds: expired timetable, no-fare region, DST-correct times, input validation"
     },
     {
+      "file": "test/mcp/response-quality.test.ts",
+      "minTests": 16,
+      "evidence": "synthetic: text block = summary + compact JSON; read-only/open-world annotations; server instructions; contextual live-data line with realtimeOperators complete; no setup instructions in rider text; alert briefs with full text kept; the stop_board monitoring contract (perOperator feeds/counts, realtimeProvenance)"
+    },
+    {
       "file": "test/fares/perf.test.ts",
       "minTests": 5,
       "evidence": "fully synthetic fare network at real-system scale (synthetic-network.ts): latency guards and index-once guard"

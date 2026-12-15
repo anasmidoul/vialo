@@ -365,7 +365,7 @@ export const catalonia: RegionConfig = {
       },
       purchaseChannel: { label: "T-mobilitat / TMB", url: "https://t-mobilitat.cat" },
       noRealtimeReason:
-        "TMB: stop-level live arrivals only (bus: iTransit; metro: i-Metro) plus service alerts as two separately checked feeds (on 2026-12-12 metro alerts passed the 90% matching check and bus alerts did not; each feed is checked again on every fetch, and only a snapshot that passes is used as live), from TMB's API with a free developer key (TMB_APP_ID/TMB_APP_KEY in the server environment); verified against real TMB responses on 2026-12-12. No trip-level real-time: TMB publishes no GTFS-RT and no vehicle positions, so journey legs on TMB stay scheduled-only. Without a key, everything TMB is scheduled-only.",
+        "TMB: stop-level live arrivals only (bus: iTransit; metro: i-Metro) plus service alerts as two separately checked feeds (on 2026-12-12 metro alerts passed the 90% matching check and bus alerts did not; each feed is checked again on every fetch, and only a snapshot that passes is used as live), from TMB's API, which needs a TMB developer key on the server; verified against real TMB responses on 2026-12-12. No trip-level real-time: TMB publishes no GTFS-RT and no vehicle positions, so journey legs on TMB stay scheduled-only. Without a key on the server, everything TMB is scheduled-only.",
     },
     {
       id: "tram",

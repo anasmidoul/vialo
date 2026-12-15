@@ -27,6 +27,7 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
     "resolve_stop",
     {
       title: "Find a stop by id, code or name",
+      annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Resolves a stop id (as returned by other tools), a user-facing stop code or a name. " +
         "Stop codes repeat across operators: an ambiguous code returns candidates (with operator and lines) and never a silent guess; pass operator_id to disambiguate.",
@@ -44,6 +45,7 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
     "lines_at_stop",
     {
       title: "Lines serving a stop",
+      annotations: { readOnlyHint: true, openWorldHint: false },
       description: "Lists the lines (routes) serving a stop or station, with mode, operator and destinations.",
       inputSchema: { stop_id: z.string().min(1).max(200) },
     },
@@ -54,6 +56,7 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
     "stop_board",
     {
       title: "Next departures at a stop (live where available)",
+      annotations: { readOnlyHint: true, openWorldHint: true },
       description:
         "Upcoming departures at a stop: each row is labelled live (operator prediction), live-propagated (estimate from a delay reported upstream), " +
         "canceled, or scheduled-only (timetable — NOT live) with the reason; plus destinations, delays, alerts, per-operator coverage and feed freshness.",
@@ -79,6 +82,7 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
     "nearby",
     {
       title: "Public transport near a location",
+      annotations: { readOnlyHint: true, openWorldHint: true },
       description:
         "Stops and lines closest to a one-shot, user-shared location, with walking distance and the next departures (live/scheduled labelled). " +
         "Requires location_consent=true; the location is not stored.",
@@ -108,6 +112,7 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
     "service_alerts",
     {
       title: "Service alerts at a stop or near a location",
+      annotations: { readOnlyHint: true, openWorldHint: true },
       description:
         "Active operator service alerts affecting a stop (stop_id) or the area around a user-shared location (lat/lon + location_consent). " +
         "Operators without an alert feed are listed as no-data with the reason.",
