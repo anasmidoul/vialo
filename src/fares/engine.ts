@@ -9,7 +9,7 @@
  * Never fabricates: a leg whose stops have no fare area, or that matches no rule, has a null fare
  * with a reason. Category products are applied only when the category was declared.
  */
-import type { FareMatchingConfig, FareRegionConfig, ProductSemantics } from "../config/types.js";
+import type { FareMatchingConfig, FareRegionConfig, NonIntegratedRoute, ProductSemantics, StationTitleRestriction } from "../config/types.js";
 import type { FareTables } from "../store/types.js";
 import { add, mul, money, ratio, formatCents, type CentsRatio } from "./money.js";
 import type {
@@ -124,6 +124,8 @@ export class FareEngine {
   /** Leg groups of each zone count that have a self-transfer rule (the window of an n-zone journey). */
   private readonly windowGroupsByZone = new Map<number, Array<string | null>>();
   private readonly anySelfTransferWindow: boolean;
+  private readonly stationRestrictions: Array<{ cfg: StationTitleRestriction; stationOf: Map<string, string>; valid: Array<(s: string) => boolean> }>;
+  private readonly nonIntegrated: Array<{ cfg: NonIntegratedRoute; test: (s: string) => boolean }>;
 
   constructor(tables: FareTables, config: FareRegionConfig) {
     this.config = config;
@@ -213,6 +215,12 @@ export class FareEngine {
       })),
     ];
     this.semanticsMatchers = config.products.map((s) => ({ test: compilePattern(s.productIdPattern), sem: s }));
+    this.stationRestrictions = (config.stationTitleRestrictions ?? []).map((cfg) => ({
+      cfg,
+      stationOf: new Map(cfg.stations.flatMap((st) => st.stopIds.map((id) => [id, st.name] as const))),
+      valid: cfg.validProductIdPatterns.map(compilePattern),
+    }));
+    this.nonIntegrated = (config.nonIntegratedRoutes ?? []).map((cfg) => ({ cfg, test: compilePattern(cfg.routeIdPattern) }));
   }
 
   // ---------------------------------------------------------------- lookups
@@ -549,6 +557,9 @@ export class FareEngine {
     const transfers: TransferEvaluation[] = [];
     const effective: EffectiveFareLeg[] = [];
     const unknownReason = (r: RawLegInfo): string | null => {
+      const route = r.input.routeId;
+      const ni = route === null ? undefined : this.nonIntegrated.find((n) => n.test(route));
+      if (ni) return `${ni.cfg.name} (route ${route}): ${ni.cfg.reason}`;
       const missing = [
         r.fromAreaIds.length === 0 ? r.input.fromStopId : null,
         r.toAreaIds.length === 0 ? r.input.toStopId : null,
@@ -591,6 +602,8 @@ export class FareEngine {
       group = [leg];
     }
     flush();
+    // Journey-specific warnings go first: they change which titles the rider can use.
+    notes.unshift(...this.applyStationRestrictions(raw, effective));
 
     // --- 2. transfers between effective legs (fare_transfer_rules).
     // Sequence state per effective leg: which rule chain reached it and where that chain started.
@@ -736,6 +749,50 @@ export class FareEngine {
     return this.legOptions([{ fromStopId, toStopId, routeId: routeId ?? null, departureEpoch: null, arrivalEpoch: null }], {
       riderCategoryIds: opts?.riderCategoryIds ?? null,
     });
+  }
+
+  /**
+   * Moves products not valid to enter or exit a restricted station that a leg boards or alights at
+   * from the leg's options into match.notValidAtStations; returns one warning per leg and restriction.
+   */
+  private applyStationRestrictions(raw: RawLegInfo[], effective: EffectiveFareLeg[]): string[] {
+    const warnings: string[] = [];
+    for (const e of effective) {
+      const m = e.match;
+      if (!m) continue;
+      const stops = e.legIndexes.flatMap((i) => [raw[i]!.input.fromStopId, raw[i]!.input.toStopId]);
+      for (const res of this.stationRestrictions) {
+        const stations = [...new Set(stops.map((s) => res.stationOf.get(s)).filter((s): s is string => s !== undefined))];
+        if (!stations.length) continue;
+        const valid = (o: ProductOption) => res.valid.some((t) => t(o.fareProductId));
+        const blocked = [
+          ...m.options.filter((o) => !valid(o)).map((o) => ({ o, withheld: false })),
+          ...m.withheldOptions.filter((o) => !valid(o)).map((o) => ({ o, withheld: true })),
+        ];
+        if (!blocked.length) continue;
+        m.options = m.options.filter(valid);
+        m.withheldOptions = m.withheldOptions.filter(valid);
+        m.notValidAtStations = [
+          ...(m.notValidAtStations ?? []),
+          ...blocked.map(({ o, withheld }) => ({
+            fareProductId: o.fareProductId,
+            name: o.name,
+            riderCategoryId: o.riderCategoryId,
+            withheld,
+            stations,
+            requirement: res.cfg.requirement,
+          })),
+        ];
+        const names = [...new Set(blocked.filter((b) => !b.withheld).map((b) => b.o.name ?? b.o.fareProductId))];
+        if (!names.length) continue;
+        const w =
+          `${stations.join(" and ")}: ${names.join(", ")} ${names.length === 1 ? "is" : "are"} not valid to enter or exit ` +
+          `${stations.length === 1 ? "this station" : "these stations"}. ${res.cfg.requirement}`;
+        m.notes.unshift(w);
+        if (!warnings.includes(w)) warnings.push(w);
+      }
+    }
+    return warnings;
   }
 
   private joinable(a: RawLegInfo, b: RawLegInfo): boolean {
@@ -1003,11 +1060,10 @@ export class FareEngine {
     const joinUnverified = transfers.some((t) => t.kind === "join" && t.verdict === "window-not-verified");
     // Titles = (product name, rider category) seen on any leg.
     const titleKeys = new Map<string, { title: string; cat: string | null }>();
-    for (const e of effective) {
-      for (const o of e.match?.options ?? []) {
-        const title = o.name ?? o.fareProductId;
-        titleKeys.set(`${title}|${o.riderCategoryId}`, { title, cat: o.riderCategoryId });
-      }
+    const notValid = effective.flatMap((e) => e.match?.notValidAtStations ?? []).filter((b) => !b.withheld);
+    for (const o of [...effective.flatMap((e) => e.match?.options ?? []), ...notValid]) {
+      const title = o.name ?? o.fareProductId;
+      titleKeys.set(`${title}|${o.riderCategoryId}`, { title, cat: o.riderCategoryId });
     }
     const rawMatchCache = new Map<number, LegMatch | null>();
     const rawMatch = (r: RawLegInfo): LegMatch | null => {
@@ -1027,6 +1083,23 @@ export class FareEngine {
 
     const out: JourneyTitleCost[] = [];
     for (const { title, cat } of titleKeys.values()) {
+      const blockedAll = notValid.filter((b) => (b.name ?? b.fareProductId) === title && b.riderCategoryId === cat);
+      const blocked = blockedAll[0];
+      if (blocked) {
+        const where = [...new Set(blockedAll.flatMap((b) => b.stations))].join(" and ");
+        out.push({
+          title,
+          riderCategoryId: cat,
+          kind: this.semanticsFor(blocked.fareProductId)?.kind ?? null,
+          networkAssumed: false,
+          productIds: [...new Set(blockedAll.map((b) => b.fareProductId))],
+          status: "not-valid",
+          cost: null,
+          description: `${title}: not valid at ${where}`,
+          reason: `${title} is not valid to enter or exit ${where}. ${blocked.requirement}`,
+        });
+        continue;
+      }
       const unknownLeg = effective.find((e) => e.status === "unknown");
       const perLeg = effective.map((e) => pick(e.match, title, cat));
       const firstOpt = perLeg.find((o) => o !== null)!;
