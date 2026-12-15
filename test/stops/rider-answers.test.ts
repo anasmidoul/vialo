@@ -78,7 +78,7 @@ const deps = (opts: Parameters<typeof feeds>[0] & { now?: number } = {}): StopsD
   const realtime = new RealtimeService(region, store, { fetch: f.fetch, env: PROD_ENV, now: () => (opts.now ?? NOW) * 1000 });
   return { store, region, realtime, fetched: f.fetched };
 };
-const board = (stopId: string, extra: { line?: string; towards?: string; limit?: number } = {}, d = deps()) =>
+const board = (stopId: string, extra: Omit<Partial<Parameters<typeof stopBoard>[1]>, "stopId" | "now"> = {}, d = deps()) =>
   stopBoard(d, { stopId, now: NOW, ...extra });
 /** The departure lines of a summary ("- …"). */
 const lines = (b: StopBoardResult) => b.summary.split("\n").filter((l) => l.startsWith("- "));
@@ -126,6 +126,80 @@ describe("1. 'parada 000276, ¿cuánto falta para el próximo bus en tiempo real
     // Concise: no intro, no operator essay, no source list; short.
     expect(b.summary.length).toBeLessThan(600);
     expect(b.summary).not.toMatch(/Sources|publishes live updates|Live data not usable/);
+  });
+});
+
+describe("1b. 'next bus' vs 'next bus in real time': what the rider asked, never a timetable time as the live answer", () => {
+  const summaryLines = (b: StopBoardResult) => b.summary.split("\n");
+
+  it("in real time: the next live prediction leads; the earlier timetable-only TMB 78 is named after it, not as the answer", async () => {
+    const b = await board("AMB_000276", { prefer: "live" });
+    expect(summaryLines(b).slice(0, 5)).toEqual([
+      "Centre Miquel Martí i Pol [AMB_000276 + TMB_2.276.691697]:",
+      "Next live: 22 min — AMB L77 → Gavà Mar · 22:52 · EN TIEMPO REAL (+29 min, timetable 22:23)",
+      "Earlier, no live prediction: 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO.",
+      "- 25 min — AMB L77 → Gavà Mar · 22:55 · ESTIMACIÓN EN VIVO (+2 min at an earlier stop; timetable 22:53)",
+      "- 40 min — AMB L46 → Cornellà · 23:10 · SIN DATOS EN TIEMPO REAL",
+    ]);
+    expect(b.summary).not.toMatch(/more in the next/);
+    expect(b.summary).toContain("Not live: TMB 78 (live data not configured on this server); AMB L46 (trip not in the live feed).");
+    // Only the text changes: the structured rows keep their time order and labels.
+    const plain = await board("AMB_000276");
+    expect(b.departures).toEqual(plain.departures);
+  });
+
+  it("next bus (no preference): strict time order, the timetable-only TMB 78 first with its label, no 'Next live' line", async () => {
+    const b = await board("AMB_000276");
+    expect(summaryLines(b)[1]).toBe("- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO");
+    expect(b.summary).not.toMatch(/Next live|Earlier, no live|No live prediction/);
+    const order = lines(b).map((l) => +/- (\d+) min/.exec(l)![1]!);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+  });
+
+  it("in real time, no live prediction at all: said first, then the timetable times with their own labels, nothing upgraded", async () => {
+    for (const d of [deps({ header: NOW - 600 }), deps({ ambDown: true })]) {
+      const b = await board("AMB_000276", { prefer: "live" }, d);
+      expect(summaryLines(b)[1]).toBe("No live prediction here in the next 60 min: the times below are not live.");
+      expect(summaryLines(b)[2]).toBe("- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO");
+      expect(b.summary).not.toMatch(/· EN TIEMPO REAL|ESTIMACIÓN|Next live|Earlier/);
+      expect(lines(b).every((l) => / · (HORARIO|SIN DATOS EN TIEMPO REAL)$/.test(l))).toBe(true);
+    }
+    // A line with no live source: the same, for that line.
+    const b = await board("AMB_000276", { prefer: "live", line: "78" });
+    expect(summaryLines(b).slice(1, 3)).toEqual(["No live prediction for line 78 here in the next 60 min: the times below are not live.", "- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO"]);
+  });
+
+  it("an estimate from an earlier stop is not a live prediction here: it never leads", async () => {
+    const b = await board("AMB_000276", { prefer: "live", line: "L77", towards: "AMB_000900" });
+    const live = b.departures.filter((r) => r.dataStatus === "EN TIEMPO REAL");
+    const first = summaryLines(b)[1]!;
+    if (live.length) expect(first).toMatch(/^Next live: .* · EN TIEMPO REAL/);
+    else expect(first).toMatch(/^No live prediction/);
+    expect(b.summary).not.toMatch(/^Next live: .*ESTIMACIÓN/m);
+  });
+
+  it("labels follow the rider's language: English on request, Spanish by default; structuredContent keeps the Spanish values", async () => {
+    const en = await board("AMB_000276", { language: "en" });
+    expect(lines(en)).toEqual([
+      "- 14 min — TMB 78 → Sant Joan Despí · 22:44 · SCHEDULED",
+      "- 22 min — AMB L77 → Gavà Mar · 22:52 · LIVE (+29 min, timetable 22:23)",
+      "- 25 min — AMB L77 → Gavà Mar · 22:55 · LIVE ESTIMATE (+2 min at an earlier stop; timetable 22:53)",
+    ]);
+    expect(en.summary).not.toMatch(/EN TIEMPO REAL|ESTIMACIÓN|HORARIO|SIN DATOS/);
+    expect(en.departures.map((r) => r.dataStatus)).toEqual(["HORARIO", "EN TIEMPO REAL", "ESTIMACIÓN EN VIVO", "SIN DATOS EN TIEMPO REAL"]);
+    const enLive = await board("AMB_000276", { language: "en", prefer: "live" });
+    expect(enLive.summary.split("\n").slice(1, 3)).toEqual([
+      "Next live: 22 min — AMB L77 → Gavà Mar · 22:52 · LIVE (+29 min, timetable 22:23)",
+      "Earlier, no live prediction: 14 min — TMB 78 → Sant Joan Despí · 22:44 · SCHEDULED.",
+    ]);
+    const stale = await board("AMB_000276", { language: "en" }, deps({ header: NOW - 600 }));
+    expect(lines(stale)[1]).toBe("- 23 min — AMB L77 → Gavà Mar · 22:53 · NO LIVE DATA");
+    for (const language of ["es", "ca", "es-ES"]) {
+      const es = await board("AMB_000276", { language });
+      expect(lines(es)).toEqual(lines(await board("AMB_000276")));
+      expect(lines(es)[0]).toMatch(/ · HORARIO$/);
+    }
+    expect(lines(await board("AMB_000276", { language: "en-GB" }))[0]).toMatch(/ · SCHEDULED$/);
   });
 });
 
@@ -381,6 +455,14 @@ describe("through the MCP server: the new optional inputs reach the board", () =
       "Centre Miquel Martí i Pol [AMB_000276 + TMB_2.276.691697]:",
       "- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO",
     ]);
+    // "How long until the next bus in real time?" in English: the live answer is the first thing Claude reads.
+    const live = await client.callTool({ name: "stop_board", arguments: { stop_id: "AMB_000276", prefer: "live", language: "en" } });
+    expect(textOf(live).split("\n").slice(1, 3)).toEqual([
+      "Next live: 22 min — AMB L77 → Gavà Mar · 22:52 · LIVE (+29 min, timetable 22:23)",
+      "Earlier, no live prediction: 14 min — TMB 78 → Sant Joan Despí · 22:44 · SCHEDULED.",
+    ]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped structured tool output
+    expect((live.structuredContent as any).departures.map((r: { dataStatus: string }) => r.dataStatus)).toEqual(["HORARIO", "EN TIEMPO REAL", "ESTIMACIÓN EN VIVO", "SIN DATOS EN TIEMPO REAL"]);
     await client.close();
   });
 
@@ -390,7 +472,7 @@ describe("through the MCP server: the new optional inputs reach the board", () =
     expect(Object.keys(tools).sort()).toEqual(
       ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board"].sort(),
     );
-    expect(Object.keys(tools.stop_board!.properties).sort()).toEqual(["detail", "limit", "line", "stop_id", "towards", "window_minutes"]);
+    expect(Object.keys(tools.stop_board!.properties).sort()).toEqual(["detail", "language", "limit", "line", "prefer", "stop_id", "towards", "window_minutes"]);
     expect(tools.stop_board!.required).toEqual(["stop_id"]);
     expect(Object.keys(tools.resolve_stop!.properties).sort()).toEqual(["detail", "operator_id", "query"]);
     expect(tools.resolve_stop!.required).toEqual(["query"]);

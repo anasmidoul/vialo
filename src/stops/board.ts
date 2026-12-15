@@ -554,6 +554,18 @@ export function feedAges(core: BoardCore, prov: RealtimeProvenance[]): Map<strin
   return ages;
 }
 
+/** Rider-facing status labels in English; structuredContent keeps the DataStatus values. */
+const LABELS_EN: Record<DataStatus, string> = {
+  "EN TIEMPO REAL": "LIVE",
+  "ESTIMACIÓN EN VIVO": "LIVE ESTIMATE",
+  HORARIO: "SCHEDULED",
+  "SIN DATOS EN TIEMPO REAL": "NO LIVE DATA",
+};
+/** The rider's language code (BCP-47): English gets LABELS_EN; any other keeps the DataStatus labels. */
+export type BoardLanguage = string;
+/** next: time order. live: the rider asked for the next one in real time, so the next live prediction leads. */
+export type BoardPrefer = "next" | "live";
+
 export function boardSummary(
   deps: StopsDeps,
   now: number,
@@ -565,8 +577,10 @@ export function boardSummary(
   notes: string[],
   unlocated: StopAlert[] = [],
   alertFeeds: Array<Pick<OperatorAlerts, "name" | "coverage" | "reason" | "provenance" | "alerts">> = [],
-  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number } = {},
+  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage } = {},
 ): string {
+  const en = /^en\b/i.test(opts.language ?? "");
+  const L = (d: DataStatus) => (en ? LABELS_EN[d] : d);
   const name = (opId: string) => cov.find((c) => c.operatorId === opId)?.name ?? opId;
   const tag = (opId: string | null, routeId: string) => (opId ? shortOp(name(opId)) : core.routes.get(routeId)?.agencyName || "");
   const mins = (m: number) => (m < 1 ? "<1 min" : `${m} min`);
@@ -594,8 +608,8 @@ export function boardSummary(
       opKey: r.operatorId ?? UNCONFIGURED,
       line: r.routeShortName ?? r.routeId,
       text: canceled
-        ? `${line} · ${r.scheduledLocal} · ${r.status === "canceled" ? "CANCELADO" : "NO PARA AQUÍ"} (${r.dataStatus})`
-        : `${mins(r.minutes)} — ${line}${via} · ${r.liveLocal ?? r.scheduledLocal} · ${r.dataStatus}${detail}${platform}`,
+        ? `${line} · ${r.scheduledLocal} · ${r.status === "canceled" ? (en ? "CANCELED" : "CANCELADO") : en ? "DOES NOT STOP HERE" : "NO PARA AQUÍ"} (${L(r.dataStatus)})`
+        : `${mins(r.minutes)} — ${line}${via} · ${r.liveLocal ?? r.scheduledLocal} · ${L(r.dataStatus)}${detail}${platform}`,
       row: r,
     });
   }
@@ -607,15 +621,32 @@ export function boardSummary(
       epoch,
       opKey: a.operatorId,
       line: a.routeShortName ?? "",
-      text: `${mins(Math.max(0, Math.floor((epoch - now) / 60)))} — ${shortOp(name(a.operatorId))} ${a.routeShortName ?? ""}${a.destination ? ` → ${a.destination}` : ""} · ${a.predictedLocal ?? "?"} · EN TIEMPO REAL${unverified}`,
+      text: `${mins(Math.max(0, Math.floor((epoch - now) / 60)))} — ${shortOp(name(a.operatorId))} ${a.routeShortName ?? ""}${a.destination ? ` → ${a.destination}` : ""} · ${a.predictedLocal ?? "?"} · ${L("EN TIEMPO REAL")}${unverified}`,
       row: null,
     });
   }
   items.sort((x, y) => x.epoch - y.epoch);
-  // The first `shown`, plus the next departure of every other operator here: no operator is dropped.
-  const shown = items.slice(0, opts.shown ?? 3);
-  for (const k of new Set(items.map((i) => i.opKey))) if (!shown.some((i) => i.opKey === k)) shown.push(items.find((i) => i.opKey === k)!);
-  shown.sort((x, y) => x.epoch - y.epoch);
+  const want = opts.shown ?? 3;
+  // "In real time": the next operator prediction for this stop leads, never a timetable or estimated time
+  // (a cancellation is not a departure). Earlier departures without one are named after it, briefly.
+  const isPrediction = (i: Item) => i.row === null || (i.row.dataStatus === "EN TIEMPO REAL" && i.row.status === "live");
+  const lead = opts.prefer === "live" ? items.find(isPrediction) : undefined;
+  const EARLIER_MAX = 2;
+  // Cancellations before it stay in the "Canceled" line: the earlier ones are departures without a prediction.
+  const canceledItem = (i: Item) => i.row !== null && (i.row.status === "canceled" || i.row.status === "canceled-at-this-stop");
+  const earlierAll = lead ? items.slice(0, items.indexOf(lead)).filter((i) => !canceledItem(i)) : [];
+  const earlier = earlierAll.slice(0, EARLIER_MAX);
+  // The first `shown` (after the lead, if any), plus the next departure of every other operator here: no operator is dropped.
+  const rest = lead ? items.slice(items.indexOf(lead) + 1, items.indexOf(lead) + want) : items.slice(0, want);
+  const printed = () => [...(lead ? [lead] : []), ...earlier, ...rest];
+  for (const k of new Set(items.map((i) => i.opKey))) {
+    if (printed().some((i) => i.opKey === k)) continue;
+    const first = items.find((i) => i.opKey === k)!;
+    (earlierAll.includes(first) ? earlier : rest).push(first);
+  }
+  earlier.sort((x, y) => x.epoch - y.epoch);
+  rest.sort((x, y) => x.epoch - y.epoch);
+  const shown = printed().sort((x, y) => x.epoch - y.epoch);
 
   // Why departures have no live time, per line (never one status for a whole operator): the lines shown
   // without one, and lines here with no live time at all in the window (shown or not). Then feed ages.
@@ -668,7 +699,20 @@ export function boardSummary(
         : `No ${f.line ? `line ${f.line} ` : ""}departure${f.towards ? ` stopping later at '${f.towards}'` : ""} in the next ${opts.windowMinutes ?? 60} min${notes.length ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
     );
   }
-  const more = items.length - shown.length;
+  // Departures after the ones printed (earlier ones are counted in their own line, cancellations in theirs).
+  const more = lead ? items.length - 1 - items.indexOf(lead) - rest.filter((i) => i.epoch >= lead.epoch).length : items.length - shown.length;
+  const lineAsked = opts.filter?.line ? ` for line ${opts.filter.line}` : "";
+  const answer: string[] =
+    opts.prefer !== "live" || items.length === 0
+      ? []
+      : lead
+        ? [
+            `Next live: ${lead.text}`,
+            ...(earlier.length
+              ? [`Earlier, no live prediction: ${earlier.map((i) => i.text).join("; ")}${earlierAll.length > earlier.length ? `; and ${earlierAll.length - earlier.length} more` : ""}.`]
+              : []),
+          ]
+        : [`No live prediction${lineAsked} here in the next ${opts.windowMinutes ?? 60} min: the times below are not live.`];
   // Cancellations are warnings: the ones not among the lines shown are still named.
   const canceledLater = core.rows.filter((r) => (r.status === "canceled" || r.status === "canceled-at-this-stop") && !shown.some((i) => i.row === r));
   const tail = canceledLater.length ? [`Canceled later in the window: ${canceledLater.map((r) => `${r.routeShortName ?? r.routeId} ${r.scheduledLocal}`).join(", ")}.`] : [];
@@ -723,7 +767,8 @@ export function boardSummary(
     `${stopName}:`,
     ...notes,
     ...head,
-    ...shown.map((i) => `- ${i.text}`),
+    ...answer,
+    ...(lead ? rest : shown).map((i) => `- ${i.text}`),
     ...(more > 0 ? [`(${more} more in the next ${opts.windowMinutes ?? 60} min)`] : []),
     ...tail,
     ...status,
@@ -733,7 +778,7 @@ export function boardSummary(
 
 export async function stopBoard(
   deps: StopsDeps,
-  args: { stopId: string; now: number; windowMinutes?: number; limit?: number; line?: string; towards?: string },
+  args: { stopId: string; now: number; windowMinutes?: number; limit?: number; line?: string; towards?: string; prefer?: BoardPrefer; language?: BoardLanguage },
 ): Promise<StopBoardResult> {
   const windowMinutes = Math.min(Math.max(args.windowMinutes ?? 60, 1), 360);
   const limit = Math.min(Math.max(args.limit ?? 20, 1), 100);
@@ -785,6 +830,8 @@ export async function stopBoard(
       shown: args.limit ?? 3,
       filter,
       windowMinutes,
+      ...(args.prefer ? { prefer: args.prefer } : {}),
+      ...(args.language ? { language: args.language } : {}),
     }),
   };
 }

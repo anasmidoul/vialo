@@ -66,7 +66,9 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
       description:
         "Next departures at a stop from every operator serving it, in time order. The summary gives one line per departure, minutes first, each with its label: " +
         "EN TIEMPO REAL (operator's live prediction), ESTIMACIÓN EN VIVO (estimated from a live delay reported earlier on the route), " +
-        "HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure). " +
+        "HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure); " +
+        "with an English language code: LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA. " +
+        "When the rider asks for the next one in real time / live, pass prefer \"live\": the next live prediction leads and earlier timetable-only departures are named after it. " +
         "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one exact line, `towards` keeps trips that stop later at a place.",
       inputSchema: {
         stop_id: z.string().min(1).max(200),
@@ -74,13 +76,23 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
         limit: z.number().int().min(1).max(50).optional().describe("Departures to return (each operator here keeps at least its next one); the summary shows 3 unless set"),
         line: z.string().min(1).max(20).optional().describe("Only this line, matched exactly (24 is not N24)"),
         towards: z.string().min(1).max(120).optional().describe("Only trips that stop later at this place: a stop id, or part of a stop name (e.g. 'Cornellà')"),
+        prefer: z
+          .enum(["next", "live"])
+          .optional()
+          .describe('next (default): departures in time order. live: the rider asked for the next one "in real time": the summary leads with the next live prediction, or says first that there is none'),
+        language: z
+          .string()
+          .min(2)
+          .max(20)
+          .optional()
+          .describe("The rider's language code (e.g. en, es): en gives English status labels in the summary (LIVE, SCHEDULED...); any other keeps the default ones. structuredContent keeps the default values"),
         detail: z
           .enum(["brief", "full"])
           .optional()
           .describe('brief (default): the summary, stop ids and credits as text. full: also every field as JSON (it is always in structuredContent)'),
       },
     },
-    guarded(async (a: { stop_id: string; window_minutes?: number; limit?: number; line?: string; towards?: string }) =>
+    guarded(async (a: { stop_id: string; window_minutes?: number; limit?: number; line?: string; towards?: string; prefer?: "next" | "live"; language?: string }) =>
       asResult(
         await stopBoard(stopsDeps(ctx), {
           stopId: a.stop_id,
@@ -89,6 +101,8 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
           ...(a.limit ? { limit: a.limit } : {}),
           ...(a.line ? { line: a.line } : {}),
           ...(a.towards ? { towards: a.towards } : {}),
+          ...(a.prefer ? { prefer: a.prefer } : {}),
+          ...(a.language ? { language: a.language } : {}),
         }),
       ),
     ),
