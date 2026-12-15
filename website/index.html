@@ -324,8 +324,8 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
       "¿cómo va la R2 Sud? cojo el de las 8:12 de Sants a Bellvitge y hoy no puedo llegar tarde al curro",
       'Ojo: tu tren va con retraso y llegar a tiempo está en riesgo.<span class="rt" data-focus><mark>R2 Sud · 8:12 · +10 min</mark> <small class="live">en tiempo real</small></span>Si no quieres arriesgarte, la L1 de metro también te deja en Bellvitge; la tienes en Plaça de Sants, a 7 min andando:<span class="rt"><mark>L1 · 8:09 · llegas a las 8:31</mark> <small>según horario</small></span>Datos de Renfe de hace 30 segundos.'],
     ["La tarifa que te conviene", "Cuánto cuesta cada trayecto con cada título y cuál te sale mejor para tu mes. Solo en el sistema integrado de Barcelona; fuera de él, la tarifa se indica como desconocida.",
-      "voy a la uni en Rodalies, de Sants a Arc de Triomf, unos 40 viajes al mes. ¿qué abono me sale mejor?",
-      'Para 40 viajes al mes en una zona, lo que mejor te sale es la <b>T-usual</b>:<ul class="rows" data-focus><li><b>T-usual</b><mark>€22,80 cada 30 días</mark></li><li><b>T-casual</b>€52,00 al mes</li><li><b>Sencillo</b>€116,00 al mes</li></ul>La T-usual compensa a partir de 18 viajes al mes. ¿Tienes menos de 30 años? Puede haber un título con descuento: si me lo confirmas, lo calculo.'],
+      "acabo de aterrizar en la T2, ¿cómo llego a la Torre Mapfre? ¿qué billete compro?",
+      'La Torre Mapfre queda a unos 5 min andando de Ciutadella | Vila Olímpica, en la L4. Lo más directo: el tren R2 Nord desde la estación del aeropuerto hasta Passeig de Gràcia, y allí la L4.<span class="rt"><mark>R2 Nord · sale en 7 min · en hora</mark> <small class="live">en tiempo real</small></span><span class="rt"><mark>L4 · Passeig de Gràcia · 10:56</mark> <small>según horario</small></span>Compra una <b>T-casual</b>: el trayecto es de 1 zona y cuenta como un solo viaje, transbordo incluido:<span class="rt" data-focus><mark>T-casual · 1 viaje · €1,30</mark></span>Datos de Renfe de hace 15 segundos.'],
     ["Lo que tienes cerca", "El transporte público más cercano, solo si tu asistente comparte tu ubicación con tu permiso. Vialo no la guarda.",
       "te comparto mi ubicación 📍 ¿qué me pilla cerca para ir al centro?",
       'Tienes la estación de Cornellà a 4 min andando:<ul class="rows" data-focus><li><b>R4</b><mark>6 min <small class="live">en tiempo real</small></mark></li><li><b>L5</b>3 min <small>según horario</small></li></ul>El R4 te deja en Sants en unos 10 minutos. Datos en vivo de Renfe de hace 20 segundos.'],
@@ -335,12 +335,12 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
   const [dlv, cam, msgs] = [".dlv", ".cam", ".msgs"].map((x) => document.querySelector(x)), timers = [];
   const DUR = 12500;
   // the Vialo tool an assistant would use for each question (README, "The ten tools"); the pill names it, it does not call it
-  const TOOLS = ["stop_board", "plan_journey", "check_journey_disruptions", "recommend_fare_title", "nearby"];
+  const TOOLS = ["stop_board", "plan_journey", "check_journey_disruptions", "plan_journey fare_quote", "nearby"];
   const tool = document.querySelector(".tool"), LOGO = `<svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>`;
   const toolState = (i, done) => {
     tool.className = `tool on ${done ? "done" : "wait"}`;
     // "Usaría" stays outside <b>, which narrow screens hide
-    tool.innerHTML = LOGO + (done ? `<span>Usaría<b> Vialo</b><code>${TOOLS[i]}</code></span><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.3 4.6-4.8"/></svg></i>`
+    tool.innerHTML = LOGO + (done ? `<span>Usaría<b> Vialo</b>${TOOLS[i].split(" ").map((x) => `<code>${x}</code>`).join("")}</span><i><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.3 4.6-4.8"/></svg></i>`
       : `<span>Eligiendo herramienta…</span><i></i>`);
   };
   // the camera: scale s around a bubble, centred on it but never showing past the chat's edges; no bubble pulls back
@@ -375,7 +375,7 @@ h1{font-size:clamp(44px,min(6.2vw,9.4svh),92px)}
     const uw = words(me, ask), aw = words(ai, answer), show = (w) => w.classList.remove("hid");
     // frame the message at its finished size, so the words fill a still shot instead of the camera chasing them
     const frame = (el, ws, s) => { ws.forEach(show); zoom(el, s); ws.forEach((w) => w.classList.add("hid")); };
-    sum.textContent = `Ejemplo ilustrativo con datos inventados. Pregunta: «${me.textContent}» El asistente usaría la herramienta ${TOOLS[i]} de Vialo. Respuesta: «${ai.textContent}»`;
+    sum.textContent = `Ejemplo ilustrativo con datos inventados. Pregunta: «${me.textContent}» El asistente usaría Vialo: ${TOOLS[i].replace(" ", " y ")}. Respuesta: «${ai.textContent}»`;
     if (still) { [...uw, ...aw].forEach(show); ai.classList.add("hl"); toolState(i, true); return [me, dlv, ai].forEach(on); }
     let t = 200;
     at(t, () => { frame(me, uw, 1.7); on(me); });
