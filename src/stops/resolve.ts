@@ -3,7 +3,7 @@ import { toLocal } from "../core/time.js";
 import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
 import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopCandidate, StopsDeps } from "./types.js";
-import { clean, expiredNote, haversineM, modeOf, operatorOf, sortLines, stopFamily, stopOperatorIds } from "./util.js";
+import { clean, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
 
 /** Departures in a row that add no new destination before a line counts as fully described. */
 const SATURATED = 12;
@@ -58,29 +58,39 @@ const agencyLabel = (routes: RouteRow[]): string | null => {
   return names.length ? `${names.join(" / ")} (no live data configured)` : null;
 };
 
-/** Group stops under their parent station, preserving first-seen order. */
+/** Group stops under their parent station, and one pole's records of several publishers (samePole) into one candidate, preserving first-seen order. */
 function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate["matchedBy"]): StopCandidate[] {
   const { store, region } = deps;
-  const groups = new Map<string, { station: StopRow; matched: StopRow }>();
+  const groups = new Map<string, { station: StopRow; matched: StopRow; poles: StopRow[] }>();
+  const covered = new Set<string>();
   for (const r of rows) {
     const station = (r.parentStation ? store.getStop(r.parentStation) : undefined) ?? r;
-    if (!groups.has(station.stopId)) groups.set(station.stopId, { station, matched: r });
+    if (groups.has(station.stopId) || covered.has(station.stopId)) continue;
+    const poles = samePole(store, station);
+    for (const p of poles) covered.add(p.stopId);
+    groups.set(station.stopId, { station, matched: r, poles });
   }
-  const out = [...groups.values()].map(({ station, matched }): StopCandidate => {
-    const platformIds = stopFamily(store, station);
-    const routes = sortLines(store.routesServingStops(platformIds));
+  const operatorStop = (s: StopRow) => {
+    const routes = sortLines(store.routesServingStops([s.stopId, ...store.childStops(s.stopId).map((c) => c.stopId)]));
     // Route agency first (operators may share an id prefix, e.g. ""), then the stop's own prefix.
-    const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, station.stopId, store);
+    const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, s.stopId, store);
+    return { stopId: s.stopId, operatorId: op?.id ?? null, operatorName: op?.name ?? agencyLabel(routes), lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))] };
+  };
+  const out = [...groups.values()].map(({ station, matched, poles }): StopCandidate => {
+    const platformIds = stopFamily(store, station);
+    const operatorStops = [station, ...poles].map(operatorStop);
+    const own = operatorStops[0]!;
     return {
       stopId: station.stopId,
       name: station.name,
       stopCode: matched.stopCode ?? station.stopCode,
-      operatorId: op?.id ?? null,
-      operatorName: op?.name ?? agencyLabel(routes),
-      lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))],
+      operatorId: own.operatorId,
+      operatorName: own.operatorName,
+      lines: [...new Set(operatorStops.flatMap((o) => o.lines))],
       lat: station.lat,
       lon: station.lon,
       platformIds,
+      operatorStops,
       matchedBy,
       distanceHint: null,
     };
@@ -95,8 +105,11 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
   return out;
 }
 
+const ids = (c: StopCandidate) => c.operatorStops.map((o) => o.stopId).join(" + ");
 const describe = (c: StopCandidate) =>
-  `${c.name} [${c.stopId}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${c.operatorName ?? "unknown operator"}${c.lines.length ? `, lines ${c.lines.join(", ")}` : ", no lines in the timetable"}`;
+  `${c.name} [${ids(c)}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${c.operatorStops
+    .map((o) => `${o.operatorName ?? "unknown operator"}${o.lines.length ? `: ${o.lines.join(", ")}` : ": no lines in the timetable"}`)
+    .join("; ")}`;
 
 function result(
   status: ResolveStopResult["status"],
@@ -128,26 +141,58 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   // A stop belongs to an operator if that operator runs a line there (agency-aware), prefix as fallback.
   const ofOp = (r: StopRow) => !op || stopOperatorIds(region, store, r).has(op.id);
 
-  // 1. Exact (operator-prefixed) stop id; with an operator, a bare id gets its prefix.
-  const ids = [query, ...(op?.staticIdPrefixes.map((p) => p + query) ?? [])];
-  const byId = ids.map((id) => store.getStop(id)).filter((r): r is StopRow => !!r && ofOp(r));
-  if (byId.length > 0) return result("resolved", toCandidates(deps, byId.slice(0, 1), "stop-id"), `Stop id ${byId[0]!.stopId}.`);
+  // 1. Exact stop id. A bare operator stop id gets the operator's prefix (e.g. "000276" = AMB_000276):
+  //    with operator_id only that operator's, otherwise every configured operator's. Exact matches only.
+  // Only an id-like query (no spaces, at least one digit) is tried with operator prefixes: never a name.
+  const prefixes = (op ? [op] : region.operators).flatMap((o) => o.staticIdPrefixes).filter((p) => p !== "");
+  const idLike = /^[\w.-]*\d[\w.-]*$/.test(query);
+  const byId = [...new Map([query, ...(idLike || op ? prefixes.map((p) => p + query) : [])].map((id) => [id, store.getStop(id)] as const)).values()].filter(
+    (r): r is StopRow => !!r && ofOp(r),
+  );
+  if (byId.length > 0) {
+    const cands = toCandidates(deps, byId, "stop-id");
+    if (cands.length > 1) return result("ambiguous", cands, `'${query}' is the stop id of ${cands.length} different stops; not picking one.`, [], !!op);
+    const c = cands[0]!;
+    // The same digits may be a stop code elsewhere: say so instead of letting a reader assume this one.
+    const code = c.stopCode ?? query.replace(/^0+(?=\d)/, "");
+    const elsewhere = toCandidates(deps, store.findStopsByCode(code).filter((s) => ofOp(s) && !c.platformIds.includes(s.stopId)), "stop-code");
+    const also = elsewhere.length
+      ? ` Code ${code} is also used by ${elsewhere.length} other stop(s): ${elsewhere.slice(0, 3).map((e) => `${e.name} [${ids(e)}]`).join(", ")} — if the rider is not at ${c.name}, ask.`
+      : "";
+    const r = result("resolved", cands, `Stop id ${byId[0]!.stopId}.`);
+    return { ...r, suggestions: elsewhere.slice(0, 5), summary: r.summary + also };
+  }
 
-  // 2. User-facing stop code (codes repeat across operators).
-  const byCode = store.findStopsByCode(query).filter(ofOp);
+  // 2. User-facing stop code (codes repeat across operators); "000276" is also tried as "276".
+  const codeQuery = store.findStopsByCode(query).filter(ofOp).length ? query : query.replace(/^0+(?=\d)/, "");
+  const byCode = store.findStopsByCode(codeQuery).filter(ofOp);
   if (byCode.length > 0) {
     let cands = toCandidates(deps, byCode, "stop-code");
-    if (cands.length === 1) return result("resolved", cands, `Stop code ${query}.`);
-    const ops = [...new Set(cands.map((c) => c.operatorName ?? "unknown operator"))];
+    if (cands.length === 1) return result("resolved", cands, `Stop code ${codeQuery}.`);
+    const ops = [...new Set(cands.flatMap((c) => c.operatorStops.map((o) => o.operatorName ?? "unknown operator")))];
     const ranked = args.near ? rankNear(cands, args.near) : null;
     if (ranked) cands = ranked.cands;
-    return result("ambiguous", cands, `Stop code ${query} exists at ${cands.length} stops (${ops.join(", ")}); ${ranked ? `${ranked.note} ` : ""}not picking one.`, [], !!op);
+    return result("ambiguous", cands, `Stop code ${codeQuery} exists at ${cands.length} different stops (${ops.join(", ")}); ${ranked ? `${ranked.note} ` : ""}not picking one.`, [], !!op);
   }
   const looksLikeCode = /^\d{1,8}$/.test(query);
 
   // 3. Name search.
   const found = store.searchStopsByName(query, NAME_SEARCH_LIMIT);
   const byName = found.filter(ofOp);
+  // Letters + digits (e.g. "n000276") is neither an id nor a code: its digits are offered, never assumed.
+  const digits = !looksLikeCode && byName.length === 0 ? /^\p{L}{1,3}[\s.\-_#:]*(\d{1,8})$/u.exec(query)?.[1] : undefined;
+  if (digits) {
+    const raw = prefixes.map((p) => store.getStop(p + digits)).filter((r): r is StopRow => !!r && ofOp(r));
+    const sugg = toCandidates(deps, [...raw, ...store.findStopsByCode(digits.replace(/^0+(?=\d)/, "")).filter(ofOp)], raw.length ? "stop-id" : "stop-code").slice(0, 5);
+    if (sugg.length) {
+      return result(
+        "not-found",
+        [],
+        `'${query}' is not a stop id or code. Its digits ${digits} match the stop(s) below; not assumed: confirm with the rider (or read the code on the stop sign) before using one.`,
+        sugg,
+      );
+    }
+  }
   if (looksLikeCode || byName.length === 0) {
     const suggestions = looksLikeCode ? toCandidates(deps, byName, "name").slice(0, 5) : [];
     const scope = op ? ` for ${op.name}` : "";
@@ -241,7 +286,7 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
       })),
     };
   });
-  const names = lines.map((l) => `${l.mode} ${l.shortName ?? l.routeId}${l.directions.length ? ` (towards e.g. ${[...new Set(l.directions.flatMap((d) => d.destinations))].join(", ")})` : ""}`);
+  const names = lines.map((l) => `${l.operatorName ? `${shortOp(l.operatorName)} ` : ""}${l.mode} ${l.shortName ?? l.routeId}${l.directions.length ? ` (towards e.g. ${[...new Set(l.directions.flatMap((d) => d.destinations))].join(", ")})` : ""}`);
   const expired = expiredNote(region, store, stopOperatorIds(region, store, stop), nowS);
   const notes = expired ? [expired] : [];
   const summary = `${expired ? `${expired} ` : ""}${

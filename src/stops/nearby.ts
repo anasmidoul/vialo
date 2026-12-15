@@ -62,12 +62,16 @@ export async function nearby(
   let withoutService = 0;
   let examined = 0;
   const pending: Array<Promise<void>> = [];
+  // A pole published by several operators is listed once (its first record carries all of them: stopFamily).
+  const listed = new Set<string>();
   for (const [id, distanceM] of groups) {
     if (picked.length >= limit || examined >= MAX_GROUPS_EXAMINED) break;
+    if (listed.has(id)) continue;
     examined++;
     const station = store.getStop(id);
     if (!station) continue;
     const familyIds = stopFamily(store, station);
+    for (const f of familyIds) listed.add(f);
     const routes = sortLines(store.routesServingStops(familyIds));
     if (routes.length === 0) {
       withoutService++;

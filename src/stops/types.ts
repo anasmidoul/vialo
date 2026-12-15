@@ -36,8 +36,13 @@ export interface StopCandidate {
   lines: string[];
   lat: number;
   lon: number;
-  /** Platform/child stop ids grouped under this candidate (includes the matched stop). */
+  /** Platform/child stop ids grouped under this candidate (includes the matched stop and the same pole's records of other operators). */
   platformIds: string[];
+  /**
+   * (additive) One entry per publisher of this pole, first the matched one: Catalan operators share
+   * stop codes, so one physical stop can have several stop ids (e.g. AMB_000286 + TMB_2.286.693860).
+   */
+  operatorStops: Array<{ stopId: string; operatorId: string | null; operatorName: string | null; lines: string[] }>;
   matchedBy: "stop-id" | "stop-code" | "name";
   /** For ambiguous results: how far this candidate is from the first one (helps a human pick). */
   distanceHint: string | null;
@@ -46,7 +51,7 @@ export interface StopCandidate {
 export interface ResolveStopResult {
   status: "resolved" | "ambiguous" | "not-found";
   candidates: StopCandidate[];
-  /** Only for not-found: nearby-by-name suggestions, never auto-picked. */
+  /** Never auto-picked. not-found: stops the query may have meant; resolved by a bare stop id: other stops using the same digits as their code. */
   suggestions: StopCandidate[];
   message: string;
   summary: string;
