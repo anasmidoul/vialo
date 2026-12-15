@@ -204,6 +204,7 @@ export class RealtimeService {
       mode,
       baseline,
       noRealtimeReason: op.noRealtimeReason,
+      headline,
       summary,
     };
   }

@@ -10,11 +10,13 @@ import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
-fares (GTFS-Fares v2), journeys, real-time disruptions and live stops.
-Rules for agents using it:
-- Relay coverage labels faithfully: 'live' values are predictions from an operator feed; 'scheduled-only' values are timetable times, NOT live; 'no-data' means nothing is known.
-- Always mention the source and freshness of real-time data when relaying it.
-- Each answer's 'attribution' lists the data publishers' credit lines; show them wherever the answer's data is shown.
+fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail.
+How to answer:
+- Lead with the answer, briefly. Label each time live or scheduled: 'scheduled-only' is the timetable, NOT live, and not known to be on time; 'no-data' means nothing is known.
+- When live data is used, name its source and age in a few words.
+- Always pass on warnings the summary gives: delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, experimental cross-operator journeys.
+- Do not recite coverage metadata unless asked (coverage_report has it).
+- Credits: each answer's 'attribution' lists the publishers' credit lines, which their terms require to be shown with their data; end your reply with one short 'Sources:' line naming them.
 - Never assume a rider category (age, family status): ask the user, then pass rider_categories.
 - Location is used once per request and only when the user has shared it; never ask the server to track a user.
 - The server does not sell tickets, does not monitor journeys and cannot send notifications.`;

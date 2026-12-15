@@ -1,0 +1,38 @@
+# AMB live-data check for a public deployment (docs/vercel.md, "Monitoring"). "Monitor deployment" says the server
+# is up (/health); this says AMB live bus arrivals are flowing. It calls stop_board on the real MCP endpoint at busy
+# AMB hubs (scripts/amb-live-check.ts) and fails, so GitHub emails the workflow's owner, when the AMB arrivals feed
+# is disabled, failing or stale, when no hub shows a live bus, or when the endpoint does not answer.
+# 06:41–18:41 UTC every 3 hours is 07:41–19:41 (winter) or 08:41–20:41 (summer) in Madrid: always inside the
+# script's 07:00–21:00 service window, where it otherwise skips without calling.
+# A manual run (workflow_dispatch) checks at any hour; at night it can fail with "no live rows at hubs".
+# Without the VIALO_HEALTH_URL repository variable (forks, local-only use) the job is skipped.
+name: Monitor AMB live data
+
+on:
+  schedule:
+    - cron: "41 6-18/3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  amb-live:
+    if: vars.VIALO_HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # checkout of the script only
+    steps:
+      # Same pinned SHAs as ci.yml: checkout v7.0.1, setup-node v7.2.0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Check AMB live arrivals
+        env:
+          HEALTH_URL: ${{ vars.VIALO_HEALTH_URL }}
+          VIALO_IGNORE_HOURS: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        # The MCP endpoint sits next to /health: https://<host>/health -> https://<host>/mcp
+        run: node --experimental-strip-types scripts/amb-live-check.ts "${HEALTH_URL%/health}/mcp"

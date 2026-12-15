@@ -93,6 +93,7 @@ export function registerDisruptionTools(server: McpServer, ctx: AppContext): voi
     "check_journey_disruptions",
     {
       title: "Check a journey for disruptions now and suggest a fare-aware alternative",
+      annotations: { readOnlyHint: true, openWorldHint: true },
       description:
         "On-demand check (no monitoring): applies current operator real-time data and alerts to a journey — either an itinerary previously returned by plan_journey " +
         "(pass plan.alternatives[i].itinerary unchanged) or origin/destination/time — reports per-leg live status, endangered or missed connections, relevant alerts, " +

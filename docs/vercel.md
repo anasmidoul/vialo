@@ -57,7 +57,25 @@ Do not set TMB keys or other secrets in a public deployment unless you intend to
    - Leave the apex's existing records alone.
    - A CAA record, if present, must allow Let's Encrypt.
    - Set the project environment variable `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` to the custom host (for example `mcp.example.org`) for Production. Otherwise the server answers 403 on that host, because the host names Vercel provides are fixed when each deployment is built.
-6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health`. The `Monitor deployment` workflow checks it every 3 hours. It fails, and GitHub emails you, when the endpoint is down, not `ok`, or its data is older than 48 hours. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
+6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health`. Two workflows use it, and each fails on its own, so GitHub's failure email names which one broke. Without the variable both do nothing. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
+   - **`Monitor deployment`: is the server up?** Every 3 hours it reads `/health`. It fails when the endpoint is down, not `ok`, or its data is older than 48 hours.
+   - **`Monitor AMB live data`: are AMB live arrivals flowing?** Five times a day (06:41 to 18:41 UTC, every 3 hours) it runs `scripts/amb-live-check.ts`. The script calls `stop_board` on `https://<host>/mcp`, the MCP endpoint next to `/health`, the way a client does. It reads the answer's own provenance and checks two signals:
+     1. **Feed:** the `amb-trip-updates` feed is `live` and at most 180 s old. 180 s is the server's own limit for that feed (`staleAfterSeconds`), past which answers stop calling AMB data live. AMB publishes every 30 s and the server caches it for 30 s, so a normal answer is 30 to 90 s old.
+     2. **Live rows:** at least one live AMB departure in the next 60 minutes at one of three hubs: Hospital de Bellvitge (`AMB_001789`), Badalona Pompeu Fabra (`AMB_100800`) and Plaça de la Vila, Santa Coloma (`AMB_001101`). Each has at least 10 scheduled AMB departures an hour between 07:00 and 21:00, Sundays and holidays included.
+
+     It stops at the first hub with a live row, so a normal run is one call. A feed problem fails at once, since every stop shares the feed. It tries the next hub only when the feed is fresh but this hub has no live row, so the check fails only when the feed is fresh and all three hubs show no live row. It runs only between 07:00 and 21:00 Madrid time (DST handled), when every hub has buses. A scheduled run outside that window prints `skipped: outside service hours` and passes. A manual run (Run workflow) checks at any hour; at night, when few buses run, it can fail with `no live rows at hubs`. A normal run costs about 0.5 to 0.6 s of Active CPU, almost all of it fetching the AMB feeds, because a 30 s cache is always cold after 3 hours. That is under 1 % of the Hobby allowance, and at most 3 calls, about 2 %. A network error, timeout or gateway error (502, 503, 504) is retried once after 10 s, so a single blip does not fail the run. Any answer, a 403 or 429 included, is final. A healthy run makes no extra request, and the retry adds at most one call per hub, only when the endpoint could not be reached.
+
+     The failure line in the job log and summary names the signal:
+
+     | Signal | Meaning | First look |
+     |---|---|---|
+     | `endpoint` | No tool answer: network error, HTTP error (403 host, 429 firewall, 503 paused) or JSON-RPC error. Network errors, timeouts and 502/503/504 fail only after one retry | `Monitor deployment`, the Vercel project |
+     | `AMB disabled` | `amb` is in `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | The project's environment variables |
+     | `AMB feed stale` | The feed's age in seconds is over 180 | Is ambmobilitat.cat publishing? Is the server clock right? |
+     | `AMB feed fetch failed` | `fetch-failed`, `http-status`, `decode-failed` and similar, with the server's detail | The AMB feed URL, function logs |
+     | `AMB feed not live` | Fetched but not usable, e.g. `low-resolution-rate` or `static-feed-expired` | The daily data refresh: the timetable no longer matches the feed |
+     | `no live rows at hubs` | Feed fresh, but no live AMB row at any hub | Trip matching, or a large AMB disruption |
+     | `no hub answered` | The hub stop ids returned no AMB data | Stop ids changed after a refresh: update `HUBS` in the script |
 
 ## Limits and cost (Hobby plan)
 

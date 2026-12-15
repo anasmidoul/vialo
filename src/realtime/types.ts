@@ -194,6 +194,8 @@ export interface OperatorRealtimeStatus {
   mode: "online" | "offline" | "replay";
   baseline: OperatorCoverageBaseline | null;
   noRealtimeReason: string | null;
+  /** (additive) One line: the operator's live status on this server, without the measurement detail. */
+  headline: string;
   /** Rider-facing summary citing the measured numbers. */
   summary: string;
 }
