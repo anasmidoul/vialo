@@ -250,7 +250,8 @@ server cannot see where its answers end up, so:
    Input the client sent and the answer echoes back is not read. Update dates are already in each answer's provenance
    (`sourceLastModified`, `feedTimestamp`). Configured per region (`RegionConfig.attribution`);
    built in `src/mcp/attribution.ts`; tested in `test/mcp/attribution.test.ts`.
-2. The server instructions ask agents to show those lines wherever the answer's data is shown.
+2. The server instructions tell agents that the publishers' terms require these lines to be shown with
+   their data, and to end a reply with one short "Sources:" line naming them.
 3. Deployers should also show the full NOTICE wording, including "Powered by MITRAMS" with its link,
    on a page their users can reach (README, "If you deploy this server").
 
