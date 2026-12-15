@@ -227,6 +227,25 @@ export interface ExtraEligibilityCategory {
   reason: string;
 }
 
+export interface StationTitleRestriction {
+  /** Each station with every stop id a leg may board or alight at (station, platforms, entrances). */
+  stations: Array<{ name: string; stopIds: string[] }>;
+  /** Product ids valid to enter or exit these stations (ProductSemantics pattern syntax); every other product is not. */
+  validProductIdPatterns: string[];
+  /** What a rider needs instead, appended to the warning. Never a price unless it is in the fare feed. */
+  requirement: string;
+  sourceUrls: string[];
+}
+
+export interface NonIntegratedRoute {
+  /** ProductSemantics pattern syntax: plain string = exact, /regex/ = pattern. */
+  routeIdPattern: string;
+  name: string;
+  /** Rider-facing reason the leg is not priced. */
+  reason: string;
+  sourceUrl: string;
+}
+
 export interface FareRegionConfig {
   /** Static feed carrying the GTFS-Fares v2 tables. */
   feedId: string;
@@ -239,6 +258,17 @@ export interface FareRegionConfig {
   outOfScope: string[];
   /** Eligibility categories not encoded in the fare feed. */
   extraEligibilityCategories?: ExtraEligibilityCategory[];
+  /**
+   * Stations where only some titles are valid to enter or exit (e.g. airport metro stations with
+   * their own ticket). GTFS-Fares v2 areas price zones; they cannot say a title is refused at one
+   * station of a zone. See docs/fares.md.
+   */
+  stationTitleRestrictions?: StationTitleRestriction[];
+  /**
+   * Routes the fare feed lists in a fare network although the network's titles are not valid on
+   * them (e.g. a private airport express). Their legs get an unknown fare with the reason.
+   */
+  nonIntegratedRoutes?: NonIntegratedRoute[];
   /**
    * How to resolve the places where GTFS-Fares v2 is ambiguous or where the region's feed departs
    * from a strict reading. Omitted = strict spec defaults (see FARE_MATCHING_DEFAULTS in

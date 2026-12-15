@@ -48,6 +48,11 @@
       "evidence": "Renfe fixture slice (CC BY 4.0) + recorded Renfe feeds: expired timetable, no-fare region, DST-correct times, input validation"
     },
     {
+      "file": "test/mcp/response-quality.test.ts",
+      "minTests": 16,
+      "evidence": "synthetic: text block = summary + compact JSON; read-only/open-world annotations; server instructions; contextual live-data line with realtimeOperators complete; no setup instructions in rider text; alert briefs with full text kept; the stop_board monitoring contract (perOperator feeds/counts, realtimeProvenance)"
+    },
+    {
       "file": "test/fares/perf.test.ts",
       "minTests": 5,
       "evidence": "fully synthetic fare network at real-system scale (synthetic-network.ts): latency guards and index-once guard"
@@ -71,6 +76,11 @@
       "file": "test/fares/synthetic-engine.test.ts",
       "minTests": 9,
       "evidence": "fare engine on the synthetic network: zones, unknown stops, eligibility, transfer window, product recommendation"
+    },
+    {
+      "file": "test/fares/airport-restrictions.test.ts",
+      "minTests": 17,
+      "evidence": "synthetic network: Aerobús-like routes are not integrated; titles refused at the L9 Sud airport stations are not-valid with the Bitllet Aeroport warning; valid titles, other L9 Sud stops and the Rodalies airport station unchanged; plan_journey comparison and recommend_fare_title"
     },
     {
       "file": "test/realtime/review3-low.test.ts",

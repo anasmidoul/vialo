@@ -175,6 +175,7 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
     "plan_journey",
     {
       title: "Plan and compare journeys (time, transfers, fare)",
+      annotations: { readOnlyHint: true, openWorldHint: true },
       description:
         "Multimodal journey planning across the integrated operators, comparing alternatives on travel time, transfers and fare, with per-leg live/scheduled confidence. " +
         "For each of from and to give exactly ONE of *_stop_id, *_query (a name) or *_lat + *_lon (a user-shared location, requires location_consent). " +
@@ -241,10 +242,14 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
           ageSeconds: null,
           fromCache: null,
         }));
+      // The summary names only operators running a leg of a returned alternative (all of them when none is
+      // returned); realtimeOperators below keeps every operator's status.
+      const onPlan = new Set(plan.alternatives.flatMap((x) => x.itinerary.legs.flatMap((l) => (l.mode === "transit" && l.operatorId ? [l.operatorId] : []))));
+      const relevant = (o: { operatorId: string }) => plan.alternatives.length === 0 || onPlan.has(o.operatorId);
       const rtNote = overlay
         ? `Live data used: ${
             [
-              ...realtimeOperators.map(
+              ...realtimeOperators.filter(relevant).map(
                 (o) =>
                   `${o.operatorId} ${o.coverage}${o.reason ? ` (${o.reason})` : ""}${o.source ? ` — ${o.source}` : ""}` +
                   (o.feedId
@@ -252,7 +257,7 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
                       `${o.ageSeconds !== null ? `, ${o.ageSeconds} s old` : ""}${o.fromCache ? ", cached" : ""}]`
                     : ""),
               ),
-              ...noTripFeed.map((o) => `${o.operatorId} scheduled-only (operator-has-no-trip-feed)`),
+              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} scheduled-only (operator-has-no-trip-feed)`),
             ].join(", ") || "none"
           }.`
         : "Real-time not applied (timetable only).";

@@ -76,6 +76,18 @@ export interface LegMatch {
    */
   zoneCount: number | null;
   notes: string[];
+  /**
+   * Products the areas matched but that are not valid to enter or exit a station the leg boards or
+   * alights at (FareRegionConfig.stationTitleRestrictions); removed from options/withheldOptions.
+   */
+  notValidAtStations?: Array<{
+    fareProductId: string;
+    name: string | null;
+    riderCategoryId: string | null;
+    /** true = a rider-category product that was withheld anyway (eligibility not declared). */
+    withheld: boolean;
+    stations: string[];
+  }>;
 }
 
 export interface RawLegInfo {

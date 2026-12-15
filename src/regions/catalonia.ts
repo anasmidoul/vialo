@@ -365,7 +365,7 @@ export const catalonia: RegionConfig = {
       },
       purchaseChannel: { label: "T-mobilitat / TMB", url: "https://t-mobilitat.cat" },
       noRealtimeReason:
-        "TMB: stop-level live arrivals only (bus: iTransit; metro: i-Metro) plus service alerts as two separately checked feeds (on 2026-12-12 metro alerts passed the 90% matching check and bus alerts did not; each feed is checked again on every fetch, and only a snapshot that passes is used as live), from TMB's API with a free developer key (TMB_APP_ID/TMB_APP_KEY in the server environment); verified against real TMB responses on 2026-12-12. No trip-level real-time: TMB publishes no GTFS-RT and no vehicle positions, so journey legs on TMB stay scheduled-only. Without a key, everything TMB is scheduled-only.",
+        "TMB: stop-level live arrivals only (bus: iTransit; metro: i-Metro) plus service alerts as two separately checked feeds (on 2026-12-12 metro alerts passed the 90% matching check and bus alerts did not; each feed is checked again on every fetch, and only a snapshot that passes is used as live), from TMB's API, which needs a TMB developer key on the server; verified against real TMB responses on 2026-12-12. No trip-level real-time: TMB publishes no GTFS-RT and no vehicle positions, so journey legs on TMB stay scheduled-only. Without a key on the server, everything TMB is scheduled-only.",
     },
     {
       id: "tram",
@@ -420,8 +420,61 @@ export const catalonia: RegionConfig = {
     outOfScope: [
       "Non-integrated Renfe medium/long-distance fares",
       "FGC special lines (e.g. Montserrat rack railway)",
-      "Metro airport-station supplement ticket",
+      "Bitllet Aeroport (TMB ticket for the L9 Sud stations Aeroport T1/T2): price not in the official fare data",
+      "Aerobús A1/A2 tickets (not integrated): price not in the official fare data",
       "Tourist passes (Hola Barcelona)",
+    ],
+    // Verified 2026-12-15; per-title quotes in docs/fares.md ("Airport stations and Aerobús").
+    // ATM's fare data puts these stations in plain zone 1 and has no airport product, so this cannot come from the feed.
+    stationTitleRestrictions: [
+      {
+        stations: [
+          { name: "Aeroport T1 (L9 Sud metro)", stopIds: ["TMB_P.6660901", "TMB_1.901", "TMB_E.90101"] },
+          { name: "Aeroport T2 (L9 Sud metro)", stopIds: ["TMB_P.6660903", "TMB_1.903", "TMB_E.90301", "TMB_E.1090301"] },
+        ],
+        // Valid per each title's T-mobilitat page (T-16: TMB page, zone-1 cards). Not valid: bitllet senzill, T-Casual,
+        // T-Familiar, T-Grup — and any product added to the feed later until its airport validity is checked.
+        validProductIdPatterns: [
+          "/^TU[1-7]$/",
+          "/^TU[GE][1-7]$/",
+          "TJ",
+          "TJG",
+          "TJE",
+          "/^T79[GE][1-7]$/",
+          "T16",
+          "/^TD[1-7]$/",
+        ],
+        requirement:
+          "A rider without a valid title (T-Usual, T-Jove, T-16 issued for zone 1, the FM/FN family titles, T-Dia, Hola Barcelona) needs a " +
+          "Bitllet Aeroport (TMB airport ticket); its price is not in the official fare data. A T-Dia covers only one journey to and one from these stations.",
+        sourceUrls: [
+          "https://t-mobilitat.cat/web/t-mobilitat/fares/t-casual",
+          "https://t-mobilitat.cat/web/t-mobilitat/tarifes/bitllet-senzill",
+          "https://t-mobilitat.cat/web/t-mobilitat/fares/t-familiar",
+          "https://t-mobilitat.cat/web/t-mobilitat/fares/t-grup",
+          "https://t-mobilitat.cat/web/t-mobilitat/fares/t-usual",
+          "https://t-mobilitat.cat/web/t-mobilitat/fares/t-jove",
+          "https://t-mobilitat.cat/web/t-mobilitat/fares/t-dia",
+          "https://t-mobilitat.cat/web/t-mobilitat/tarifes/t-usual-fm-fn",
+          "https://t-mobilitat.cat/web/t-mobilitat/tarifes/t-jove-fm-fn",
+          "https://t-mobilitat.cat/web/t-mobilitat/tarifes/t-70-90-fm-fn",
+          "https://www.tmb.cat/en/barcelona-fares-metro-bus/t-16",
+          "https://tmb.cat/en/barcelona-fares-metro-bus/aeroport-ticket",
+          "https://www.tmb.cat/en/visit-barcelona/public-transport/metro-airport",
+        ],
+      },
+    ],
+    // ATM's route_networks.txt lists both Aerobús routes (agency "Monbus (Aerobús)") in STI_Barcelona.
+    // shortcut: matched by route id; if ATM renumbers the Aerobús routes, update this pattern.
+    nonIntegratedRoutes: [
+      {
+        routeIdPattern: "/^AMB_(130|269)$/",
+        name: "Aerobús A1/A2",
+        reason:
+          "the Aerobús is not part of the integrated fare system, so integrated titles (T-Casual, T-Usual, T-Dia, ...) are not valid on it. " +
+          "It needs its own Aerobús ticket, whose price is not in the official fare data.",
+        sourceUrl: "https://d1utya6cfsf5a8.cloudfront.net/wp-content/uploads/2026/04/17122105/Normas-de-Uso-Aerobus-0326.pdf",
+      },
     ],
     // The feed gives the general (TUG/TJG/T79G) and special (TUE/TJE/T79E) family titles the same
     // rider_category_id; the special ones need the special-category family card, so the rider must

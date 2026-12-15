@@ -72,6 +72,7 @@ export function registerFareTools(server: McpServer, ctx: AppContext): void {
     "fare_quote",
     {
       title: "Fare for a journey between two stops",
+      annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Computes the integrated fare (GTFS-Fares v2) between two stops: zones crossed, and the cost of this journey on each valid title " +
         "(single tickets, multi-trip cards, passes, ...). Prices come only from the official fare tables; if a stop has no fare area the fare is reported as unknown, never estimated. " +
@@ -111,6 +112,7 @@ export function registerFareTools(server: McpServer, ctx: AppContext): void {
     "recommend_fare_title",
     {
       title: "Cheapest fare title for a travel pattern",
+      annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Recommends the cheapest suitable travel title for a monthly travel pattern (journeys per month and zones, or a representative origin/destination), " +
         "with monthly cost, savings versus alternatives and break-even reasoning. Discounted rider-category titles (as defined by the region's fare data) are only applied " +
