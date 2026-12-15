@@ -31,7 +31,8 @@ export function tmbPreflight(feed: RealtimeFeedConfig, ctx: AdapterContext, what
     return {
       ok: false,
       reason: "missing-credentials",
-      detail: `TMB ${what} need a free TMB developer key: register at ${TMB_REGISTRATION_URL} and set ${auth.missing.join(" and ")} in the server's environment.`,
+      // Rider-facing: no setup instructions here; coverage_report lists the missing variables (feeds[].credentialEnvVars).
+      detail: `TMB ${what}: live data is not enabled on this server (no TMB developer key configured), so TMB times are scheduled.`,
     };
   }
   if (feed.transport.kind !== "rest") return { ok: false, reason: "adapter-misconfigured", detail: `${feed.adapter} needs a rest transport.` };
@@ -52,7 +53,7 @@ export async function tmbGet(ctx: AdapterContext, auth: ResolvedAuth, url: strin
       return {
         ok: false,
         reason: "invalid-credentials",
-        detail: `TMB rejected the configured developer key (HTTP ${status}). Check ${auth.envVars.join(" and ")} (register at ${TMB_REGISTRATION_URL}).`,
+        detail: `TMB rejected this server's developer key (HTTP ${status}), so TMB live data is unavailable and TMB times are scheduled.`,
         sourceUrl,
         retryable: false,
       };

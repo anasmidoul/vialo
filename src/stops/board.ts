@@ -17,6 +17,8 @@ import { REPLAY_LABEL, UNCONFIGURED, expiredNote, fmtDelay, freshness, isReplay,
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
 const MAX_ARRIVAL_CODES = 3;
+/** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
+const ALERT_BRIEF_MAX = 5;
 
 const pct = (r: number) => `${Math.round(r * 100)}%`;
 
@@ -80,6 +82,8 @@ async function operatorLive(ctx: RequestContext, op: OperatorConfig, family: Sto
     for (const t of snap.items) if (t.tripId && t.startDate) trips.set(`${t.tripId}|${t.startDate}`, t);
     return { ...base, feeds: [info], trips, fallback: { code: "no-update-for-trip", text: "" } };
   }
+  // Row reasons below stay short: they repeat on every row. The operator's general notes (noRealtimeReason)
+  // are in coverage_report, not on each row.
   if (op.resolution?.stopMatchByCode) {
     // One request per (code, stop): an operator may run several stop-level feeds whose stop codes overlap
     // (the feed is chosen by stop id); identical (feed, code) answers are only counted once below.
@@ -88,7 +92,7 @@ async function operatorLive(ctx: RequestContext, op: OperatorConfig, family: Sto
       if (s.stopCode && stopOperatorIds(ctx.deps.region, ctx.deps.store, s).has(op.id)) pairs.set(s.stopId, { code: s.stopCode, stopId: s.stopId });
     }
     if (pairs.size === 0) {
-      return { ...base, fallback: { code: "no-stop-code", text: `This stop has no code for ${op.name}'s stop-level live source. ${op.noRealtimeReason ?? ""}`.trim() } };
+      return { ...base, fallback: { code: "no-stop-code", text: `This stop has no code for ${op.name}'s stop-level live source; its times are scheduled, not known to be on time.` } };
     }
     const familyIds = new Set(family.map((s) => s.stopId));
     const lineNames = new Set(routes.filter((r) => operatorOf(ctx.deps.region, r.routeId, ctx.deps.store)?.id === op.id).map((r) => r.shortName));
@@ -143,10 +147,10 @@ async function operatorLive(ctx: RequestContext, op: OperatorConfig, family: Sto
     live.sort((a, b) => (a.secondsToArrival ?? Infinity) - (b.secondsToArrival ?? Infinity));
     const noPrediction = {
       code: "no-matching-live-predictions",
-      text: `The live source returned no prediction for this line here${unmatched ? ` (${unmatched} prediction(s) could not be tied to this stop/line and are not shown)` : ""}. ${op.noRealtimeReason ?? ""}`.trim(),
+      text: `The live source returned no prediction for this line here${unmatched ? ` (${unmatched} prediction(s) could not be tied to this stop/line and are not shown)` : ""}; its times are scheduled, not known to be on time.`,
     };
     const why = (x: RtSnapshot<RtStopArrival>) =>
-      x.coverage === "live" ? noPrediction : { code: x.note.reason ?? "no-live-data", text: `No live data: ${x.note.detail} ${op.noRealtimeReason ?? ""}`.trim() };
+      x.coverage === "live" ? noPrediction : { code: x.note.reason ?? "no-live-data", text: `No live data: ${x.note.detail}` };
     // Each platform's own answer explains its rows: one platform's failure says nothing about another's.
     const perStop = new Map(fetched.map(({ p, s }) => [p.stopId, why(s)]));
     const failed = snaps.find((s) => s.coverage !== "live");
@@ -500,17 +504,28 @@ export function boardSummary(
     return rows.length ? `for the ${rows.map((r) => `${r.routeShortName ?? r.routeId} ${r.scheduledLocal}`).join(", ")} departure${rows.length === 1 ? "" : "s"} only` : trainsOn(a.serviceDates);
   };
   // Only alerts from a live snapshot are presented as current; the rest are qualified.
+  // One brief entry per alert (header, effect, lines); the full text stays in alerts[] (and service_alerts).
   // Whitespace collapsed: a quoted alert must not split the summary into paragraphs (and bury what follows).
-  const text = (a: StopAlert) => `${quoteAlert(a.header, a.description)}${a.tripSpecific ? ` (${tripNames(a)})` : ""}`;
+  const lineNames = (a: StopAlert) => [
+    ...new Set(a.matchedBy.flatMap((m) => (m.startsWith("route:") ? [m.slice(6).split("@")[0]!] : [])).map((id) => core.routes.get(id)?.shortName ?? id)),
+  ];
+  const text = (a: StopAlert) => {
+    const bits = [a.effect ? a.effect.toLowerCase().replace(/_/g, " ") : null, lineNames(a).length ? `lines ${lineNames(a).join(", ")}` : null, a.tripSpecific ? tripNames(a) : null];
+    const known = bits.filter(Boolean);
+    // The header alone; a header-less alert is quoted by its description (its only text).
+    return `${quoteAlert(a.header, a.header ? null : a.description)}${known.length ? ` (${known.join("; ")})` : ""}`;
+  };
+  const list = (xs: StopAlert[]) =>
+    `${xs.slice(0, ALERT_BRIEF_MAX).map(text).join("; ")}${xs.length > ALERT_BRIEF_MAX ? `; and ${xs.length - ALERT_BRIEF_MAX} more` : ""} (full text in alerts[])`;
   const current = alerts.filter((a) => a.snapshotCoverage === "live");
   const unverified = alerts.filter((a) => a.snapshotCoverage !== "live");
   if (current.length) {
     const replay = current.some((a) => isReplay(deps.region, a.operatorId)) ? ` ${REPLAY_LABEL}` : "";
     const alertAges = [...new Set(alertFeeds.filter((f) => f.coverage === "live" && f.alerts.length).map((f) => freshness(f.provenance, now)).filter((x) => x !== null))];
-    parts.push(`${current.length} alert(s) affect this stop or its lines${replay}${alertAges.length ? ` (alert snapshot ${alertAges.join(", ")})` : ""}: ${text(current[0]!)}.`);
+    parts.push(`${current.length} alert(s) affect this stop or its lines${replay}${alertAges.length ? ` (alert snapshot ${alertAges.join(", ")})` : ""}: ${list(current)}.`);
   }
   if (unverified.length) {
-    parts.push(`${unverified.length} alert(s) come from an alert snapshot not reliable as current (stale or unverifiable) and are listed for reference only, e.g. ${text(unverified[0]!)}.`);
+    parts.push(`${unverified.length} alert(s) come from an alert snapshot not reliable as current (stale or unverifiable) and are listed for reference only: ${list(unverified)}.`);
   }
   // Not placed here; qualified like located alerts when their snapshot is not live.
   const ref = (xs: StopAlert[]) => {
@@ -520,10 +535,10 @@ export function boardSummary(
   const located = unlocated.filter((a) => !namesNothing(a));
   const unnamed = unlocated.filter(namesNothing);
   if (located.length) {
-    parts.push(`${located.length} alert(s) on a line here name a stop that could not be located in the timetable data, or a train that could not be identified in it (not placed at this stop)${ref(located)}, e.g. ${text(located[0]!)}.`);
+    parts.push(`${located.length} alert(s) on a line here name a stop that could not be located in the timetable data, or a train that could not be identified in it (not placed at this stop)${ref(located)}: ${list(located)}.`);
   }
   if (unnamed.length) {
-    parts.push(`${unnamed.length} alert(s) name no line and no stop (e.g. a network-wide notice) and may apply here (not placed at this stop)${ref(unnamed)}, e.g. ${text(unnamed[0]!)}.`);
+    parts.push(`${unnamed.length} alert(s) name no line and no stop (e.g. a network-wide notice) and may apply here (not placed at this stop)${ref(unnamed)}: ${list(unnamed)}.`);
   }
   // An alert feed that is not live was not (reliably) checked: never let silence read as "no alerts".
   for (const f of alertFeeds.filter((x) => x.coverage !== "live")) {

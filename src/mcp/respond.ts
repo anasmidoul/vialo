@@ -6,10 +6,19 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { UserFacingError } from "../core/types.js";
 
+/**
+ * The text block, for clients that read only text: the summary as prose, then every other field of the
+ * structured result as compact JSON (the summary is not repeated inside it; structuredContent keeps it).
+ */
+export function textOf(structured: Record<string, unknown>): string {
+  const { summary, ...rest } = structured;
+  return `${typeof summary === "string" ? summary : ""}\n\n${JSON.stringify(rest)}`;
+}
+
 export function ok(summary: string, data: Record<string, unknown>): CallToolResult {
   const structured = { summary, ...data };
   return {
-    content: [{ type: "text", text: `${summary}\n\n${JSON.stringify(structured, null, 2)}` }],
+    content: [{ type: "text", text: textOf(structured) }],
     structuredContent: structured,
   };
 }
@@ -17,7 +26,7 @@ export function ok(summary: string, data: Record<string, unknown>): CallToolResu
 export function failure(code: string, message: string, extra: Record<string, unknown> = {}): CallToolResult {
   const structured = { summary: message, error: { code, message }, ...extra };
   return {
-    content: [{ type: "text", text: `${message}\n\n${JSON.stringify(structured, null, 2)}` }],
+    content: [{ type: "text", text: textOf(structured) }],
     structuredContent: structured,
     isError: true,
   };
