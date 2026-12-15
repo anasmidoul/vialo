@@ -261,6 +261,10 @@ export function recommendTitle(engine: FareEngine, pattern: TravelPattern): Reco
 
   // Cost every option; keep the cheapest product per (title, category).
   const excluded: Recommendation["excluded"] = [];
+  for (const b of match.notValidAtStations ?? []) {
+    if (b.withheld || excluded.some((e) => e.fareProductId === b.fareProductId)) continue;
+    excluded.push({ fareProductId: b.fareProductId, title: b.name ?? b.fareProductId, reason: `not valid to enter or exit ${b.stations.join(" and ")}` });
+  }
   const cost = (opts: ProductOption[]): Costed[] => {
     const best = new Map<string, Costed>();
     for (const opt of opts) {
