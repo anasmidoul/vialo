@@ -10,6 +10,11 @@
  *    an entry both sides use the departure delay the vehicle left with (fallback arrivalDelay).
  *    Entries with both delays null carry no information and are ignored. Upstream of the first
  *    usable entry there is no prediction: times stay scheduled and are flagged as such;
+ *  - a carried-forward delay never puts a stop after the next entry's predicted time: when carrying
+ *    it would (the feed's later prediction says the vehicle catches up), the stops between the two
+ *    entries are interpolated along the timetable instead (still an estimate, see boundedCarry);
+ *  - order: a trip's connections are kept in stop-sequence order among equal times, and the router
+ *    never alights a trip at a stop before the one it boarded at (csa.ts), whatever the feed says;
  *  - skipped stops: the vehicle passes but riders cannot board/alight. The two connections around
  *    a skipped stop are merged into one (prev → next) so riders already aboard ride through;
  *  - trips absent from the overlay keep scheduled times and are labelled scheduled-only later.
@@ -18,7 +23,7 @@
  * with live state are re-sorted (k log k) and merged back in one linear pass.
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
-import type { ConnectionBatch, StaticStore } from "../store/types.js";
+import type { ConnectionBatch, StaticStore, StopTimeRow } from "../store/types.js";
 
 /** Bit flags on RoutingConnections.rtFlags. */
 export const RT_DEP_PREDICTED = 1;
@@ -80,8 +85,17 @@ export const ESTIMATE_REASON: Record<Exclude<DelayBasis, "exact">, string> = {
   "carried-forward": "carried-forward-from-earlier-stop",
 };
 
-/** Delay and its basis for a given stop_sequence and side, or null if no entry applies. */
-export function delayDetail(state: TripRealtimeState, seq: number, side: "dep" | "arr"): { delay: number; basis: DelayBasis } | null {
+/**
+ * Delay and its basis for a given stop_sequence and side, or null if no entry applies. With the
+ * trip's stop times (`rows`), a carried-forward delay is bounded by the next entry (boundedCarry);
+ * without them it is the plain GTFS-RT propagation (callers that only need the basis).
+ */
+export function delayDetail(
+  state: TripRealtimeState,
+  seq: number,
+  side: "dep" | "arr",
+  rows?: readonly StopTimeRow[],
+): { delay: number; basis: DelayBasis } | null {
   for (let i = state.delays.length - 1; i >= 0; i--) {
     const e = state.delays[i]!;
     if (e.stopSequence > seq) continue;
@@ -93,14 +107,52 @@ export function delayDetail(state: TripRealtimeState, seq: number, side: "dep" |
       continue;
     }
     const d = e.departureDelay ?? e.arrivalDelay;
-    if (d !== null) return { delay: d, basis: "carried-forward" };
+    if (d !== null) return { delay: rows ? boundedCarry(state, i, d, seq, side, rows) : d, basis: "carried-forward" };
   }
   return null;
 }
 
+/**
+ * The delay of entry `from` (value `d`) carried to stop `seq`, kept consistent with the next entry
+ * that has a delay. GTFS-RT propagates a delay downstream until the next update, but a feed can say
+ * a vehicle is 17 min late at one stop and on time a few stops later (it catches up, or the early
+ * prediction is old). Carrying the 17 min then puts the stops in between AFTER the later prediction,
+ * and a router can ride the trip backwards. So when carrying would put the last stop before the
+ * next entry later than that entry's predicted time, every stop between the two entries is
+ * interpolated along the timetable between the two predicted times instead. Either way the stops in
+ * the gap stay in order, at or after the earlier prediction and at or before the later one; exact
+ * predictions are never changed. Without such a conflict the plain carried delay is kept.
+ */
+function boundedCarry(state: TripRealtimeState, from: number, d: number, seq: number, side: "dep" | "arr", rows: readonly StopTimeRow[]): number {
+  let next: TripRealtimeState["delays"][number] | undefined;
+  let dn: number | null = null;
+  for (let j = from + 1; j < state.delays.length && dn === null; j++) {
+    next = state.delays[j]!;
+    dn = next.arrivalDelay ?? next.departureDelay;
+  }
+  if (!next || dn === null) return d; // nothing downstream: plain propagation
+  const p = state.delays[from]!.stopSequence;
+  const n = next.stopSequence;
+  let rowP: StopTimeRow | undefined, rowN: StopTimeRow | undefined, rowK: StopTimeRow | undefined, last: StopTimeRow | undefined;
+  for (const r of rows) {
+    if (r.stopSequence === p) rowP = r;
+    else if (r.stopSequence === n) rowN = r;
+    if (r.stopSequence === seq) rowK = r;
+    if (r.stopSequence > p && r.stopSequence < n && (!last || r.stopSequence > last.stopSequence)) last = r;
+  }
+  if (!rowP || !rowN || !rowK || !last) return d;
+  const tP = rowP.departureSeconds + d;
+  const tN = Math.max(rowN.arrivalSeconds + dn, tP); // a feed going backwards between entries: hold at tP
+  if (Math.max(last.arrivalSeconds, last.departureSeconds) + d <= tN) return d;
+  const sK = side === "dep" ? rowK.departureSeconds : rowK.arrivalSeconds;
+  const span = rowN.arrivalSeconds - rowP.departureSeconds;
+  const t = span > 0 ? tP + Math.round(((sK - rowP.departureSeconds) * (tN - tP)) / span) : tN;
+  return Math.min(Math.max(t, tP), tN) - sK;
+}
+
 /** Delay for a given stop_sequence and side, or null if no entry applies. */
-export function delayAt(state: TripRealtimeState, seq: number, side: "dep" | "arr"): number | null {
-  return delayDetail(state, seq, side)?.delay ?? null;
+export function delayAt(state: TripRealtimeState, seq: number, side: "dep" | "arr", rows?: readonly StopTimeRow[]): number | null {
+  return delayDetail(state, seq, side, rows)?.delay ?? null;
 }
 
 interface Tmp {
@@ -196,10 +248,8 @@ export function buildConnections(
       continue;
     }
     idxs.sort((a, b) => (batch.depSeq[a] as number) - (batch.depSeq[b] as number));
-    const seqs = store
-      .tripStopTimes(store.tripIdOf(t))
-      .map((s) => s.stopSequence)
-      .sort((a, b) => a - b);
+    const rows = store.tripStopTimes(store.tripIdOf(t));
+    const seqs = rows.map((s) => s.stopSequence).sort((a, b) => a - b);
     const nextSeq = (seq: number, fallback: number): number => {
       const k = seqs.indexOf(seq);
       return k >= 0 && k + 1 < seqs.length ? (seqs[k + 1] as number) : fallback;
@@ -212,8 +262,8 @@ export function buildConnections(
       const nextIdx = idxs[j + 1];
       const depSeq = batch.depSeq[i] as number;
       const arrSeq = nextSeq(depSeq, nextIdx !== undefined ? (batch.depSeq[nextIdx] as number) : -1);
-      const dd = delayAt(st, depSeq, "dep");
-      const ad = arrSeq >= 0 ? delayAt(st, arrSeq, "arr") : null;
+      const dd = delayAt(st, depSeq, "dep", rows);
+      const ad = arrSeq >= 0 ? delayAt(st, arrSeq, "arr", rows) : null;
       if ((dd !== null && dd !== 0) || (ad !== null && ad !== 0)) shifted = true;
       const schedDep = batch.depTime[i] as number;
       const schedArr = batch.arrTime[i] as number;
@@ -249,7 +299,8 @@ export function buildConnections(
     }
     if (shifted) stats.tripsShifted++;
   }
-  affected.sort((a, b) => a.depTime - b.depTime);
+  // Ties keep a trip's connections in stop order (estimates can give several stops the same time).
+  affected.sort((a, b) => a.depTime - b.depTime || a.trip - b.trip || a.depSeq - b.depSeq);
 
   // Linear merge of the two sorted streams.
   const n = unaffected.length + affected.length;
