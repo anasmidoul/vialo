@@ -516,7 +516,10 @@ export function operatorCoverages(core: BoardCore): OperatorCoverage[] {
   ];
 }
 
-/** Short reason, once per operator, for rows that are not live (row-level detail stays in statusReason). */
+/** An alert not from a current snapshot is quoted briefly on a board; its full text stays in alerts[] (structuredContent). */
+const ALERT_BOARD_QUOTE_MAX = 140;
+
+/** Short reason a departure is not live, named per line in the summary (row-level detail stays in statusReason). */
 const WHY_NOT_LIVE: Record<string, string> = {
   "unknown-operator": "no live source",
   "operator-has-no-realtime": "no live source",
@@ -530,6 +533,7 @@ const WHY_NOT_LIVE: Record<string, string> = {
   "trip-update-stale": "the feed's update for the trip is too old",
   "stale-feed": "live feed too old",
   "fetch-failed": "live feed unavailable",
+  "clock-skew": "live feed timestamped ahead of this server's clock",
   "decode-failed": "live feed unreadable",
   "invalid-credentials": "live data rejected the server's credentials",
   "auth-rejected": "live data rejected the server's credentials",
@@ -572,7 +576,8 @@ export function boardSummary(
   for (const r of core.rows) {
     if (r.reasonCode === "live-listed-separately") continue; // its stop-level live prediction is listed instead
     const line = `${tag(r.operatorId, r.routeId)} ${r.routeShortName ?? r.routeId}${r.destination ? ` → ${r.destination}` : ""}`.trim();
-    const via = r.via ? ` (via ${r.via.name} ${r.via.scheduledLocal})` : "";
+    // The place asked for, with the time there; just the time when it is the destination itself.
+    const via = r.via ? (r.via.name === r.destination ? ` (there ${r.via.scheduledLocal})` : ` (via ${r.via.name} ${r.via.scheduledLocal})`) : "";
     const canceled = r.status === "canceled" || r.status === "canceled-at-this-stop";
     // A delay under a minute is not worth a rider's attention; the exact seconds stay in delaySeconds.
     const late = r.delaySeconds !== null && Math.abs(r.delaySeconds) >= 60 ? fmtDelay(r.delaySeconds) : null;
@@ -581,7 +586,7 @@ export function boardSummary(
       r.dataStatus === "EN TIEMPO REAL" && liveBits.length
         ? ` (${liveBits.join(", ")}, timetable ${r.scheduledLocal})`
         : r.dataStatus === "ESTIMACIÓN EN VIVO"
-          ? ` (${late ? `${late} ` : "on time "}per a live update earlier on the route; timetable ${r.scheduledLocal})`
+          ? ` (${late ?? "on time"} at an earlier stop; timetable ${r.scheduledLocal})`
           : "";
     const platform = r.platformChanged ? ` — platform changed (now ${r.livePlatformStopId})` : "";
     items.push({
@@ -612,26 +617,38 @@ export function boardSummary(
   for (const k of new Set(items.map((i) => i.opKey))) if (!shown.some((i) => i.opKey === k)) shown.push(items.find((i) => i.opKey === k)!);
   shown.sort((x, y) => x.epoch - y.epoch);
 
-  // Once per operator shown: where its live times come from (feed age), and why its other times are not live.
-  const status: string[] = [];
-  for (const k of new Set(shown.map((i) => i.opKey))) {
-    const mine = shown.filter((i) => i.opKey === k);
-    const rows = mine.map((i) => i.row).filter((r): r is BoardRow => r !== null);
-    const label = k === UNCONFIGURED ? [...new Set(rows.map((r) => tag(null, r.routeId)))].join(", ") : shortOp(name(k));
-    const isLive = (i: Item) => i.row === null || i.row.dataStatus === "EN TIEMPO REAL" || i.row.dataStatus === "ESTIMACIÓN EN VIVO";
-    const live = mine.some(isLive);
-    const ol = core.operators.get(k);
-    const prov = ol?.liveProvenance;
-    const age = prov ? freshness(prov, now) : ages.get(k) != null ? `${ages.get(k)} s old` : null;
-    const reason = (code: string | null) => `${WHY_NOT_LIVE[code ?? ""] ?? (code ? `no reliable live data (${code})` : "no live data")}${code === "stale-feed" && age ? ` (${age})` : ""}`;
-    const why = [...new Set(rows.filter((r) => r.dataStatus === "HORARIO" || r.dataStatus === "SIN DATOS EN TIEMPO REAL").map((r) => `${r.dataStatus} = ${reason(r.reasonCode)}`))];
-    const replay = live && isReplay(deps.region, k) ? ` ${REPLAY_LABEL}` : "";
-    // Lines of a live operator that have no live time at all in the window, shown or not: say so rather than imply coverage.
-    const opItems = items.filter((i) => i.opKey === k);
-    const dark = live ? [...new Set(opItems.map((i) => i.line))].filter((l) => l && !opItems.some((i) => i.line === l && isLive(i))) : [];
-    const darkNote = dark.length ? `no live time for ${dark.slice(0, 6).join(", ")}${dark.length > 6 ? ", …" : ""}` : null;
-    status.push(`${label}: ${[live ? `live feed${age ? ` ${age}` : ""}${replay}` : null, darkNote, ...why].filter(Boolean).join("; ")}.`);
+  // Why departures have no live time, per line (never one status for a whole operator): the lines shown
+  // without one, and lines here with no live time at all in the window (shown or not). Then feed ages.
+  const isLive = (i: Item) => i.row === null || i.row.dataStatus === "EN TIEMPO REAL" || i.row.dataStatus === "ESTIMACIÓN EN VIVO";
+  const opLabel = (i: Item) => (i.opKey === UNCONFIGURED ? tag(null, i.row!.routeId) : shortOp(name(i.opKey)));
+  const ageOf = (k: string) => {
+    const prov = core.operators.get(k)?.liveProvenance;
+    return prov ? freshness(prov, now) : ages.get(k) != null ? `${ages.get(k)} s old` : null;
+  };
+  const reason = (i: Item) => {
+    const code = i.row!.reasonCode;
+    const age = code === "stale-feed" ? ageOf(i.opKey) : null;
+    return `${WHY_NOT_LIVE[code ?? ""] ?? (code ? `no reliable live data: ${code}` : "no live data")}${age ? `: ${age}` : ""}`;
+  };
+  const shownOps = new Set(shown.map((i) => i.opKey));
+  const notLive = new Map<string, Map<string, Set<string>>>(); // reason → operator → lines
+  for (const i of items) {
+    if (isLive(i) || !shownOps.has(i.opKey)) continue;
+    const opItems = items.filter((j) => j.opKey === i.opKey);
+    if (!shown.includes(i) && opItems.some((j) => j.line === i.line && isLive(j))) continue; // this line has live times
+    const byOp = notLive.get(reason(i)) ?? new Map<string, Set<string>>();
+    notLive.set(reason(i), byOp);
+    byOp.set(opLabel(i), (byOp.get(opLabel(i)) ?? new Set()).add(i.line));
   }
+  const cap = (xs: string[]) => `${xs.slice(0, 6).join(", ")}${xs.length > 6 ? ", …" : ""}`;
+  const whyLines = [...notLive].map(([why, byOp]) => `${[...byOp].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; ")} (${why})`);
+  const feedAges = [...shownOps]
+    .filter((k) => shown.some((i) => i.opKey === k && isLive(i)) && ageOf(k))
+    .map((k) => `${shortOp(name(k))} ${ageOf(k)}${isReplay(deps.region, k) ? ` ${REPLAY_LABEL}` : ""}`);
+  const status = [
+    ...(whyLines.length ? [`Not live: ${whyLines.join("; ")}.`] : []),
+    ...(feedAges.length ? [`Live feed: ${feedAges.join("; ")}.`] : []),
+  ];
 
   const head: string[] = [];
   if (shown.length === 0) {
@@ -672,9 +689,9 @@ export function boardSummary(
     const bits = [a.effect ? a.effect.toLowerCase().replace(/_/g, " ") : null, lineNames(a).length ? `lines ${lineNames(a).join(", ")}` : null, a.tripSpecific ? tripNames(a) : null];
     const known = bits.filter(Boolean);
     // The header alone; a header-less alert is quoted by its description (its only text).
-    return `${quoteAlert(a.header, a.header ? null : a.description)}${known.length ? ` (${known.join("; ")})` : ""}`;
+    return `${quoteAlert(a.header, a.header ? null : a.description, a.snapshotCoverage === "live" ? undefined : ALERT_BOARD_QUOTE_MAX)}${known.length ? ` (${known.join("; ")})` : ""}`;
   };
-  const list = (xs: StopAlert[], max = ALERT_BRIEF_MAX) => `${xs.slice(0, max).map(text).join("; ")}${xs.length > max ? `; and ${xs.length - max} more` : ""} (full text in alerts[])`;
+  const list = (xs: StopAlert[], max = ALERT_BRIEF_MAX) => `${xs.slice(0, max).map(text).join("; ")}${xs.length > max ? `; and ${xs.length - max} more` : ""}`;
   const current = alerts.filter((a) => a.snapshotCoverage === "live");
   const unverified = alerts.filter((a) => a.snapshotCoverage !== "live");
   if (current.length) {
@@ -683,33 +700,33 @@ export function boardSummary(
     parts.push(`${current.length} alert(s) affect this stop or its lines${replay}${alertAges.length ? ` (alert snapshot ${alertAges.join(", ")})` : ""}: ${list(current)}.`);
   }
   if (unverified.length) {
-    parts.push(`${unverified.length} alert(s) come from an alert snapshot not reliable as current (stale or unverifiable) and are listed for reference only: ${list(unverified, 2)}.`);
+    parts.push(`${unverified.length} alert(s) from a snapshot that is not current (not verified): ${list(unverified, 1)}.`);
   }
   // Not placed here; qualified like located alerts when their snapshot is not live.
   const ref = (xs: StopAlert[]) => {
     const n = xs.filter((a) => a.snapshotCoverage !== "live").length;
-    return n === 0 ? "" : `; ${n === xs.length ? "" : `${n} of them `}from an alert snapshot not reliable as current (stale or unverifiable), listed for reference only`;
+    return n === 0 ? "" : `; ${n === xs.length ? "" : `${n} of them `}from a snapshot that is not current (not verified)`;
   };
   const located = unlocated.filter((a) => !namesNothing(a));
   const unnamed = unlocated.filter(namesNothing);
   if (located.length) {
-    parts.push(`${located.length} alert(s) on a line here name a stop that could not be located in the timetable data, or a train that could not be identified in it (not placed at this stop)${ref(located)}: ${list(located)}.`);
+    parts.push(`${located.length} alert(s) on a line here name a stop or train not found in the timetable (not placed at this stop)${ref(located)}: ${list(located)}.`);
   }
   if (unnamed.length) {
-    parts.push(`${unnamed.length} alert(s) name no line and no stop (e.g. a network-wide notice) and may apply here (not placed at this stop)${ref(unnamed)}: ${list(unnamed)}.`);
+    parts.push(`${unnamed.length} network-wide alert(s) (no line or stop named) may apply here${ref(unnamed)}: ${list(unnamed)}.`);
   }
   // An alert feed that is not live was not (reliably) checked: never let silence read as "no alerts".
   // One sentence for all of them (it used to repeat per feed).
-  const unchecked = [...new Map(alertFeeds.filter((x) => x.coverage !== "live").map((f) => [shortOp(f.name), `${shortOp(f.name)} (${f.coverage === "no-data" ? "unavailable" : "not reliable as live"}: ${f.reason ?? f.coverage})`])).values()];
-  if (unchecked.length) parts.push(`Alerts not checked live for ${unchecked.join(", ")}: no alert listed does not mean there are none.`);
+  const unchecked = [...new Map(alertFeeds.filter((x) => x.coverage !== "live").map((f) => [shortOp(f.name), `${shortOp(f.name)} (${f.coverage === "no-data" ? "unavailable" : "not current"})`])).values()];
+  if (unchecked.length) parts.push(`Alerts not checked live for ${unchecked.join(", ")}: none listed does not mean there are none.`);
   return [
     `${stopName}:`,
     ...notes,
     ...head,
     ...shown.map((i) => `- ${i.text}`),
-    ...(more > 0 ? [`(${more} more in departures[])`] : []),
+    ...(more > 0 ? [`(${more} more in the next ${opts.windowMinutes ?? 60} min)`] : []),
     ...tail,
-    ...(status.length ? [status.join(" ")] : []),
+    ...status,
     ...(parts.length ? [parts.join(" ")] : []),
   ].join("\n");
 }

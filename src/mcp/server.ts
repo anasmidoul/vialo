@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { withAttribution } from "./attribution.js";
+import { briefView } from "./brief.js";
 import type { AppContext } from "./context.js";
 import { registerCoverageTools } from "./tools/coverage.js";
 import { registerDisruptionTools } from "./tools/disruption.js";
@@ -10,7 +11,7 @@ import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
-fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail.
+fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: ids and credits only, unless detail "full").
 How to answer:
 - Be brief: the answer first, no introduction, no general explanation of operators or sources. Departures one per line as the summary gives them: for "how long until…" minutes first ("11 min — L77 → Gavà Mar · 22:25 · EN TIEMPO REAL"); for "when does it pass…" the clock time first ("22:25 (in 11 min) — L77 → Gavà Mar · EN TIEMPO REAL"). Give more departures only when asked or useful.
 - Keep each time's label next to it: EN TIEMPO REAL (live prediction), ESTIMACIÓN EN VIVO (estimate from a live delay earlier on the route), HORARIO (timetable only), SIN DATOS EN TIEMPO REAL (no reliable live data: timetable time, not known to be on time). Never call a HORARIO or SIN DATOS time live, on time or confirmed. Translate a label only when replying in another language.
@@ -71,7 +72,7 @@ function leaseEveryTool(server: McpServer, ctx: AppContext): void {
         const signal = extra && extra.signal instanceof AbortSignal ? extra.signal : undefined;
         return ctx.runLeased(async () => {
           const result = (await (handler as (...x: unknown[]) => unknown)(...args)) as CallToolResult;
-          return withAttribution(ctx.region, result, storeFeedIds(ctx));
+          return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0]));
         }, { signal });
       };
     }

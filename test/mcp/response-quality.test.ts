@@ -10,6 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AppContext } from "../../src/mcp/context.js";
 import { createServer } from "../../src/mcp/server.js";
+import { briefView } from "../../src/mcp/brief.js";
 import { textOf } from "../../src/mcp/respond.js";
 import { tmbPreflight } from "../../src/realtime/adapters/tmb-common.js";
 import { catalonia } from "../../src/regions/catalonia.js";
@@ -41,9 +42,10 @@ const call = async (name: string, args: Record<string, unknown> = {}) => {
 describe("text block", () => {
   it.each([
     ["plan_journey", PLAN],
-    ["stop_board", { stop_id: "ROD_71802" }],
+    ["stop_board", { stop_id: "ROD_71802", detail: "full" }],
     ["coverage_report", {}],
-    ["stop_board", { stop_id: "NOPE" }],
+    ["stop_board", { stop_id: "NOPE", detail: "full" }],
+    ["resolve_stop", { query: "Passeig de Gràcia", detail: "full" }],
     ["plan_journey", { ...PLAN, date: "2026-02-30" }],
   ] as const)("%s %j: one block = the summary, then compact JSON of every other field (attribution included)", async (tool, args) => {
     const { s, text, blocks } = await call(tool, args);
@@ -137,6 +139,22 @@ describe("no server-setup instructions in rider-facing text", () => {
     expect(!pre.ok && pre.detail).toBe("TMB metro arrivals: live data is not enabled on this server (no TMB developer key configured), so TMB times are scheduled.");
   });
 
+  it.each([
+    ["stop_board", { stop_id: "ROD_71802" }],
+    ["stop_board", { stop_id: "NOPE" }],
+    ["resolve_stop", { query: "Passeig de Gràcia" }],
+  ] as const)("%s %j by default: the summary, then only ids, counts and credits (brief.ts); structuredContent keeps every field", async (tool, args) => {
+    const { s, text } = await call(tool, args);
+    expect(text).toBe(textOf(s, briefView(tool, args)));
+    const json = JSON.parse(text.slice((s.summary as string).length + 2)) as Structured;
+    expect(json.attribution).toEqual(s.attribution);
+    expect(text.length).toBeLessThanOrEqual(textOf(s).length); // never longer than the full text
+    if (tool === "stop_board" && s.status === "ok") {
+      expect(json).not.toHaveProperty("departures");
+      expect(json).not.toHaveProperty("perOperator");
+      expect(text.length).toBeLessThan(textOf(s).length / 3);
+    }
+  });
   it.each([["plan_journey", PLAN], ["stop_board", { stop_id: "ROD_71802" }], ["nearby", { lat: 41.387, lon: 2.17, location_consent: true }], ["service_alerts", { stop_id: "ROD_71802" }]] as const)(
     "%s: no env var names or registration URL anywhere in the answer",
     async (tool, args) => {
@@ -151,7 +169,7 @@ describe("stop_board alerts and monitored fields", () => {
     const { s } = await call("stop_board", { stop_id: "ROD_71802" });
     const alerts = s.alerts as Structured[];
     expect(alerts.length).toBeGreaterThan(0);
-    expect(s.summary).toContain("(full text in alerts[])");
+    // Header-less alerts are quoted by description, and only alerts from a current snapshot in full.
     for (const a of alerts.slice(0, 5)) expect(s.summary).toContain((a.header ?? a.description).replace(/\s+/g, " ").trim().slice(0, 60));
     if (alerts.length > 5) expect(s.summary).toContain(`and ${alerts.length - 5} more`);
     expect(alerts.every((a) => "description" in a && "url" in a && "effect" in a && "matchedBy" in a)).toBe(true);

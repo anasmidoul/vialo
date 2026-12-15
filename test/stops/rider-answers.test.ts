@@ -116,12 +116,13 @@ describe("1. 'parada 000276, ¿cuánto falta para el próximo bus en tiempo real
     expect(lines(b)).toEqual([
       "- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO",
       "- 22 min — AMB L77 → Gavà Mar · 22:52 · EN TIEMPO REAL (+29 min, timetable 22:23)",
-      "- 25 min — AMB L77 → Gavà Mar · 22:55 · ESTIMACIÓN EN VIVO (+2 min per a live update earlier on the route; timetable 22:53)",
+      "- 25 min — AMB L77 → Gavà Mar · 22:55 · ESTIMACIÓN EN VIVO (+2 min at an earlier stop; timetable 22:53)",
     ]);
     expect(b.summary.split("\n")[0]).toBe("Centre Miquel Martí i Pol [AMB_000276 + TMB_2.276.691697]:");
-    expect(b.summary).toContain("TMB: HORARIO = live data not configured on this server.");
-    // L46 is not in AMB's feed: the rider is told, although its departure is not among the three shown.
-    expect(b.summary).toContain("AMB: live feed 20 s old; no live time for L46.");
+    // Why each line is not live, per line (L46 is not among the three shown, but has no live time at all),
+    // never one status for the whole operator; then the age of the feed the live times come from.
+    expect(b.summary).toContain("Not live: TMB 78 (live data not configured on this server); AMB L46 (trip not in the live feed).");
+    expect(b.summary).toContain("Live feed: AMB 20 s old.");
     // Concise: no intro, no operator essay, no source list; short.
     expect(b.summary.length).toBeLessThan(600);
     expect(b.summary).not.toMatch(/Sources|publishes live updates|Live data not usable/);
@@ -143,7 +144,8 @@ describe("2. '¿Cuál es el próximo bus en la parada 000286?'", () => {
     ]);
     // Three lines by default, plus nothing else: AMB is already among them.
     expect(lines(b)).toHaveLength(3);
-    expect(b.summary).toContain("(2 more in departures[])");
+    expect(b.summary).toContain("(2 more in the next 60 min)");
+    expect(b.summary).toContain("Not live: TMB 22, 24 (live data not configured on this server).");
   });
 });
 
@@ -173,7 +175,9 @@ describe("4. 'Plaça Espanya, FGC, ¿cuándo pasa el próximo tren para Cornell�
       ["FGC_S8_1", "Cornellà Riera", "23:15", "HORARIO"],
     ]);
     expect(lines(b)[0]).toBe("- 15 min — FGC L8 → Molí Nou - Ciutat Cooperativa (via Cornellà Riera 23:00) · 22:45 · HORARIO");
-    expect(b.summary).toContain("FGC: HORARIO = live data switched off on this server.");
+    // S8 ends at Cornellà Riera: its time there, without repeating the name.
+    expect(lines(b)[1]).toBe("- 30 min — FGC S8 → Cornellà Riera (there 23:15) · 23:00 · HORARIO");
+    expect(b.summary).toContain("Not live: FGC L8, S8 (live data switched off on this server).");
     expect(b.summary).not.toMatch(/EN TIEMPO REAL|ESTIMACIÓN/);
   });
 
@@ -210,7 +214,8 @@ describe("6. stale feed: never presented as live", () => {
     expect(b.departures.filter((r) => r.operatorId === "amb").map((r) => r.dataStatus)).toEqual(["SIN DATOS EN TIEMPO REAL", "SIN DATOS EN TIEMPO REAL"]);
     expect(b.departures.every((r) => r.liveTime === null)).toBe(true);
     expect(b.summary).not.toMatch(/EN TIEMPO REAL \(|ESTIMACIÓN/);
-    expect(b.summary).toMatch(/AMB: SIN DATOS EN TIEMPO REAL = live feed too old \(/);
+    expect(b.summary).toContain("AMB N24 (live feed too old: 600 s old)");
+    expect(b.summary).not.toContain("Live feed:");
   });
 
   it("a fresh feed with an old update for the trip itself: that prediction is not used", async () => {
@@ -251,10 +256,10 @@ describe("8. no live data", () => {
   it("an operator without a live source is HORARIO; an AMB feed that fails is SIN DATOS EN TIEMPO REAL", async () => {
     const tcc = await board("TCC_13746");
     expect(tcc.departures.map((r) => r.dataStatus)).toEqual(["HORARIO"]);
-    expect(tcc.summary).toContain("HORARIO = no live source");
+    expect(tcc.summary).toContain("Not live: Synthetic TCC SL1 (no live source).");
     const down = await board("AMB_000286", { line: "N24" }, deps({ ambDown: true }));
     expect(down.departures.map((r) => r.dataStatus)).toEqual(["SIN DATOS EN TIEMPO REAL", "SIN DATOS EN TIEMPO REAL"]);
-    expect(down.summary).toContain("AMB: SIN DATOS EN TIEMPO REAL = live feed unavailable.");
+    expect(down.summary).toContain("Not live: AMB N24 (live feed unavailable).");
   });
 
   it("FGC (disabled) and TMB (no key) are never fetched", async () => {
@@ -262,6 +267,54 @@ describe("8. no live data", () => {
     await board("AMB_000286", {}, d);
     await board("FGC_PE", {}, d);
     expect(d.fetched.every((u) => u.includes("ambmobilitat.cat"))).toBe(true);
+  });
+});
+
+describe("stop identity: one physical stop, never two merged by mistake", () => {
+  // Each candidate's stop ids, sorted (store order is not meaningful here).
+  const poles = (q: string) =>
+    resolveStop(deps(), { query: q })
+      .candidates.map((c) => c.operatorStops.map((o) => o.stopId).sort().join("+"))
+      .sort();
+
+  it("the same code at two stops 20 m apart with unrelated names: two stops, the rider is asked", async () => {
+    const r = resolveStop(deps(), { query: "950" });
+    expect(r.status).toBe("ambiguous");
+    expect(poles("950")).toEqual(["GEN_PF9500", "SAB_9500"]);
+    expect((await board("SAB_9500")).stop?.platformIds).toEqual(["SAB_9500"]);
+  });
+
+  it("the same code and name 25 m apart: one stop published twice", () => {
+    expect(resolveStop(deps(), { query: "960" }).status).toBe("resolved");
+    expect(poles("960")).toEqual(["GEN_PF9600+SAB_9600"]);
+  });
+
+  it("different codes 2 m apart stay different stops", () => {
+    expect(poles("970")).toEqual(["SAB_9700"]);
+    expect(poles("971")).toEqual(["GEN_PF9700"]);
+  });
+
+  it("a platform is never merged with a bus stop that uses its code", async () => {
+    expect(poles("7001")).toEqual(["FGC_PE", "TMB_2.7001.1"]);
+    expect((await board("TMB_2.7001.1")).stop?.platformIds).toEqual(["TMB_2.7001.1"]);
+  });
+
+  it("codes equal up to leading zeros at different places: asked both ways, never picked", () => {
+    expect(resolveStop(deps(), { query: "0370" }).status).toBe("ambiguous");
+    expect(poles("0370")).toEqual(["AMB_000370+TMB_2.370.1", "SSI_15746"]);
+    expect(resolveStop(deps(), { query: "370" }).status).toBe("ambiguous");
+    expect(poles("370")).toEqual(["AMB_000370+TMB_2.370.1", "SSI_15746"]);
+    // The exact operator id resolves, and the padded code elsewhere is named for the rider to check.
+    const r = resolveStop(deps(), { query: "000370" });
+    expect(r.status).toBe("resolved");
+    expect(r.summary).toContain("Code 370 is also used by 1 other stop(s): Sant Josep - Claverol [SSI_15746]");
+  });
+
+  it("a bare id that two operators use is ambiguous", () => {
+    const r = resolveStop(deps(), { query: "001500" });
+    expect(r.status).toBe("ambiguous");
+    expect(r.candidates.map((c) => c.stopId).sort()).toEqual(["AMB_001500", "SAG_001500"]);
+    expect(r.summary).toContain("'001500' is the stop id of 2 different stops; not picking one.");
   });
 });
 
@@ -282,6 +335,65 @@ describe("through the MCP server: the new optional inputs reach the board", () =
     const t = await client.callTool({ name: "stop_board", arguments: { stop_id: "FGC_PE", towards: "Cornellà" } });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped structured tool output
     expect((t.structuredContent as any).departures.map((x: { tripId: string }) => x.tripId)).toEqual(["FGC_L8_1", "FGC_S8_1"]);
+    await client.close();
+  });
+
+  const mcp = async () => {
+    const f = feeds();
+    const mcpRegion = { ...region, attribution: (region.attribution ?? []).filter((x) => x.staticFeedIds.length === 0 || x.staticFeedIds.includes("atm")) };
+    const ctx = new AppContext({ region: mcpRegion, dataDir, now: () => NOW * 1000, realtime: { fetch: f.fetch, env: PROD_ENV } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(ctx).connect(a);
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(b);
+    return client;
+  };
+  const textOf = (r: Awaited<ReturnType<Client["callTool"]>>) => (r.content as Array<{ type: string; text: string }>)[0]!.text;
+
+  it("the text Claude reads is brief: summary first, then ids and credits only; every field stays in structuredContent", async () => {
+    const client = await mcp();
+    for (const [name, args] of [
+      ["stop_board", { stop_id: "AMB_000276" }],
+      ["resolve_stop", { query: "000276" }],
+    ] as const) {
+      const brief = await client.callTool({ name, arguments: args });
+      const full = await client.callTool({ name, arguments: { ...args, detail: "full" } });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped structured tool output
+      const s = brief.structuredContent as any;
+      // The data is the same; only the text differs (perOperator order follows feed cache state).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped structured tool output
+      const f = full.structuredContent as any;
+      for (const k of ["summary", "status", "stop", "departures", "alerts", "candidates", "suggestions", "attribution"]) expect(f[k]).toEqual(s[k]);
+      const [summary, json] = textOf(brief).split("\n\n");
+      expect(summary).toBe(s.summary);
+      const j = JSON.parse(json!);
+      expect(j.attribution).toEqual(s.attribution);
+      expect(j.detail).toMatch(/structuredContent has every field/);
+      expect(Object.keys(j)).not.toContain(name === "stop_board" ? "departures" : "message");
+      expect(textOf(brief).length).toBeLessThan(textOf(full).length);
+      if (name === "stop_board") expect(textOf(brief).length).toBeLessThan(1500);
+      // detail "full" restores the previous text: every field as JSON.
+      const { summary: _s, ...rest } = f;
+      expect(JSON.parse(textOf(full).split("\n\n")[1]!)).toEqual(rest);
+    }
+    const b = await client.callTool({ name: "stop_board", arguments: { stop_id: "AMB_000276" } });
+    expect(textOf(b).split("\n").slice(0, 2)).toEqual([
+      "Centre Miquel Martí i Pol [AMB_000276 + TMB_2.276.691697]:",
+      "- 14 min — TMB 78 → Sant Joan Despí · 22:44 · HORARIO",
+    ]);
+    await client.close();
+  });
+
+  it("tool list and input schemas only gained optional inputs", async () => {
+    const client = await mcp();
+    const tools = Object.fromEntries((await client.listTools()).tools.map((t) => [t.name, t.inputSchema as { properties: Record<string, unknown>; required?: string[] }]));
+    expect(Object.keys(tools).sort()).toEqual(
+      ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board"].sort(),
+    );
+    expect(Object.keys(tools.stop_board!.properties).sort()).toEqual(["detail", "limit", "line", "stop_id", "towards", "window_minutes"]);
+    expect(tools.stop_board!.required).toEqual(["stop_id"]);
+    expect(Object.keys(tools.resolve_stop!.properties).sort()).toEqual(["detail", "operator_id", "query"]);
+    expect(tools.resolve_stop!.required).toEqual(["query"]);
     await client.close();
   });
 });
