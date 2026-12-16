@@ -28,6 +28,12 @@ import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
 
 const BATCH_ROWS = 25_000;
 /** Cap on concrete trips generated from one frequencies.txt template trip (untrusted input). */
+/**
+ * A hop whose arrival is less than a minute before the previous stop's departure is sub-minute rounding in the source
+ * (e.g. CRTM: first stop departs hh:mm:01, next stop arrives hh:mm:00): planned as a zero-duration hop, counted.
+ * Larger backward jumps are left out of planning, counted.
+ */
+export const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
 export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
 /** Cap on concrete trips generated from frequencies.txt across one whole feed (untrusted input). */
 export const MAX_FREQUENCY_TRIPS_PER_FEED = 200_000;
@@ -891,7 +897,7 @@ class StoreBuilder {
   }
 
   /** Derived tables and indexes, after all feeds are loaded. */
-  finalize(): { connectionsDropped: number } {
+  finalize(): { connectionsDropped: number; hopQuality: Map<string, { dropped: number; droppedTrips: number; rounded: number; roundedTrips: number }> } {
     const db = this.db;
     const planner = this.region.planner;
     this.log("deriving trips.last_seq");
@@ -904,13 +910,22 @@ class StoreBuilder {
       FROM stop_times WINDOW w AS (PARTITION BY trip_idx ORDER BY stop_seq)`;
     db.exec(`
       INSERT INTO connections (service_idx, dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq)
-      SELECT t.service_idx, s.dep, s.next_arr, s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq
+      SELECT t.service_idx, s.dep, max(s.next_arr, s.dep), s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq
       FROM (${windowed}) s JOIN trips t ON t.trip_idx = s.trip_idx
-      WHERE s.next_stop IS NOT NULL AND s.next_arr >= s.dep
+      WHERE s.next_stop IS NOT NULL AND s.next_arr >= s.dep - ${SUBMINUTE_BACKWARD_TOLERANCE_S}
       ORDER BY t.service_idx, s.dep, s.trip_idx, s.stop_seq`);
-    const dropped = (
-      db.prepare(`SELECT count(*) AS n FROM (${windowed}) s WHERE s.next_stop IS NOT NULL AND s.next_arr < s.dep`).get() as { n: number }
-    ).n;
+    const tol = SUBMINUTE_BACKWARD_TOLERANCE_S;
+    const qualityRows = db
+      .prepare(
+        `SELECT t.feed_id AS feed,
+                sum(s.next_arr < s.dep - ${tol}) AS dropped, count(DISTINCT CASE WHEN s.next_arr < s.dep - ${tol} THEN s.trip_idx END) AS droppedTrips,
+                sum(s.next_arr >= s.dep - ${tol}) AS rounded, count(DISTINCT CASE WHEN s.next_arr >= s.dep - ${tol} THEN s.trip_idx END) AS roundedTrips
+         FROM (${windowed}) s JOIN trips t ON t.trip_idx = s.trip_idx
+         WHERE s.next_stop IS NOT NULL AND s.next_arr < s.dep GROUP BY t.feed_id`,
+      )
+      .all() as Array<{ feed: string; dropped: number; droppedTrips: number; rounded: number; roundedTrips: number }>;
+    const hopQuality = new Map(qualityRows.map((r) => [r.feed, r]));
+    const dropped = qualityRows.reduce((n, r) => n + r.dropped, 0);
 
     this.log("writing stop_routes");
     this.begin();
@@ -983,7 +998,7 @@ class StoreBuilder {
 
     this.log("building secondary indexes");
     db.exec(POST_LOAD_DDL);
-    return { connectionsDropped: dropped };
+    return { connectionsDropped: dropped, hopQuality };
   }
 
   private flushPairs(pairs: Array<[number, number, number]>, upsert: Database.Statement): void {
@@ -1110,7 +1125,20 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
         log(`[${feed.id}] ingesting`);
         reports.push(await builder.ingestFeed(feed, src, hash));
       }
-      const { connectionsDropped } = builder.finalize();
+      const { connectionsDropped, hopQuality } = builder.finalize();
+      for (const r of reports) {
+        const q = hopQuality.get(r.feedId);
+        if (q?.dropped) {
+          r.warnings.push(
+            `stop_times: ${q.dropped} hop(s) in ${q.droppedTrips} trip(s) arrive at the next stop a minute or more before leaving the previous one (times going backwards in the source); those hops are left out of journey planning, and the published times are kept as they are on departure boards (totals.connectionsDropped).`,
+          );
+        }
+        if (q?.rounded) {
+          r.warnings.push(
+            `stop_times: ${q.rounded} hop(s) in ${q.roundedTrips} trip(s) arrive at the next stop less than a minute before leaving the previous one (sub-minute rounding in the source); journey planning treats them as zero-duration hops, and the published times are kept as they are on departure boards.`,
+          );
+        }
+      }
       db.exec("DROP TABLE IF EXISTS temp.trips_stage");
 
       const totals: StoreTotals = {

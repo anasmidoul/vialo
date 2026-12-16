@@ -209,3 +209,49 @@ describe("wheelchair_boarding", () => {
     s.close();
   });
 });
+
+describe("times going backwards inside a trip", () => {
+  it("the hop is left out of planning and counted per feed in a warning; the published row is kept", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tmcp-backward-"));
+    // RIV one hour before CEN1 (as a source with a wrong clock shift would publish it).
+    const feed = variant(dir, "f", { "stop_times.txt": [[/^M1-0800,08:04:00,08:04:00,RIV,2$/m, "M1-0800,07:04:00,07:04:00,RIV,2"]] });
+    const region = regionOf([feedCfg("f")]);
+    const r = await ingestRegion({ region, dataDir: dir, offline: true, feedOverrides: { f: feed } });
+    expect(r.meta.totals.connectionsDropped).toBe(1);
+    expect(r.meta.feeds[0]!.warnings.filter((w) => w.startsWith("stop_times: 1 hop(s) in 1 trip(s) arrive at the next stop a minute or more before"))).toHaveLength(1);
+    const s = openCurrentStore(region.id, dir);
+    expect(s.database.prepare("SELECT count(*) AS n FROM stop_times st JOIN trips t USING (trip_idx) WHERE t.trip_id = 'M1-0800'").get()).toEqual({ n: 3 });
+    s.close();
+  });
+
+  it("less than a minute backwards (sub-minute rounding): planned as a zero-duration hop, counted in its own warning", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tmcp-subminute-"));
+    // First stop departs 08:00:01, the next arrives 08:00:00 (as CRTM publishes many first hops).
+    const feed = variant(dir, "f", {
+      "stop_times.txt": [
+        [/^M1-0800,08:00:00,08:00:00,CEN1,1$/m, "M1-0800,08:00:01,08:00:01,CEN1,1"],
+        [/^M1-0800,08:04:00,08:04:00,RIV,2$/m, "M1-0800,08:00:00,08:00:00,RIV,2"],
+      ],
+    });
+    const region = regionOf([feedCfg("f")]);
+    const r = await ingestRegion({ region, dataDir: dir, offline: true, feedOverrides: { f: feed } });
+    expect(r.meta.totals.connectionsDropped).toBe(0);
+    const w = r.meta.feeds[0]!.warnings.filter((x) => x.startsWith("stop_times:"));
+    expect(w).toHaveLength(1);
+    expect(w[0]).toContain("1 hop(s) in 1 trip(s) arrive at the next stop less than a minute before");
+    const s = openCurrentStore(region.id, dir);
+    const hop = s.database
+      .prepare("SELECT c.dep_time AS dep, c.arr_time AS arr FROM connections c JOIN trips t USING (trip_idx) WHERE t.trip_id = 'M1-0800' AND c.dep_seq = 1")
+      .get();
+    expect(hop).toEqual({ dep: 8 * 3600 + 1, arr: 8 * 3600 + 1 });
+    s.close();
+  });
+
+  it("a clean feed gets no such warning", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tmcp-forward-"));
+    const region = regionOf([feedCfg("f")]);
+    const r = await ingestRegion({ region, dataDir: dir, offline: true, feedOverrides: { f: variant(dir, "f") } });
+    expect(r.meta.totals.connectionsDropped).toBe(0);
+    expect(r.meta.feeds[0]!.warnings.some((w) => w.startsWith("stop_times:"))).toBe(false);
+  });
+});
