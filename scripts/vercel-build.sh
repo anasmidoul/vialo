@@ -4,6 +4,13 @@
 # Any region failing fails the build: production keeps its last good deployment (every region's data).
 set -eu
 regions="$(printf '%s' "${TRANSIT_MCP_REGIONS:-${TRANSIT_MCP_REGION:-catalonia}}" | tr ',' ' ')"
+# The runtime's own checks (regionIdsFromEnv), so a deployment that would refuse to start fails its build instead.
+first="$(printf '%s' "${TRANSIT_MCP_REGIONS:-}" | cut -d, -f1 | tr -d ' ')"
+if [ -n "$first" ] && [ -n "${TRANSIT_MCP_REGION:-}" ] && [ "$first" != "$TRANSIT_MCP_REGION" ]; then
+  echo "TRANSIT_MCP_REGION '$TRANSIT_MCP_REGION' disagrees with TRANSIT_MCP_REGIONS '$TRANSIT_MCP_REGIONS': set one of them." >&2; exit 1
+fi
+dup="$(printf '%s\n' $regions | sort | uniq -d)"
+if [ -n "$dup" ]; then echo "TRANSIT_MCP_REGIONS lists '$dup' twice." >&2; exit 1; fi
 npm run build
 for region in $regions; do
   if [ "$region" = "madrid" ]; then

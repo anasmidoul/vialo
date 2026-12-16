@@ -52,7 +52,7 @@ Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare nam
 | Variable | Meaning |
 |---|---|
 | `TRANSIT_MCP_REGIONS` | Comma-separated region ids, default region first, e.g. `catalonia,madrid`. Unset: `TRANSIT_MCP_REGION` alone, as before. If both are set, the first entry must equal `TRANSIT_MCP_REGION`. |
-| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | With several regions, an id may be written `<region>:<operator>`. A bare id applies to every served region that has it. An id that no served region has stops startup, as before. `api/_defaults.js` keeps FGC off whenever Catalonia is served. |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | An id may be written `<region>:<operator>`. A bare id applies to every served region that has it. An entry for a known region that is not served is skipped, so one value can serve every environment. An id that no served region has stops startup, as before. On Vercel the value adds to the default (`fgc` whenever Catalonia is served, `api/_defaults.js`): it never turns FGC back on. |
 
 - **Vercel build** (`scripts/vercel-build.sh`): ingests every listed region, then runs the id check. Any failure
   fails the build, and production keeps its last good deployment.

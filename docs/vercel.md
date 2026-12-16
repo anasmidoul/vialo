@@ -38,7 +38,7 @@ None of the tools keeps per-session state, so their answers are identical to the
 | `TRANSIT_MCP_HTTP_STATELESS` | `1` (fixed) | Instances do not share sessions. |
 | `TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS` | `1` | Vercel's edge sets `X-Forwarded-For` to the client address. |
 | `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` | the project setting, plus `VERCEL_URL`, `VERCEL_BRANCH_URL` and `VERCEL_PROJECT_PRODUCTION_URL` | Host check. Set it to your custom domain, e.g. `mcp.example.org`. |
-| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | `fgc` | FGC live data stays off until its reuse terms are resolved ([data-licensing.md](data-licensing.md)). Renfe and AMB live data stay on: their terms allow it (AMB checked word for word on 2026-12-15). TMB live data needs keys, which are not set, so TMB is scheduled-only. |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | `fgc` | A project value adds to this default, never replaces it. FGC live data stays off until its reuse terms are resolved ([data-licensing.md](data-licensing.md)). Renfe and AMB live data stay on: their terms allow it (AMB checked word for word on 2026-12-15). TMB live data needs keys, which are not set, so TMB is scheduled-only. |
 
 Do not set TMB keys or other secrets in a public deployment unless you intend to serve that data publicly.
 

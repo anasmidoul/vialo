@@ -12,7 +12,7 @@
  *      TRANSIT_MCP_NOW_EPOCH_MS (fixed clock, used with replay).
  */
 import { resolve } from "node:path";
-import { DEFAULT_REGION_ID, getRegion } from "../regions/index.js";
+import { DEFAULT_REGION_ID, getRegion, listRegions } from "../regions/index.js";
 import type { RegionConfig } from "../config/types.js";
 import { readPointer } from "../store/layout.js";
 import { AppContext, type ToolContext } from "./context.js";
@@ -34,18 +34,22 @@ export function regionIdsFromEnv(env: NodeJS.ProcessEnv): string[] {
   if (list.length && env.TRANSIT_MCP_REGION && env.TRANSIT_MCP_REGION !== list[0]) {
     throw new Error(`TRANSIT_MCP_REGION '${env.TRANSIT_MCP_REGION}' disagrees with TRANSIT_MCP_REGIONS '${env.TRANSIT_MCP_REGIONS}' (its first entry is the default region): set one of them.`);
   }
+  const dup = list.find((id, i) => list.indexOf(id) !== i);
+  if (dup) throw new Error(`TRANSIT_MCP_REGIONS '${env.TRANSIT_MCP_REGIONS}' lists '${dup}' twice.`);
   return list.length ? list : [env.TRANSIT_MCP_REGION ?? DEFAULT_REGION_ID];
 }
 
 /**
  * TRANSIT_MCP_REALTIME_DISABLED_OPERATORS split per region: "<region>:<operator>" applies to that region; a bare
- * operator id applies to every region that has it. Fails closed, as with one region: an id no region has (a typo
- * would leave that operator's live data on) stops startup.
+ * operator id applies to every region that has it. An entry for a known region this process does not serve is
+ * skipped, so one value can be shared by deployments serving different regions. Fails closed otherwise: an id no
+ * served region has (a typo would leave that operator's live data on) stops startup.
  */
 export function disabledOperatorsByRegion(regions: RegionConfig[], value: string | undefined): Map<string, string[]> {
   const out = new Map(regions.map((r) => [r.id, [] as string[]]));
   for (const entry of (value ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
     const [regionId, opId] = entry.includes(":") ? entry.split(":", 2).map((s) => s.trim()) : [null, entry];
+    if (regionId && !out.has(regionId) && listRegions().some((r) => r.id === regionId)) continue;
     const targets = regions.filter((r) => (regionId === null || r.id === regionId) && r.operators.some((o) => o.id === opId));
     if (targets.length === 0) {
       throw new Error(`TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: no served region has operator '${entry}'. Regions: ${regions.map((r) => `${r.id} (${r.operators.map((o) => o.id).join(", ")})`).join("; ")}`);
@@ -61,8 +65,7 @@ export function runtimeFromEnv(env: NodeJS.ProcessEnv = process.env): Runtime {
   const nowOverride = env.TRANSIT_MCP_NOW_EPOCH_MS;
   const ids = regionIdsFromEnv(env);
   const regions = ids.map((id) => (replayDir ? replayRegion(getRegion(id)) : getRegion(id)));
-  // One region: the RealtimeService reads the variable itself, exactly as before.
-  const disabled = regions.length > 1 ? disabledOperatorsByRegion(regions, env.TRANSIT_MCP_REALTIME_DISABLED_OPERATORS) : null;
+  const disabled = disabledOperatorsByRegion(regions, env.TRANSIT_MCP_REALTIME_DISABLED_OPERATORS);
   const contexts = regions.map(
     (region) =>
       new AppContext({
@@ -71,7 +74,7 @@ export function runtimeFromEnv(env: NodeJS.ProcessEnv = process.env): Runtime {
         ...(nowOverride ? { now: () => Number(nowOverride) } : {}),
         realtime: {
           env,
-          ...(disabled ? { disabledOperators: disabled.get(region.id)! } : {}),
+          disabledOperators: disabled.get(region.id)!,
           ...(replayDir ? { fetch: replayFetch(replayDir), offline: false } : {}),
         },
       }),
