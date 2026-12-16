@@ -17,8 +17,13 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
   An update without `stop_sequence` is used only if the trip visits the stop once (loops such as Portbou are skipped).
   The query window is measured from the service-day anchor (noon − 12 h), as departure times are, so DST days line up.
 - `live-propagated`: delay reported at an earlier stop (or trip-level delay) carried forward; `statusReason` starts "Estimate:".
+  Not when that earlier stop's predicted time is more than 5 min past (`CARRIED_UPDATE_MAX_AGE_SECONDS`): the row is
+  `scheduled-only` with `carried-update-outdated` (SIN DATOS EN TIEMPO REAL), and the trip-level delay of the same report is not
+  used either. A feed names a trip's next or current stop, so a few minutes past is normal (dwell, 15–60 s refresh, feeds
+  accepted up to 3 min old); Renfe kept "delay 0 at stop 2" for Rodalies trains 6–21 min after that stop's time (2026-12-16),
+  while none of 1,479 Madrid Cercanías updates named a stop more than 5 min past.
 - `canceled` (trip CANCELED/DELETED), `canceled-at-this-stop` (stop SKIPPED).
-- `scheduled-only` + `reasonCode`: `no-update-for-trip` (cites the measured live share for the route type), `update-for-later-stops-only`,
+- `scheduled-only` + `reasonCode`: `no-update-for-trip` (cites the measured live share for the route type), `update-for-later-stops-only`, `carried-update-outdated`,
   the snapshot's reason when the feed is not live (`stale-feed`, `low-resolution-rate`, `fetch-failed`, `offline`…), `missing-credentials`,
   `live-listed-separately` (only when THIS line has a live stop-level prediction at THIS platform), `no-matching-live-predictions`
   (the platform was asked; no prediction for this line), `live-not-requested` (at most 3 platform codes are asked per board; codes no

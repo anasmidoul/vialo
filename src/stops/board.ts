@@ -17,6 +17,15 @@ import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, opera
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
+
+/**
+ * How long after its predicted time at the stop it names an update may still be carried forward to later stops.
+ * A feed names a trip's next (or current) stop, so a named stop a few minutes past is normal: the train dwells,
+ * the feed refreshes every 15–60 s and is accepted up to 3 min old. Past 5 min the update no longer says where
+ * the train is: Renfe kept "delay 0 at stop 2" for 6–21 min after that stop's time (2026-12-16, Rodalies
+ * 5149X28514R2 and 5149X78544R2), while no Madrid Cercanías update (1,479) named a stop more than 5 min past.
+ */
+export const CARRIED_UPDATE_MAX_AGE_SECONDS = 5 * 60;
 const MAX_ARRIVAL_CODES = 3;
 /** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
 const ALERT_BRIEF_MAX = 2;
@@ -187,6 +196,15 @@ type Classified = Pick<BoardRow, "status" | "reasonCode" | "statusReason" | "del
 const serves = (u: RtStopTimeUpdate) => u.scheduleRelationship === "SCHEDULED" || u.scheduleRelationship === "UNSCHEDULED";
 const delayOf = (u: RtStopTimeUpdate) => u.departureDelay ?? u.arrivalDelay;
 
+/** Predicted time of an update at the stop it names: as published, else that stop's timetable time plus the delay. */
+function predictedAt(ctx: RequestContext, d: ScheduledDeparture, u: RtStopTimeUpdate): number | null {
+  const t = u.departureTime ?? u.arrivalTime;
+  if (t !== null) return t;
+  const st = ctx.deps.store.tripStopTimes(d.tripId).find((s) => s.stopSequence === u.stopSequence);
+  const secs = u.departureDelay !== null ? st?.departureSeconds : st?.arrivalSeconds;
+  return secs === undefined ? null : serviceTimeToEpoch(d.serviceDate, secs, ctx.deps.region.timezone) + delayOf(u)!;
+}
+
 function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: ScheduledDeparture, schedEpoch: number, routeType: number, line: string | null, now: number): Classified {
   const none = { delaySeconds: null, delaySource: null, propagatedFrom: null, liveEpoch: null } as const;
   if (!ol) {
@@ -262,6 +280,16 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   const earlier = stus
     .filter((u) => u.stopSequence !== null && u.stopSequence < d.stopSequence && serves(u) && delayOf(u) !== null)
     .sort((a, b) => b.stopSequence! - a.stopSequence!)[0];
+  // An outdated stop update is not replaced by the trip-level delay: the feed sends both in the same report.
+  const passedAgo = earlier ? now - (predictedAt(ctx, d, earlier) ?? now) : 0;
+  if (passedAgo > CARRIED_UPDATE_MAX_AGE_SECONDS) {
+    return {
+      ...none,
+      status: "scheduled-only",
+      reasonCode: "carried-update-outdated",
+      statusReason: `${ol.op.name}'s feed still reports this trip at an earlier stop (sequence ${earlier!.stopSequence}) whose predicted time was ${Math.round(passedAgo / 60)} min ago: an outdated update, not carried forward as live.`,
+    };
+  }
   const carried = earlier ? delayOf(earlier)! : tu.tripDelay;
   if (carried !== null) {
     return {
