@@ -17,11 +17,7 @@ What is built, off by default and not offered by the public server:
 | [architecture.md](architecture.md): how it fits Vialo, the account module, the ATM adapter, linking, transactions | Vialo team | English |
 | [security-compliance.md](security-compliance.md): security and legal requirements | Vialo team | English |
 | [roadmap.md](roadmap.md): the MVP sequence, and where it may need to change | Vialo team | English |
-| [reminders.md](reminders.md): pass reminders (built): tools, delivery channels, where they run, limits | Vialo team, server operators | English |
-| [atm/email.md](atm/email.md): first-contact email, ready to send after review | ATM | Spanish |
-| [atm/propuesta.md](atm/propuesta.md): technical and product proposal | ATM | Spanish |
-| [atm/preguntas-reunion.md](atm/preguntas-reunion.md): questions for a technical meeting | ATM meeting | Spanish |
-| [atm/contacts.md](atm/contacts.md): verified ATM channels and departments, with sources | Vialo team | English |
+| [reminders.md](reminders.md): pass reminders (built): tools, delivery channels, where they run, account-linked reminders, limits | Vialo team, server operators | English |
 
 The research these build on: [T-mobilitat account agent](../research/t-mobilitat-account-agent.md) (first pass) and [legitimate integration investigation](../research/t-mobilitat-integration-deep.md) (procurement trail, ccTIU, PIM, terms of use). Where the two disagree, the second wins: reading a rider's logged-in session is **not** an option, because it is not authorised.
 
@@ -32,6 +28,8 @@ The research these build on: [T-mobilitat account agent](../research/t-mobilitat
 3. A platform for **integrating external sales channels** (exp. C-41/2022) and a **mobility-as-a-service platform, the PIM**, with provider APIs (exp. C-8/2023, C-9/2023) exist on paper. Whether either is open to new partners is unknown.
 4. Most integration contracts are held by one contractor, Smarting Engineering, acting for ATM. Access is decided by ATM.
 5. The official app is adding automatic purchase of recurring titles, dependants' accounts, card blocking and duplicates, with Apple and Google Wallet planned for later (press, 9–16 Dec 2026).
+
+**No outreach.** Vialo does not contact ATM, TMB, FGC or anyone about Abonos, and no agreement, partnership or conversation exists or is underway (decision of 16 Dec 2026). The blockers below are recorded so the docs stay accurate; Vialo does not pursue them.
 
 ## Blockers only ATM (or its authorised platform operator) can resolve
 

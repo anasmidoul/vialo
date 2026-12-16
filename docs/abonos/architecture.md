@@ -1,6 +1,6 @@
 # Vialo Abonos: technical architecture proposal
 
-Status: proposal, 16 Dec 2026. No code. Nothing here may be built against undocumented or unauthorised endpoints. The upstream adapter is designed only as a port, to be filled in once ATM provides specifications.
+Status: proposal, 16 Dec 2026. No code. Nothing here may be built against undocumented or unauthorised endpoints. The upstream adapter is designed only as a port, to be filled in only if ATM or TMB ever publish specifications for third parties. Vialo does not request them.
 
 ## 1. Where Vialo is today
 
@@ -165,9 +165,11 @@ New tools on the Abonos server only. The ten transport tools are unchanged.
 - Providers are tested with recorded sandbox responses once ATM provides a sandbox. No live network in the main suite, as today (`test/setup/no-network.ts`).
 - An end-to-end MCP test drives the handoff flow through a real MCP client, as the existing remote tests do.
 
-## 11. What changes with each answer from ATM
+## 11. What would change with each kind of published access
 
-| ATM answer | Architecture impact |
+Recorded for completeness; Vialo does not ask ATM for any of these.
+
+| If ATM publishes | Architecture impact |
 |---|---|
 | Rider-consent OAuth exists | §4 as written; MVP 2 possible |
 | Sales channel only, no account reads | No `AccountProvider` for it; linking reduced to support identifiers; MVP 3 before MVP 2 |

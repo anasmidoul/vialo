@@ -4,6 +4,8 @@ Research only, 16 Dec 2026. Nothing was built, changed or sent to anyone. No cre
 
 Follow-up to [t-mobilitat-account-agent.md](t-mobilitat-account-agent.md).
 
+> **Superseded recommendations (16 Dec 2026).** Vialo will not contact ATM, TMB, their contractors or anyone. The outreach steps this report first recommended (a proposal, a "partnership pack", whom to write to) are removed. The findings about what exists and what access would require are unchanged.
+
 **Evidence labels**
 
 - **VERIFIED**: read in a primary source (tender document, official register, ATM or T-mobilitat page, DOGC).
@@ -24,7 +26,7 @@ Follow-up to [t-mobilitat-account-agent.md](t-mobilitat-account-agent.md).
 
 **The legitimate route to real operations exists, but it is institutional.** ATM has paid for an abstraction layer built exactly for this: the **virtual ccTIU** in the Motor-Cloud. It lets "external actors (external sales channels, mobility services, P3S…)" run Dynamic Operations "without needing technological knowledge (cryptographic security services included)" (VERIFIED, C-18/2023). Alongside it sit a platform for integrating external sales channels (C-41/2022) and the PIM, a "platform of platforms" for mobility as a service (C-8/2023). Access to all three runs through ATM and its contractor ecosystem (mostly Smarting Engineering), not through a public signup. An independent open-source project has no published path in, so the gate is a negotiated agreement with ATM (INFERRED).
 
-**Practical conclusion:** build the parts that need no access now: plan, explain, prepare, then hand off to the official app or web. In parallel, pursue a pilot agreement with ATM under the PIM's provider (PSM) and external-channel framework, with a company or institutional partner as the counterparty.
+**Practical conclusion:** build the parts that need no access: plan, explain, prepare, then hand off to the official app or web. Real operations would need an agreement with ATM; Vialo does not seek one.
 
 ---
 
@@ -170,44 +172,27 @@ So most **account** operations are backend operations, but only reachable throug
 | Writing to a physical card from Vialo | NOT AVAILABLE | Needs a certified TIU and SAM; never for Vialo |
 | Scraping the private area, or a stored-password login | TECHNICALLY POSSIBLE BUT NOT AUTHORISED | Excluded |
 | A public developer API or sandbox | NOT AVAILABLE (none found) | — |
-| PIM provider onboarding for independent or open-source projects | UNKNOWN | Ask ATM |
+| PIM provider onboarding for independent or open-source projects | UNKNOWN | No published path |
 
 ---
 
-## 10. Who to talk to
+## 10. Who decides
 
-All of these are public roles; I found no named contact and invented none.
-
-- **ATM, Autoritat del Transport Metropolità**, C. Balmes 49, 6è, 08007 Barcelona (VERIFIED):
-  - **Àrea de T-mobilitat**, which ran C-4/2024
-  - **Àrea de Sistemes**, which wrote the C-10/2024 justification
-  - the team behind the **PIM project**, with C-3/2024 support from Factual Consulting
-- **Contractor:** Smarting Engineering SL (NIF B65842924), integrator for C-41/2022, C-8/2023, C-18/2023 and C-45/2023. It can only act on ATM's instruction (INFERRED).
-- **Operators with their own channels:** TMB (TMB App), FGC (FGC app).
-- **Formal route:** a written request through ATM's electronic office (seu electrònica) or its contracting profile on contractaciopublica.gencat.cat (idCap 203711), asking about PIM provider or channel onboarding.
+Access to the ccTIU, the C-41 platform and the PIM is decided by ATM (Autoritat del Transport Metropolità). Its integration contractor, Smarting Engineering SL, acts only on ATM's instruction (INFERRED). TMB and FGC run their own sales channels. No contact details are kept here: Vialo contacts none of them.
 
 ---
 
-## 11. Steps to get real access
+## 11. What real access would require
 
-You do these, when you choose to; nothing has been sent.
+INFERRED from the tenders, if ATM ever published a path for third parties:
 
-1. **Build A and B first**, so there is a working, harmless product to show.
-2. **Write a two-page proposal:**
-   - Vialo as a free, open-source, read-and-advise assistant
-   - no credentials, no payments
-   - hand-off to the official channels
-   - asks for (a) PIM API access as a front-end, (b) a test-environment read-only balance and titles endpoint behind rider OAuth consent, (c) later, virtual-ccTIU ODs for top-up
-3. **Send it to ATM** (Àrea de T-mobilitat and the PIM project) through the seu electrònica; copy TMB and FGC innovation teams for route E.
-4. **Expect these requirements** (INFERRED from the tenders):
-   - a legal entity
-   - GDPR data-processing agreement and DPIA
-   - security review (ENS, Spain's national security framework; plus PCI-DSS if payments are involved)
-   - homologation tests in engineering, pre-production and production
-   - a commission or fee model
-5. **Watch:**
-   - ATM's contracting profile for PIM provider calls and C-41 follow-ons
-   - the new app's roadmap (recurring purchase, wallets)
+- a legal entity;
+- a GDPR data-processing agreement and DPIA;
+- a security review (ENS, Spain's national security framework; plus PCI-DSS if payments are involved);
+- homologation tests in engineering, pre-production and production;
+- a commission or fee model.
+
+Public signals worth watching, without contacting anyone: ATM's contracting profile for PIM provider calls and C-41 follow-ons, and the official app's roadmap (recurring purchase, wallets).
 
 ---
 
@@ -252,8 +237,6 @@ Rider ── Claude ── Vialo MCP (public, no account data at rest)
    - The rider uploads the PDFs from their private area. Vialo extracts date, title and amount locally and answers "how much did I spend, would a monthly pass have been cheaper?".
    - Nothing is persisted.
    - Success: matches a hand count on a sample set.
-3. **Partnership pack:** the proposal in §11 plus a demo of 1 and 2.
-   - Success: a reply from ATM naming a contact or a process.
 
 **Out of scope for the proof of concept:** any login, scraping, card I/O or payment.
 
