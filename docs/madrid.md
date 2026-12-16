@@ -56,6 +56,12 @@ requested for this work.
 - **Fares:** none (CRTM publishes empty fare files).
 - **Geography:** CRTM interurban lines reach stops in Guadalajara, Toledo, Segovia and Ávila; the bbox includes them.
   Fuenlabrada's municipal buses (EMTF) are missing.
+- **Metro Ligero station records:** CRTM's M10 feed links 1 of its 57 platforms to a station. The other 13 station
+  records (`est_10_…`) have entrances but no line, and `resolve_stop` lists them next to their platform (`par_10_…`,
+  same number and name). `stop_board` at such a station record names the platform and other stops with lines a short
+  walk away (`walkTo`). The link is not inferred in the data.
+- **Repeated CRTM runs:** some runs are published twice under two trip ids (see Data quality); they are stored once,
+  so a real second bus published as an identical trip would also be listed once.
 - **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
   (e.g. "Atocha") answers ambiguous and lists EMT stops before Renfe's station. Pass `operator_id` to narrow it.
 - **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
@@ -156,6 +162,21 @@ The walking links come from distance alone (400 m radius, 24 nearest stops). CRT
 the underground interchanges (Moncloa, Plaza de Castilla, Avenida de América, Príncipe Pío), real walking times
 differ from straight-line distance.
 
+### Repeated trips
+
+CRTM publishes some runs twice: same route, service, headsign, direction, shape, stops and times; only the trip_id
+differs (for example two line 628 runs leaving Moncloa at 22:05 on 2026-12-16).
+
+| Feed | Repeated trips (stored once) |
+|---|---|
+| crtm-interurbanos | 5,787 |
+| crtm-urbanos | 1,008 |
+| other feeds | none |
+
+Boards used to list such a run twice. The feed option `dropIdenticalTrips` (set on these two feeds only) stores the
+first copy and counts the others (`identicalTripsDropped`, with an ingest warning). Two runs that differ in any stop
+or time are both kept: at Moncloa two line 629 runs still leave at 22:05, on different stop patterns.
+
 ### Other checks
 
 - **Shared CRTM stop registry.** The urban feed's `stops.txt` is byte-identical to the interurban one. Ingest keeps
@@ -188,7 +209,7 @@ What riders get instead, chosen among the three options of the plan:
 | Generator (strict: unexpected data fails the run and the Vercel build) | `src/regions/madrid-metro-stations.ts` |
 | Feed | `crtm-metro-stations`, local source `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`. `scripts/vercel-build.sh` generates it before the Madrid ingest. |
 | Operator | `metro-madrid` (prefixes of CRTM's Metro GTFS: `4__`, `par_4_`, `est_4_`, `acc_4_`) |
-| Rider-facing | `resolve_stop` (`access` field and one summary line); `stop_board` says why there are no departures (es/en/ca) and names up to 3 stops with lines a short walk away (`walkTo`, from the ingest footpaths); `service_alerts` reports Metro as unknown, never "no disruption", also at bus interchanges that are Metro stations |
+| Rider-facing | `resolve_stop` (`access` field and one summary line; `operator_id: "metro-madrid"` also finds the interchange stations `est_90_…`, through their entrances); `stop_board` says why Metro has no departures (es/en/ca), also at a bus interchange that is a Metro station (Moncloa), and at a Metro-only station names up to 3 stops with lines a short walk away (`walkTo`, from the ingest footpaths); `nearby` names the Metro stations within the radius and says why no departures are listed for them (`noTimetable`); `service_alerts` reports Metro as unknown, never "no disruption", also at bus interchanges that are Metro stations |
 | Journeys | A Metro station has no platforms, so `plan_journey` starts or ends there on foot, through its walking links to the nearby Cercanías, bus and light-rail stops (for example Aranjuez → Chamartín: C3, then a walk). There is never a Metro leg. |
 
 Real output on 2026-12-16:
@@ -242,6 +263,25 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
    values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
 3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
 4. Re-check the 90% join and the calendar before enabling it.
+
+## Live data and freshness: checks of 2026-12-16
+
+- **Renfe Cercanías trip updates** carry one stop update per trip (plus a trip-level delay). For a train that has not
+  started, it is usually "delay 0 at the 2nd stop" (46 of 49 such updates at 22:01, 53 of 56 at 17:36). `stop_board`
+  carries a stop update forward to later stops and applies the trip-level delay to earlier ones, labelled
+  ESTIMACIÓN EN VIVO with "Estimate: …" in `statusReason` (GTFS-RT propagation); EN TIEMPO REAL is only used for the
+  stop the update names. In 15 snapshots (21:01–21:18 and 17:36, 1,479 Madrid trip updates) no update named a stop
+  whose predicted time was more than 5 minutes in the past, so no stale "on time" was carried forward. The same feed
+  did repeat such a stale update for one Rodalies (Catalonia) train; Catalonia's handling is unchanged by this work.
+- **EMT alerts** are fetched on demand when an answer involves an EMT stop or line: about 0.4 s from Spain, cached
+  120 s, failures cached briefly, fetch timeout 10 s. A first EMT `stop_board` on a fresh instance waits for that
+  fetch (and for the first reads of the store), which is the wall time seen on the preview with little CPU. No other
+  network call is made for EMT: the arrivals source needs credentials and is not called without them.
+- **Coverage baseline:** `coverage_report` shows the store the Renfe baseline was measured on (`70aedd2c10ff`) next
+  to the store in use; each operator summary adds that the rates describe that earlier store, while every live
+  snapshot is checked against the open timetable when it is fetched. Catalonia works the same way.
+- **Fares:** `fare_quote` and `recommend_fare_title` answer the error `no-fare-data` ("no price can be quoted or
+  compared, and none is guessed"); `plan_journey` says "fare unknown: region has no fare data".
 
 ## Journey planner performance
 
