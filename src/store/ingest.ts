@@ -1027,6 +1027,8 @@ class StoreBuilder {
 
     this.log("building secondary indexes");
     db.exec(POST_LOAD_DDL);
+    db.exec("INSERT INTO service_spans (service_idx, min_dep, max_dep) SELECT service_idx, min(dep_time), max(dep_time) FROM connections GROUP BY service_idx");
+    this.tagServiceAreas();
     this.deriveTrainTwins();
     return { connectionsDropped: dropped, hopQuality };
   }
@@ -1042,6 +1044,35 @@ class StoreBuilder {
    *  - a station both serve outside the shared stretch, on the same side, agrees within 2 min (except at either
    *    trip's final stop): otherwise it is a through-ticketed stretch, not the same train.
    */
+  /** service_spans.area_mask and .national (PlannerConfig.areas); nothing without areas. */
+  private tagServiceAreas(): void {
+    const areas = this.region.planner.areas?.list;
+    if (!areas?.length) return;
+    if (areas.length > 30) throw new Error(`Region '${this.region.id}': at most 30 planning areas`);
+    this.log("tagging services with planning areas");
+    const db = this.db;
+    const elsewhere = 1 << areas.length;
+    const stopBits = new Map<number, number>();
+    for (const s of db.prepare("SELECT stop_idx AS i, lat, lon FROM stops").all() as Array<{ i: number; lat: number; lon: number }>) {
+      let bits = 0;
+      areas.forEach((a, k) => {
+        const [w, so, e, n] = a.bbox;
+        if (s.lon >= w && s.lon <= e && s.lat >= so && s.lat <= n) bits |= 1 << k;
+      });
+      stopBits.set(s.i, bits || elsewhere);
+    }
+    const masks = new Map<number, number>();
+    for (const [svc, stop] of db.prepare("SELECT DISTINCT t.service_idx, st.stop_idx FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx").raw().all() as Array<[number, number]>) {
+      masks.set(svc, (masks.get(svc) ?? 0) | (stopBits.get(stop) ?? elsewhere));
+    }
+    const national = new Set(this.region.staticFeeds.filter((f) => f.nationalLayer).map((f) => f.id));
+    const feedOf = db.prepare("SELECT feed_id FROM services WHERE service_idx = ?").pluck();
+    const upd = db.prepare("UPDATE service_spans SET area_mask = ?, national = ? WHERE service_idx = ?");
+    this.begin();
+    for (const [svc, mask] of masks) upd.run(mask, national.has(feedOf.get(svc) as string) ? 1 : 0, svc);
+    this.commit();
+  }
+
   private deriveTrainTwins(): void {
     const feeds = this.region.staticFeeds.filter((f) => f.trainIdentity);
     const pairs: Array<[string, string]> = [];
@@ -1215,7 +1246,9 @@ function computeStoreVersion(
       ...(feed.stopIdPrefix !== undefined ? { stopPrefix: feed.stopIdPrefix } : {}),
       ...(feed.tripShortNameIsNumber ? { shortNameIsNumber: true } : {}),
       ...(feed.trainIdentity ? { trainIdentity: feed.trainIdentity } : {}),
+      ...(feed.nationalLayer ? { nationalLayer: true } : {}),
     })),
+    ...(region.planner.areas ? { areas: region.planner.areas.list } : {}),
     skipped: extra.skipped.map((f) => [f.feedId, f.reason]),
     catalogue: extra.catalogueHash,
   });

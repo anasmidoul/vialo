@@ -30,7 +30,7 @@ import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
 import { platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
-import type { ConnectionBatch, Footpath, StaticStore } from "../store/types.js";
+import type { ConnectionBatch, ConnectionLayer, ConnectionWindowOptions, Footpath, StaticStore } from "../store/types.js";
 import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
 import type {
   Itinerary,
@@ -56,7 +56,10 @@ export const REALTIME_LOOKBACK_SECONDS = 3600;
 const DEFAULT_ALTERNATIVES = 3;
 
 /** Source of connections departing in [from, to] on `date` (defaults to store.connectionsInWindow). */
-export type FetchConnections = (date: string, fromSeconds: number, toSeconds: number, opts?: { nextServiceDay?: boolean }) => ConnectionBatch;
+export type FetchConnections = (date: string, fromSeconds: number, toSeconds: number, opts?: ConnectionWindowOptions) => ConnectionBatch;
+
+/** Long-distance search (PlannerConfig.areas): the origin area is read until this long after the departure window. */
+export const ORIGIN_AREA_SLACK_SECONDS = 2 * 3600;
 
 /** Longest arrival horizon: under 24 h so one trip index never appears for two service days. */
 export const MAX_ARRIVAL_HORIZON_SECONDS = 20 * 3600;
@@ -418,16 +421,28 @@ export class CsaPlanner implements JourneyPlanner {
     }
 
     const windowEnd = req.departSeconds + cfg.searchWindowSeconds;
+    const area = this.areaScope(req);
+    // A local search (both ends in one planning area, close together) needs no long arrival horizon.
     const horizon = Math.min(
       MAX_ARRIVAL_HORIZON_SECONDS,
-      Math.max(cfg.searchWindowSeconds, req.arrivalHorizonSeconds ?? cfg.arrivalHorizonSeconds ?? cfg.searchWindowSeconds),
+      Math.max(cfg.searchWindowSeconds, req.arrivalHorizonSeconds ?? (area?.local ? cfg.searchWindowSeconds : (cfg.arrivalHorizonSeconds ?? cfg.searchWindowSeconds))),
     );
     const horizonEnd = req.departSeconds + horizon;
     const fetchFrom = overlay ? req.departSeconds - REALTIME_LOOKBACK_SECONDS : req.departSeconds;
     const separateHorizon = horizonEnd > windowEnd;
-    const batch = separateHorizon
-      ? this.fetchConnections(req.date, fetchFrom, horizonEnd, { nextServiceDay: true })
-      : this.fetchConnections(req.date, fetchFrom, windowEnd);
+    const fetchTo = separateHorizon ? horizonEnd : windowEnd;
+    let layers: ConnectionLayer[] | undefined;
+    if (area?.local) layers = [{ areaMask: area.origin & area.destination, from: fetchFrom, to: fetchTo }];
+    else if (area)
+      layers = [
+        { areaMask: area.origin, from: fetchFrom, to: Math.min(fetchTo, windowEnd + ORIGIN_AREA_SLACK_SECONDS) },
+        { national: true, from: fetchFrom, to: fetchTo },
+        { areaMask: area.destination, from: req.departSeconds, to: fetchTo },
+      ];
+    const batch = this.fetchConnections(req.date, fetchFrom, fetchTo, {
+      ...(separateHorizon ? { nextServiceDay: true } : {}),
+      ...(layers ? { layers } : {}),
+    });
     const { conns, stats: bstats } = buildConnections(this.store, batch, req.departSeconds, overlay);
 
     let tripCount = 0;
@@ -551,6 +566,29 @@ export class CsaPlanner implements JourneyPlanner {
       realtimeApplied: applyRealtime,
       legConfidence: [],
     };
+  }
+
+  /**
+   * Planning areas of the two ends (PlannerConfig.areas; bit list.length = elsewhere) and whether the search is local:
+   * both ends share an area and lie within localMaxKm. Undefined without areas or when an end has no coordinates.
+   */
+  private areaScope(req: PlanRequest): { origin: number; destination: number; local: boolean } | undefined {
+    const areas = this.region.planner.areas;
+    if (!areas?.list.length) return undefined;
+    const at = (p: Place): { lat: number; lon: number } | undefined => (p.kind === "stop" ? this.store.getStop(p.stopId) ?? undefined : { lat: p.lat, lon: p.lon });
+    const bits = (c: { lat: number; lon: number }) => {
+      let b = 0;
+      areas.list.forEach((a, k) => {
+        if (c.lon >= a.bbox[0] && c.lon <= a.bbox[2] && c.lat >= a.bbox[1] && c.lat <= a.bbox[3]) b |= 1 << k;
+      });
+      return b || 1 << areas.list.length;
+    };
+    const o = at(req.from);
+    const d = at(req.to);
+    if (!o || !d) return undefined;
+    const origin = bits(o);
+    const destination = bits(d);
+    return { origin, destination, local: (origin & destination) !== 0 && haversineM(o.lat, o.lon, d.lat, d.lon) <= areas.localMaxKm * 1000 };
   }
 
   /** Map a Place to routable stop indexes with walk times. Adds a note when nothing matches. */

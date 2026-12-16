@@ -39,6 +39,7 @@ function napFeed(id: string, fileId: number, description: string, idPrefix: stri
     optional: true,
     skipIfExpired: true,
     ...(tripNumbers ? { tripShortNameIsNumber: true } : {}),
+    nationalLayer: true,
   };
 }
 
@@ -169,6 +170,7 @@ export const renfeNetwork: NetworkModule = {
       tripShortNameIsNumber: true,
       // A regional can also run as a Cercanías line on part of its route: one train, the Cercanías trip preferred there.
       trainIdentity: { group: "renfe", rank: 2 },
+      nationalLayer: true,
     },
     {
       id: "renfe-cercanias",
@@ -187,6 +189,8 @@ export const renfeNetwork: NetworkModule = {
       // e.g. 3049X23566C1 → 23566, the number GTFS-RT vehicle ids carry (verified on all 133,466 trips).
       tripShortNamePattern: "^.{5}(\\d{5})",
       trainIdentity: { group: "renfe", rank: 1 },
+      // In the national layer too: a long trip's first or last leg is often a Cercanías train (and twins must meet).
+      nationalLayer: true,
     },
     // OUIGO's trip_short_name is the train number; ALSA's is not documented as one.
     napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH", true),

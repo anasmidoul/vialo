@@ -77,6 +77,11 @@ export interface StaticFeedConfig {
    */
   tripShortNameIsNumber?: boolean;
   /**
+   * The feed is part of the national layer (PlannerConfig.areas): a long-distance search reads all of its services
+   * over the whole arrival horizon, whatever area they serve. Absent: its services are read by area only.
+   */
+  nationalLayer?: boolean;
+  /**
    * Namespace of this feed's stop ids when it differs from idPrefix (trips, routes, services keep idPrefix).
    * Feeds that publish the same stations under the same codes share one stop namespace, so a station is one
    * stop (e.g. Renfe's long-distance and Cercanías files both under ROD_). Default: idPrefix.
@@ -431,6 +436,14 @@ export interface PlannerConfig {
    * stated with the plan (`reason`), not an operator-published minimum. Absent = minTransferSeconds.
    */
   transferBuffers?: Array<{ routeIdPattern: string; seconds: number; reason: string }>;
+  /**
+   * Planning areas. Each service is tagged at ingest with the areas its stops fall in (or "elsewhere"). A search
+   * whose origin and destination share an area and lie within localMaxKm reads only that area's services over the
+   * departure window, so a regional search costs what it did before the region grew. Any other search reads the
+   * origin area near the departure, the national layer (StaticFeedConfig.nationalLayer) and the destination area
+   * over the arrival horizon. Absent: every search reads every service.
+   */
+  areas?: { list: Array<{ id: string; bbox: [number, number, number, number] }>; localMaxKm: number };
 }
 
 export interface RegionConfig {

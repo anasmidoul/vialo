@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.9";
+export const SCHEMA_VERSION = "ws-a.10";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -135,6 +135,14 @@ CREATE TABLE trip_twins (
   trip_idx INTEGER NOT NULL, twin_idx INTEGER NOT NULL, preferred INTEGER NOT NULL, shared INTEGER NOT NULL,
   PRIMARY KEY (trip_idx, twin_idx)
 ) WITHOUT ROWID;
+
+-- First and last connection departure of each service, so a window fetch skips services that cannot reach it.
+-- area_mask: bit i = the service has a stop in PlannerConfig.areas.list[i]; bit list.length = a stop elsewhere (0 without
+-- areas). national = 1: its feed is in the national layer.
+CREATE TABLE service_spans (
+  service_idx INTEGER PRIMARY KEY, min_dep INTEGER NOT NULL, max_dep INTEGER NOT NULL,
+  area_mask INTEGER NOT NULL DEFAULT 0, national INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 /** Indexes built after bulk load (sort-based build is much faster than incremental maintenance). */
