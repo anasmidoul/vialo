@@ -49,6 +49,9 @@ export interface BoardPhrases {
   alertsLocated: (n: number, ref: string, list: string) => string;
   alertsUnnamed: (n: number, ref: string, list: string) => string;
   notCurrent: (n: number, all: boolean) => string;
+  /** As alertsUnverified / notCurrent, when the alert feed is current but not usable for another reason (e.g. its selectors do not match the timetable). */
+  alertsNotUsable: (n: number, quote: string) => string;
+  notUsable: (n: number, all: boolean) => string;
   alertsUnchecked: (operators: string) => string;
   andMore: Plural;
   lines: (list: string) => string;
@@ -131,6 +134,8 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   alertsLocated: (n, ref, list) => `${n} alert(s) on a line here name a stop or train not found in the timetable (not placed at this stop)${ref}: ${list}.`,
   alertsUnnamed: (n, ref, list) => `${n} network-wide alert(s) (no line or stop named) may apply here${ref}: ${list}.`,
   notCurrent: (n, all) => `; ${all ? "" : `${n} of them `}from a snapshot that is not current (not verified)`,
+  alertsNotUsable: (n, q) => `${n} alert(s) not verified (the alert feed is current but not usable as live), e.g. ${q}.`,
+  notUsable: (n, all) => `; ${all ? "" : `${n} of them `}not verified (alert feed not usable as live)`,
   alertsUnchecked: (ops) => `Alerts not checked live for ${ops}.`,
   andMore: (n) => `; and ${n} more`,
   lines: (list) => `lines ${list}`,
@@ -231,6 +236,8 @@ const SPANISH: BoardPhrases = {
   alertsLocated: (n, ref, list) => `${n} aviso(s) de una línea de aquí nombran una parada o tren que no está en el horario (no se sitúan en esta parada)${ref}: ${list}.`,
   alertsUnnamed: (n, ref, list) => `${n} aviso(s) generales (sin línea ni parada) pueden aplicarse aquí${ref}: ${list}.`,
   notCurrent: (n, all) => `; ${all ? "" : `${n} de ellos `}de una captura que no es actual (sin verificar)`,
+  alertsNotUsable: (n, q) => `${n} aviso(s) sin verificar (el feed de avisos es actual pero no utilizable en tiempo real), p. ej. ${q}.`,
+  notUsable: (n, all) => `; ${all ? "" : `${n} de ellos `}sin verificar (feed de avisos no utilizable en tiempo real)`,
   alertsUnchecked: (ops) => `Avisos no consultados en tiempo real para ${ops}.`,
   andMore: (n) => `; y ${n} más`,
   lines: (list) => `líneas ${list}`,
@@ -321,6 +328,8 @@ const CATALAN: BoardPhrases = {
   alertsLocated: (n, ref, list) => `${n} avís(os) d'una línia d'aquí esmenten una parada o tren que no és a l'horari (no se situen en aquesta parada)${ref}: ${list}.`,
   alertsUnnamed: (n, ref, list) => `${n} avís(os) generals (sense línia ni parada) poden aplicar-se aquí${ref}: ${list}.`,
   notCurrent: (n, all) => `; ${all ? "" : `${n} d'ells `}d'una captura que no és actual (sense verificar)`,
+  alertsNotUsable: (n, q) => `${n} avís(os) sense verificar (el feed d'avisos és actual però no utilitzable en temps real), p. ex. ${q}.`,
+  notUsable: (n, all) => `; ${all ? "" : `${n} d'ells `}sense verificar (feed d'avisos no utilitzable en temps real)`,
   alertsUnchecked: (ops) => `Avisos no consultats en temps real per a ${ops}.`,
   andMore: (n) => `; i ${n} més`,
   lines: (list) => `línies ${list}`,

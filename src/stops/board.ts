@@ -834,15 +834,18 @@ export function boardSummary(
     const alertAges = [...new Set(alertFeeds.filter((f) => f.coverage === "live" && f.alerts.length).map((f) => age(f.provenance)).filter((x) => x !== null))];
     parts.push(P.alertsCurrent(current.length, replay, alertAges.join(", "), list(current)));
   }
+  // "Not current" only when every non-live alert feed is so for its age; a current feed whose selectors do not
+  // match the timetable (low-resolution-rate) is "not usable", not old.
+  const old = alertFeeds.filter((f) => f.coverage !== "live").every((f) => ["stale-feed", "clock-skew", "missing-feed-timestamp"].includes(f.reason ?? ""));
   if (unverified.length) {
     // Not verified: named by one header only (the rest are in alerts[] and service_alerts).
     const first = unverified[0]!;
-    parts.push(P.alertsUnverified(unverified.length, quote(first)));
+    parts.push((old ? P.alertsUnverified : P.alertsNotUsable)(unverified.length, quote(first)));
   }
   // Not placed here; qualified like located alerts when their snapshot is not live.
   const ref = (xs: StopAlert[]) => {
     const n = xs.filter((a) => a.snapshotCoverage !== "live").length;
-    return n === 0 ? "" : P.notCurrent(n, n === xs.length);
+    return n === 0 ? "" : (old ? P.notCurrent : P.notUsable)(n, n === xs.length);
   };
   const located = unlocated.filter((a) => !namesNothing(a));
   const unnamed = unlocated.filter(namesNothing);
