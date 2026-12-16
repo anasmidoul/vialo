@@ -76,3 +76,12 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
 - Regressions the gate caught and fixed before the PR: spelling hints guessed between equally close words
   ("Gerona" → "garona", "plaza cataluña" → "placa catalana"), the station-register lookup ran in regions without a
   register, and feeds that use `trip_short_name` for destinations had it shown as a train number.
+
+### Stage 3 (2026-12-16)
+
+- `composeRegion` (`src/regions/compose.ts`) and network modules (`src/regions/networks/`): `catalonia`
+  (ATM, FGC, AMB, TMB, TRAM, Sagalés, fares, Catalan vocabulary), `rodalies`, `madrid` (CRTM, EMT, Metro
+  Ligero, Metro stations, Spanish vocabulary), `cercanias-madrid` and `renfe` (national Renfe).
+- The three regions are now compositions; each composed config is deep-equal to the hand-written one it
+  replaces (checked field by field, list order included). Golden answers identical for Catalonia and
+  Madrid in both modes; tests (784) and the maintainer suite (347) pass.
