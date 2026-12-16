@@ -4,6 +4,8 @@ Question: can a user link their existing T-mobilitat account to Vialo so that Vi
 
 Research date: 16 Dec 2026. Method: public documents and public, unauthenticated metadata only. No login, no client registration attempt, no private endpoint, no app decompilation, no contact with anyone. Follows [the account-agent research](t-mobilitat-account-agent.md) and [the legitimate-integration investigation](t-mobilitat-integration-deep.md).
 
+> Update, same day: TMB Tickets turned out to read a rider's T-mobilitat supports and titles from an internal, OIDC-secured TMB API. See [the TMB Tickets route](tmb-tickets-route.md). The verdict below stands, with a narrower condition.
+
 ## Verdict: NO today; CONDITIONAL in future
 
 **NO today.** No authorization server will issue Vialo a token that covers T-mobilitat account data, and no API would accept such a token.
