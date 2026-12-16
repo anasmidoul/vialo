@@ -156,7 +156,9 @@ Measured on Renfe's public feeds (`gtfsrt.renfe.com`, no key) on 2026-12-16: the
   old and every selector resolves (the fixture now holds the routes the alerts name), so its alerts
   are live at the fetch time and stale 10 min later (`test/spain-rail/realtime-coverage.test.ts`).
   Earlier answers called them "from a snapshot that is not current": the snapshot was current; the
-  fixture lacked the routes, so the reason was `low-resolution-rate`, not `stale-feed`.
+  fixture lacked the routes, so the reason was `low-resolution-rate`, not `stale-feed`. `stop_board`
+  still uses that wording for every non-live alert feed, including a current one with unresolved
+  selectors; a reason-specific wording is pending (it changes text the maintainer suite asserts).
 - **Never live:** OUIGO, ALSA, iryo (no open feed); AV/LD alerts (no feed).
 
 ### Matrix
