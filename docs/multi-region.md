@@ -50,6 +50,16 @@ Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare nam
 other (Sagrada Família: the TMB station, and Madrid's EMT stop "Camarena - Sagrada Familia") answers from the exact
 region alone. Stop ids, points and `region` are unaffected.
 
+**Stop codes collide far more than names.** 4,368 of Catalonia's 13,022 stop codes also exist in Madrid. A bare code
+(`resolve_stop "1075"`: AMB Pl Universitat, or EMT stop 1075) gives a cross-region question, because nothing in the
+call says which region's sign the rider is reading. An agent that knows the city passes `region` or `operator_id`.
+
+**Checked on the real stores** (offline, fixed clock, 61 Catalonia and 39 Madrid calls across all tools):
+- one region: identical to `main` (61/61, 39/39);
+- two regions, Catalonia: 57/61 identical. The rest are Sol, Bilbao and the code 1075 (in both regions) and
+  `coverage_report`'s line naming the other region;
+- two regions, Madrid: 38/39 identical to a Madrid-only server; the exception is Sol.
+
 **Coverage messages name every served region.** A location outside every region's bbox gets the usual
 `out-of-region` refusal, naming all served regions ("outside the area this server covers (Catalonia … and Comunidad
 de Madrid …)"). `resolve_stop`'s `operator_id` lists (by region) and accepts every served region's operators. `coverage_report` without
