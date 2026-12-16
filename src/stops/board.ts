@@ -80,7 +80,17 @@ async function operatorLive(ctx: RequestContext, op: OperatorConfig, family: Sto
       return { ...base, feeds: [info], fallback: { code: snap.note.reason ?? snap.coverage, text: `Live data not usable: ${snap.note.detail}` } };
     }
     const trips = new Map<string, RtTripUpdate>();
-    for (const t of snap.items) if (t.tripId && t.startDate) trips.set(`${t.tripId}|${t.startDate}`, t);
+    // Renfe's long-distance feed can publish one trip twice: a bare CANCELED entity and an update with its delay and
+    // skipped stops (a train cut short, still reporting positions). The update says more and wins in either order,
+    // as the planner and train_status read it; its skipped stops still answer "will not stop here".
+    const bareCancel = (u: RtTripUpdate) => (u.scheduleRelationship === "CANCELED" || u.scheduleRelationship === "DELETED") && u.stopTimeUpdates.length === 0;
+    for (const t of snap.items) {
+      if (!t.tripId || !t.startDate) continue;
+      const k = `${t.tripId}|${t.startDate}`;
+      const prev = trips.get(k);
+      if (prev && bareCancel(t) && prev.scheduleRelationship !== "CANCELED" && prev.scheduleRelationship !== "DELETED") continue;
+      trips.set(k, t);
+    }
     return { ...base, feeds: [info], trips, fallback: { code: "no-update-for-trip", text: "" } };
   }
   // Row reasons below stay short: they repeat on every row. The operator's general notes (noRealtimeReason)
@@ -379,7 +389,7 @@ export async function boardCore(
     }
     return null;
   };
-  const rows: Array<BoardRow & { sortKey: number }> = [];
+  const rows: Array<BoardRow & { sortKey: number; trainKey: string | null }> = [];
   // When live data was seen: at this stop (a prediction here), at the stop a carried delay came from, else never.
   const observedAt = (c: Classified, dd: ScheduledDeparture): number =>
     c.status === "live"
@@ -475,15 +485,29 @@ export async function boardCore(
         ? { alsoRunsAs: aliases.map((a) => ({ tripId: a.d.tripId, routeShortName: a.route?.shortName ?? null, destination: a.d.headsign ?? ctx.lastStopName(a.d.tripId) })) }
         : {}),
       sortKey: effective,
+      // A public train number (only feeds that publish one store it): segment variants of one run share it.
+      trainKey: trip?.shortName ? `${op?.id ?? ""}|${trip.feedId}|${trip.shortName}|${dest ?? ""}|${c.status}` : null,
     });
   }
   // One bus published by two operators of the same pole (samePole) is listed once: same line, same
   // scheduled minute (copies differ in seconds and in destination wording, e.g. GEN vs Sagalés),
   // different stop record; the row with the most live information is kept.
   const rank = (r: BoardRow) => (r.dataStatus === "EN TIEMPO REAL" ? 0 : r.dataStatus === "ESTIMACIÓN EN VIVO" ? 1 : r.operatorId ? 2 : 3);
+  // One numbered train published as several timetable trips (Renfe's segment variants, e.g. AVE 03192 Figueres →
+  // Madrid and Sants → Madrid) is one departure: same train number, stop, minute, destination and status.
+  const variants = new Map<string, number>();
+  const single: typeof rows = [];
+  for (const r of rows) {
+    const k = r.trainKey && `${r.trainKey}|${r.stopId}|${r.scheduledTime}`;
+    const i = k ? variants.get(k) : undefined;
+    if (i === undefined) {
+      if (k) variants.set(k, single.length);
+      single.push(r);
+    } else if (rank(r) < rank(single[i]!)) single[i] = r;
+  }
   const kept: typeof rows = [];
   const twins = new Map<string, number>();
-  for (const r of rows) {
+  for (const r of single) {
     const k = `${r.routeShortName ?? r.routeId}|${r.scheduledTime.slice(0, 16)}`;
     const i = twins.get(k);
     if (i === undefined || kept[i]!.stopId === r.stopId) {
@@ -504,7 +528,7 @@ export async function boardCore(
   }
   out.sort((a, b) => a.sortKey - b.sortKey || a.tripId.localeCompare(b.tripId));
   return {
-    rows: out.map(({ sortKey: _s, ...r }) => r),
+    rows: out.map(({ sortKey: _s, trainKey: _t, ...r }) => r),
     // Stop-level predictions carry no trip: with `towards` only lines that go there per the timetable are kept.
     liveArrivals: [...operators.values()]
       .flatMap((o) => o.liveArrivals)
@@ -698,9 +722,14 @@ export function boardSummary(
   }
   const cap = (xs: string[]) => `${xs.slice(0, 6).join(", ")}${xs.length > 6 ? ", …" : ""}`;
   const whyLines = [...notLive].map(([why, byOp]) => `${[...byOp].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; ")} (${why})`);
-  const feedAges = [...shownOps]
-    .filter((k) => shown.some((i) => i.opKey === k && isLive(i)) && ageOf(k))
-    .map((k) => `${shortOp(name(k))} ${ageOf(k)}${isReplay(deps.region, k) ? ` ${P.replay}` : ""}`);
+  // Operators sharing a short name (Renfe's networks) and a feed age are named once.
+  const feedAges = [
+    ...new Set(
+      [...shownOps]
+        .filter((k) => shown.some((i) => i.opKey === k && isLive(i)) && ageOf(k))
+        .map((k) => `${shortOp(name(k))} ${ageOf(k)}${isReplay(deps.region, k) ? ` ${P.replay}` : ""}`),
+    ),
+  ];
   // Shown departures of frequency-run services without a live time: their timetable times are nominal.
   const nominalLines = new Map<string, Set<string>>();
   for (const i of shown) {
