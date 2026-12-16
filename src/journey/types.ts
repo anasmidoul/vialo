@@ -22,6 +22,8 @@ export interface PlanRequest {
   date: string;
   /** Earliest departure, seconds since local midnight of `date`. */
   departSeconds: number;
+  /** Arrival horizon (s after departSeconds); default PlannerConfig.arrivalHorizonSeconds. */
+  arrivalHorizonSeconds?: number;
   /** Itineraries to return (default 3). */
   maxAlternatives?: number;
   overlay?: RealtimeOverlay;
@@ -62,6 +64,8 @@ export interface TransitLeg {
   /** Derived from region config `operators[].staticIdPrefixes`; null if no prefix matches. */
   operatorId: string | null;
   routeShortName: string | null;
+  /** (additive) Public trip number, e.g. a train number; null when the feed publishes none. */
+  tripShortName?: string | null;
   headsign: string | null;
   /** Platform-level stop ids (resolvable to fare areas). */
   fromStopId: string;

@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.6";
+export const SCHEMA_VERSION = "ws-a.7";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -36,7 +36,7 @@ CREATE TABLE calendar_dates (
 -- stop_times inserts are append-only). Dropped after load.
 CREATE TEMP TABLE trips_stage (
   trip_id TEXT PRIMARY KEY, route_idx INTEGER NOT NULL, service_idx INTEGER NOT NULL,
-  headsign TEXT, direction_id INTEGER
+  headsign TEXT, direction_id INTEGER, short_name TEXT
 ) WITHOUT ROWID;
 
 CREATE TABLE trips (
@@ -47,7 +47,9 @@ CREATE TABLE trips (
   headsign TEXT,
   direction_id INTEGER,
   last_seq INTEGER,
-  feed_id TEXT NOT NULL
+  feed_id TEXT NOT NULL,
+  -- public trip number (trip_short_name, or read from trip_id by the feed's tripShortNamePattern)
+  short_name TEXT
 );
 
 CREATE TABLE stop_times (
@@ -94,6 +96,12 @@ CREATE TABLE footpaths (
   PRIMARY KEY (from_idx, to_idx)
 ) WITHOUT ROWID;
 
+-- Station register joined at ingest (RegionConfig.placeCatalogue): one row per matched stop.
+CREATE TABLE stop_places (
+  stop_id TEXT PRIMARY KEY, catalogue_code TEXT NOT NULL, catalogue_name TEXT,
+  municipality TEXT, province TEXT, commercial_group TEXT
+) WITHOUT ROWID;
+
 CREATE TABLE stop_routes (stop_idx INTEGER NOT NULL, route_idx INTEGER NOT NULL, PRIMARY KEY (stop_idx, route_idx)) WITHOUT ROWID;
 
 -- GTFS-Fares v2 (ids as ingested).
@@ -127,6 +135,7 @@ CREATE INDEX stop_times_stop_dep ON stop_times (stop_idx, dep, arr, interp);
 CREATE INDEX calendar_dates_date ON calendar_dates (date, exception_type);
 CREATE INDEX calendar_start ON calendar (start_date);
 CREATE INDEX stops_code ON stops (stop_code);
+CREATE INDEX trips_short_name ON trips (short_name) WHERE short_name IS NOT NULL;
 CREATE INDEX stops_parent ON stops (parent_station);
 CREATE INDEX stop_areas_area ON stop_areas (area_id);
 CREATE INDEX fare_leg_rules_product ON fare_leg_rules (fare_product_id);

@@ -24,6 +24,7 @@ import type { AppContext } from "../mcp/context.js";
 import { createServer as createMcpServer } from "../mcp/server.js";
 import type { HttpConfig } from "./config.js";
 import { health } from "./health.js";
+import { handlePublic, PUBLIC_PATHS } from "./public-api.js";
 import { clientAddress, RateLimiter } from "./rate-limit.js";
 import type { RefreshScheduler } from "./refresh.js";
 
@@ -193,6 +194,13 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
     if (!config.allowedHosts.includes("*") && (!host || !config.allowedHosts.includes(host))) {
       log("rejected", { reason: "host" });
       return send(res, 403, rpcError(-32000, "Forbidden: host not allowed"));
+    }
+    // Public read-only JSON (website map/search): any origin, rate-limited like everything else, CDN-cacheable.
+    if ((PUBLIC_PATHS as readonly string[]).includes(path ?? "") && ctx.region.trains) {
+      const publicClient = clientAddress(req, config.trustProxyHops);
+      const ok = (inRanges(shared, publicClient) ? sharedLimiter : limiter).take(publicClient);
+      if (!ok.ok) return send(res, 429, { error: "too-many-requests" }, { "Retry-After": String(ok.retryAfterS) });
+      if (await handlePublic(ctx, req, res)) return;
     }
     const origin = req.headers.origin?.toLowerCase();
     if (origin !== undefined && !config.allowedOrigins.includes(origin)) {

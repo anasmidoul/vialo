@@ -37,6 +37,8 @@ export interface StaticProvenance {
   /** Store build id (combined version). */
   storeVersion: string;
   ingestedAt: string;
+  /** (additive) Configured feeds NOT in this store, with why (no usable source, expired). Absent when none. */
+  skippedFeeds?: Array<{ feedId: string; reason: string; detail: string; lastServiceDate: string | null }>;
 }
 
 /** Explicit reason accompanying a `scheduled-only` or `no-data` status. */

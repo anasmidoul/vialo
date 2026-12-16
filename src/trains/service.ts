@@ -1,0 +1,200 @@
+/**
+ * TrainService: numbered-train status and the shared map snapshot. Fetches each train operator's
+ * trip updates and vehicle positions through RealtimeService (cached per feed TTL, so every viewer
+ * and every tool call share one upstream fetch) and builds views with src/trains/build.ts.
+ */
+import type { RegionConfig } from "../config/types.js";
+import { addDays, toLocal } from "../core/time.js";
+import type { RealtimeService } from "../realtime/service.js";
+import type { StaticStore } from "../store/types.js";
+import { haversineM } from "../store/text.js";
+import { buildTrains, collectLive, hhmm, makeView, trainVariants, type OperatorLive } from "./build.js";
+import { trainPhrases } from "./phrases.js";
+import type { TrainSnapshot, TrainView } from "./types.js";
+
+export interface TrainStatusArgs {
+  trainNumber?: string;
+  /** YYYYMMDD service day; default: today (or yesterday's run when it is still running). */
+  date?: string;
+  delayedOnly?: boolean;
+  minDelayMinutes?: number;
+  /** Matches product, category or line, case-insensitive (e.g. "AVE", "high-speed", "C4"). */
+  product?: string;
+  near?: { lat: number; lon: number; radiusKm: number; label: string };
+  limit?: number;
+  language?: string;
+}
+
+export interface TrainStatusResult {
+  status: "ok" | "ambiguous" | "not-found" | "unavailable";
+  mode: "train" | "list";
+  trains: TrainView[];
+  /** Matching running trains before `limit` (list mode). */
+  totalMatching: number;
+  feeds: TrainSnapshot["feeds"];
+  disclaimer: string;
+  summary: string;
+}
+
+const MAX_LIMIT = 100;
+/** "Delayed" everywhere (counts, delayed_only, the map filter): at least 5 min late. */
+export const DELAYED_SECONDS = 300;
+
+/** How long a built train list is reused while the live feeds it came from are unchanged (seconds). */
+const BUILD_REUSE_SECONDS = 10;
+type Built = ReturnType<typeof buildTrains>;
+// Per real-time service (one per running store): the last build, keyed by the feed payloads it used.
+// Viewers of the map and repeated train_status calls inside one feed TTL then share one build.
+const lastBuild = new WeakMap<object, { store: StaticStore; at: number; key: unknown[]; built: Built }>();
+
+export class TrainService {
+  constructor(
+    private readonly region: RegionConfig,
+    private readonly store: StaticStore,
+    private readonly realtime: RealtimeService,
+    private readonly now: () => number,
+  ) {}
+
+  private async live(): Promise<OperatorLive[]> {
+    const cfg = this.region.trains;
+    if (!cfg) return [];
+    return Promise.all(
+      cfg.operators.map(async (t) => {
+        const op = this.region.operators.find((o) => o.id === t.operatorId)!;
+        const has = (kind: string) => this.region.realtimeFeeds.some((f) => f.kind === kind && (f.operatorId === op.id || op.realtimeFeedIds.includes(f.id)));
+        const [tu, vp] = await Promise.all([
+          has("trip-updates") ? this.realtime.tripUpdates(op.id) : Promise.resolve(null),
+          has("vehicle-positions") ? this.realtime.vehiclePositions(op.id) : Promise.resolve(null),
+        ]);
+        return { cfg: t, op, tu, vp };
+      }),
+    );
+  }
+
+  private build(now: number, inputs: OperatorLive[]): Built {
+    const key = inputs.flatMap((i) => [i.tu?.items, i.tu?.coverage, i.vp?.items, i.vp?.coverage]);
+    const prev = lastBuild.get(this.realtime);
+    if (prev && prev.store === this.store && now >= prev.at && now - prev.at < BUILD_REUSE_SECONDS && key.every((k, i) => k === prev.key[i])) return prev.built;
+    const built = buildTrains(this.region, this.store, now, inputs);
+    lastBuild.set(this.realtime, { store: this.store, at: now, key, built });
+    return built;
+  }
+
+  private nowEpoch(): number {
+    return Math.floor(this.now() / 1000);
+  }
+
+  /** Every train with live data (running, plus not-started/arrived/stale entries the feeds carry). */
+  async snapshot(): Promise<TrainSnapshot> {
+    const inputs = await this.live();
+    const { trains, feeds } = this.build(this.nowEpoch(), inputs);
+    return {
+      generatedAt: new Date(this.now()).toISOString(),
+      regionId: this.region.id,
+      trains,
+      feeds,
+      counts: (() => {
+        const running = trains.filter((t) => t.state === "running");
+        return {
+          running: running.length,
+          reported: running.filter((t) => t.position?.class === "reported").length,
+          estimated: running.filter((t) => t.position?.class === "estimated").length,
+          stale: running.filter((t) => t.position?.class === "stale").length,
+          delayed: running.filter((t) => (t.delaySeconds ?? 0) >= DELAYED_SECONDS).length,
+          cancelled: trains.filter((t) => t.state === "cancelled").length,
+        };
+      })(),
+      disclaimer: this.region.trains?.disclaimer ?? "",
+    };
+  }
+
+  async status(args: TrainStatusArgs): Promise<TrainStatusResult> {
+    const ph = trainPhrases(args.language);
+    const disclaimer = this.region.trains?.disclaimerByLanguage?.[ph.primary] ?? this.region.trains?.disclaimer ?? "";
+    if (!this.region.trains) {
+      return { status: "unavailable", mode: args.trainNumber ? "train" : "list", trains: [], totalMatching: 0, feeds: [], disclaimer, summary: "This region has no numbered-train data." };
+    }
+    const inputs = await this.live();
+    const now = this.nowEpoch();
+    const tz = this.region.timezone;
+    const posText = (t: TrainView) => {
+      if (!t.position) return "";
+      if (t.position.class === "estimated") return ph.estimatedPosition;
+      if (t.position.class === "stale") return ph.stalePosition;
+      const cfg = this.region.trains!.operators.find((o) => o.operatorId === t.operatorId);
+      const src = cfg?.positionSourceLabels?.[ph.primary] ?? t.position.source;
+      return ph.position(src, t.position.ageSeconds !== null ? ph.ago(t.position.ageSeconds) : "");
+    };
+    const line = (t: TrainView): string => {
+      const name = `${t.product}${t.line && t.line !== t.product ? ` ${t.line}` : ""} ${t.trainNumber}`;
+      const route = `${t.origin.name} → ${t.destination.name}`;
+      const delay =
+        t.state === "cancelled"
+          ? ph.state.cancelled
+          : t.delaySeconds === null
+            ? `${ph.noDelay} (${ph.label(t.delayLabel)})`
+            : `${t.delaySeconds >= 60 ? ph.late(Math.round(t.delaySeconds / 60)) : t.delaySeconds <= -60 ? ph.early(Math.round(-t.delaySeconds / 60)) : ph.onTime} (${ph.label("LIVE")})`;
+      const next = t.nextStop
+        ? ph.next(t.nextStop.name, `${hhmm(Date.parse(t.nextStop.estimatedArrival ?? t.nextStop.scheduledArrival) / 1000, tz)} (${ph.label(t.nextStop.label)})`)
+        : "";
+      return [name, route, ph.state[t.state], delay, next, posText(t)].filter(Boolean).join(" · ");
+    };
+
+    if (args.trainNumber) {
+      const raw = args.trainNumber.trim().replace(/\s+/g, "");
+      const forms = /^\d+$/.test(raw) ? [...new Set([raw, raw.replace(/^0+(?=\d)/, ""), ...[4, 5, 6].map((w) => raw.replace(/^0+(?=\d)/, "").padStart(w, "0"))])] : [raw];
+      const today = toLocal(now, tz).date;
+      const dates = args.date ? [args.date] : [today, addDays(today, -1)];
+      const { accs } = collectLive(this.store, inputs);
+      const views: TrainView[] = [];
+      for (const live of inputs) {
+        for (const n of forms) {
+          for (const d of dates) {
+            if (trainVariants(this.region, this.store, live.op.id, n, d).length === 0) continue;
+            const v = makeView(this.region, this.store, now, live, n, d, accs.get(`${live.op.id}|${n}|${d}`) ?? null, { includeStops: true });
+            if (v) views.push(v);
+          }
+        }
+      }
+      // Without a date: yesterday's run only while it is still on the way; otherwise today's.
+      const picked = args.date
+        ? views
+        : views.filter((v) => v.serviceDate === today || v.state === "running" || v.state === "arrived").filter((v, _, all) => v.serviceDate === today ? !all.some((o) => o.operatorId === v.operatorId && o.trainNumber === v.trainNumber && o.serviceDate !== today && o.state === "running") : true);
+      const { feeds } = this.build(now, inputs);
+      if (picked.length === 0) {
+        return { status: "not-found", mode: "train", trains: [], totalMatching: 0, feeds, disclaimer, summary: `${ph.notFound(raw, args.date ?? today)} ${disclaimer}` };
+      }
+      if (new Set(picked.map((v) => v.key)).size > 1) {
+        return {
+          status: "ambiguous",
+          mode: "train",
+          trains: picked,
+          totalMatching: picked.length,
+          feeds,
+          disclaimer,
+          summary: `${ph.ambiguous(raw)} ${picked.map((v, i) => `${i + 1}. ${v.operatorName}: ${line(v)} [${v.serviceDate}]`).join("; ")}.`,
+        };
+      }
+      const v = picked[0]!;
+      const notes = v.noteCodes.map((c) => ph.notes[c.code](c.n ?? 0)).join(" ");
+      return { status: "ok", mode: "train", trains: [v], totalMatching: 1, feeds, disclaimer, summary: `${line(v)}.${notes ? ` ${notes}` : ""} ${disclaimer}` };
+    }
+
+    const { trains, feeds } = this.build(now, inputs);
+    const minDelay = Math.max((args.minDelayMinutes ?? 0) * 60, args.delayedOnly ? DELAYED_SECONDS : 0);
+    const want = args.product?.trim().toLowerCase();
+    let list = trains.filter((t) => t.state === "running");
+    if (minDelay > 0) list = list.filter((t) => (t.delaySeconds ?? 0) >= minDelay);
+    if (want) list = list.filter((t) => [t.product, t.category, t.line ?? "", t.gtfsLabel ?? ""].some((s) => s.toLowerCase() === want));
+    if (args.near) {
+      const { lat, lon, radiusKm } = args.near;
+      list = list.filter((t) => t.position && t.position.class !== "stale" && haversineM(lat, lon, t.position.lat, t.position.lon) <= radiusKm * 1000);
+    }
+    list.sort((a, b) => (args.delayedOnly || minDelay > 0 ? (b.delaySeconds ?? 0) - (a.delaySeconds ?? 0) : 0) || (a.trainNumber < b.trainNumber ? -1 : 1));
+    const limit = Math.min(MAX_LIMIT, Math.max(1, args.limit ?? 20));
+    const shown = list.slice(0, limit);
+    const head = `${ph.running(list.length)}${args.near ? ` (${args.near.label}, ${args.near.radiusKm} km)` : ""}:`;
+    const summary = shown.length ? `${head} ${shown.map((t) => line(t)).join("; ")}.${list.length > shown.length ? ` (+${list.length - shown.length})` : ""} ${disclaimer}` : `${ph.noneMatch} ${disclaimer}`;
+    return { status: "ok", mode: "list", trains: shown, totalMatching: list.length, feeds, disclaimer, summary };
+  }
+}

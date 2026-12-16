@@ -17,6 +17,7 @@ import type {
   RouteRow,
   ScheduledDeparture,
   StaticStore,
+  StopPlaceRow,
   StopRow,
   StopTimeRow,
   TripRow,
@@ -97,9 +98,13 @@ export const HOT_QUERIES = {
     WHERE stops_fts MATCH ? ORDER BY s.location_type = 1 DESC, s.n_routes DESC, f.rank LIMIT ?`,
   routeById: `${ROUTE_SELECT} WHERE r.route_id = ?`,
   routesServingStop: `${ROUTE_SELECT} WHERE r.route_idx IN (SELECT route_idx FROM stop_routes WHERE stop_idx = ?)`,
-  tripById: `SELECT t.trip_idx, t.trip_id, r.route_id, s.service_id, t.headsign, t.direction_id, t.feed_id
+  tripById: `SELECT t.trip_idx, t.trip_id, r.route_id, s.service_id, t.headsign, t.direction_id, t.feed_id, t.short_name
     FROM trips t JOIN routes r ON r.route_idx = t.route_idx JOIN services s ON s.service_idx = t.service_idx
     WHERE t.trip_id = ?`,
+  tripsByShortName: `SELECT t.trip_idx, t.trip_id, r.route_id, s.service_id, t.headsign, t.direction_id, t.feed_id, t.short_name
+    FROM trips t JOIN routes r ON r.route_idx = t.route_idx JOIN services s ON s.service_idx = t.service_idx
+    WHERE t.short_name = ? ORDER BY t.trip_id`,
+  stopPlaces: `SELECT stop_id, catalogue_code, catalogue_name, municipality, province, commercial_group FROM stop_places ORDER BY stop_id`,
   tripIdByIdx: `SELECT trip_id FROM trips WHERE trip_idx = ?`,
   tripStopTimes: `SELECT st.stop_seq, st.arr, st.dep, st.interp, s.stop_id FROM stop_times st JOIN stops s ON s.stop_idx = st.stop_idx
     WHERE st.trip_idx = ? ORDER BY st.stop_seq`,
@@ -115,6 +120,13 @@ export const HOT_QUERIES = {
     WHERE service_idx = ? AND dep_time BETWEEN ? AND ?`,
   footpaths: `SELECT to_idx, seconds, published FROM footpaths WHERE from_idx = ?`,
 } as const;
+
+interface TripDbRow {
+  trip_id: string; route_id: string; service_id: string; headsign: string | null; direction_id: number | null; feed_id: string; short_name: string | null;
+}
+const toTrip = (r: TripDbRow): TripRow => ({
+  tripId: r.trip_id, routeId: r.route_id, serviceId: r.service_id, headsign: r.headsign, directionId: r.direction_id, feedId: r.feed_id, shortName: r.short_name,
+});
 
 export interface OpenStoreOptions {
   /** Region id; defaults to the one recorded in the store meta. */
@@ -183,6 +195,7 @@ export class SqliteStore implements StaticStore {
       feeds: this.meta.feeds.map((f) => ({ feedId: f.feedId, version: f.version, sourceLastModified: f.sourceLastModified })),
       storeVersion: this.meta.storeVersion,
       ingestedAt: this.meta.ingestedAt,
+      ...(this.meta.skippedFeeds?.length ? { skippedFeeds: this.meta.skippedFeeds } : {}),
     };
   }
 
@@ -292,11 +305,50 @@ export class SqliteStore implements StaticStore {
   }
 
   getTrip(tripId: string): TripRow | undefined {
-    const r = this.stmts.tripById.get(tripId) as
-      | { trip_id: string; route_id: string; service_id: string; headsign: string | null; direction_id: number | null; feed_id: string }
-      | undefined;
-    if (!r) return undefined;
-    return { tripId: r.trip_id, routeId: r.route_id, serviceId: r.service_id, headsign: r.headsign, directionId: r.direction_id, feedId: r.feed_id };
+    const r = this.stmts.tripById.get(tripId) as TripDbRow | undefined;
+    return r ? toTrip(r) : undefined;
+  }
+
+  tripsByShortName(shortName: string): TripRow[] {
+    return (this.stmts.tripsByShortName.all(shortName) as TripDbRow[]).map(toTrip);
+  }
+
+  /** Distinct (from stop, to stop, feed of the trip) pairs over every connection: a one-off scan, for map backgrounds. */
+  distinctSegments(): Array<[string, string, string]> {
+    const rows = this.db
+      .prepare("SELECT DISTINCT c.dep_stop_idx AS a, c.arr_stop_idx AS b, t.feed_id AS f FROM connections c JOIN trips t ON t.trip_idx = c.trip_idx")
+      .raw(true)
+      .all() as Array<[number, number, string]>;
+    return rows.map(([a, b, f]) => [this.stopIdOf(a), this.stopIdOf(b), f]);
+  }
+
+  private tokenCache: string[] | null = null;
+  nameTokenVocabulary(): string[] {
+    if (!this.tokenCache) {
+      const set = new Set<string>();
+      for (const r of this.db.prepare("SELECT name FROM stops").iterate() as Iterable<{ name: string }>) {
+        for (const t of nameTokens(r.name, this.vocab)) set.add(t);
+      }
+      this.tokenCache = [...set].sort();
+    }
+    return this.tokenCache;
+  }
+
+  private placesCache: StopPlaceRow[] | null = null;
+  stopPlaces(): StopPlaceRow[] {
+    this.placesCache ??= (
+      this.stmts.stopPlaces.all() as Array<{
+        stop_id: string; catalogue_code: string; catalogue_name: string | null; municipality: string | null; province: string | null; commercial_group: string | null;
+      }>
+    ).map((r) => ({
+      stopId: r.stop_id,
+      catalogueCode: r.catalogue_code,
+      catalogueName: r.catalogue_name,
+      municipality: r.municipality,
+      province: r.province,
+      commercialGroup: r.commercial_group,
+    }));
+    return this.placesCache;
   }
 
   tripStopTimes(tripId: string): StopTimeRow[] {
@@ -405,7 +457,7 @@ export class SqliteStore implements StaticStore {
     return r?.trip_idx;
   }
 
-  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch {
+  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: { nextServiceDay?: boolean }): ConnectionBatch {
     const prevDate = addDays(date, -1);
     // Rows are fetched one service at a time (all(), raw arrays: a bounded transient chunk, ≈18k
     // rows at most on the Catalonia store) and copied into Int32 columns sized from the largest
@@ -427,6 +479,8 @@ export class SqliteStore implements StaticStore {
       // Previous service day: trips past midnight (times >= 86400), shifted by -86400. Works for
       // negative fromSeconds too (a prev-day 23:50 departure appears at -600).
       pass(prevDate, 86_400);
+      // Next service day (opt-in): its trips appear at +86400 when the window runs past midnight.
+      if (opts?.nextServiceDay && toSeconds >= 86_400) pass(addDays(date, 1), -86_400);
     } finally {
       stmt.raw(false);
     }

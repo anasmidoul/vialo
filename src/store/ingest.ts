@@ -18,11 +18,12 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import type { PlannerConfig, RegionConfig, StaticFeedConfig, StopNameVocabulary } from "../config/types.js";
-import { parseGtfsTime } from "../core/time.js";
+import { parseGtfsTime, toLocal } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
+import { decodeCatalogue, joinCatalogue, loadCatalogue, parseCatalogue, type CatalogueReport, type CatalogueRow } from "./place-catalogue.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
 import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
 
@@ -152,6 +153,18 @@ export interface StoreMeta {
    * with exactly this one. Absent in stores built before it was recorded.
    */
   stopNameVocabulary?: StopNameVocabulary | null;
+  /** Feeds left out of this build (optional feed without a usable source, or an expired timetable). Absent in older stores. */
+  skippedFeeds?: SkippedFeed[];
+  /** The station register joined to the stops (RegionConfig.placeCatalogue), or null. Absent in older stores. */
+  placeCatalogue?: CatalogueReport | null;
+}
+
+export interface SkippedFeed {
+  feedId: string;
+  reason: "no-usable-source" | "expired";
+  detail: string;
+  /** Last calendar date of the bundle that was not loaded (expired feeds). */
+  lastServiceDate: string | null;
 }
 
 export interface IngestOptions {
@@ -169,6 +182,8 @@ export interface IngestOptions {
   /** Do not switch current.json (build only). */
   noSwitch?: boolean;
   log?: (msg: string) => void;
+  /** Epoch ms used as "today" for expiry checks (default: Date.now()). */
+  now?: number;
   /** Override the untrusted-input caps (defaults: MAX_FREQUENCY_TRIPS_PER_TEMPLATE / _PER_FEED). */
   limits?: { frequencyTripsPerTemplate?: number; frequencyTripsPerFeed?: number };
 }
@@ -322,6 +337,7 @@ interface TripGroup {
   serviceIdx: number;
   headsign: string | null;
   directionId: number | null;
+  shortName: string | null;
   /** Set when the trip was already emitted earlier (non-contiguous rows). */
   lateIdx: number | null;
 }
@@ -453,9 +469,13 @@ class StoreBuilder {
     // --- trips (staged; numbered in stop_times order) ---
     const insService = db.prepare("INSERT OR IGNORE INTO services (service_idx, service_id, feed_id) VALUES (?, ?, ?)");
     const insStage = db.prepare(
-      "INSERT OR IGNORE INTO trips_stage (trip_id, route_idx, service_idx, headsign, direction_id) VALUES (?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO trips_stage (trip_id, route_idx, service_idx, headsign, direction_id, short_name) VALUES (?, ?, ?, ?, ?, ?)",
     );
     const tripExists = db.prepare("SELECT 1 FROM trips WHERE trip_id = ?").pluck();
+    const shortNameRe = feed.tripShortNamePattern ? new RegExp(feed.tripShortNamePattern) : null;
+    const readsNumbers = feed.tripShortNameIsNumber === true || shortNameRe !== null;
+    const shortNameOf = (r: CsvRow): string | null =>
+      readsNumbers ? ((feed.tripShortNameIsNumber ? r.opt("trip_short_name") : null) ?? shortNameRe?.exec(r.get("trip_id"))?.[1] ?? null) : null;
     for await (const r of rows("trips.txt")) {
       const rIdx = routeIdx.get(PP(r.get("route_id")));
       if (rIdx === undefined) {
@@ -479,7 +499,7 @@ class StoreBuilder {
         insService.run(sIdx, sid, feed.id);
         c.services++;
       }
-      insStage.run(PP(r.get("trip_id")), rIdx, sIdx, r.opt("trip_headsign"), toInt(r.opt("direction_id")));
+      insStage.run(PP(r.get("trip_id")), rIdx, sIdx, r.opt("trip_headsign"), toInt(r.opt("direction_id")), shortNameOf(r));
       c.tripsKept++;
       this.tick();
     }
@@ -518,10 +538,10 @@ class StoreBuilder {
     // --- stop_times (grouped by trip; one trip buffered at a time) ---
     const filteredStops = feed.includeRouteIdPattern !== null;
     const referenced = new Set<string>();
-    const stageLookup = db.prepare("SELECT route_idx, service_idx, headsign, direction_id FROM trips_stage WHERE trip_id = ?");
+    const stageLookup = db.prepare("SELECT route_idx, service_idx, headsign, direction_id, short_name FROM trips_stage WHERE trip_id = ?");
     const emittedLookup = db.prepare("SELECT trip_idx, route_idx FROM trips WHERE trip_id = ?");
     const insTrip = db.prepare(
-      "INSERT INTO trips (trip_idx, trip_id, route_idx, service_idx, headsign, direction_id, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO trips (trip_idx, trip_id, route_idx, service_idx, headsign, direction_id, feed_id, short_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
     const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint) VALUES (?, ?, ?, ?, ?, ?, ?)");
     const emittedTemplates = new Set<string>();
@@ -539,7 +559,7 @@ class StoreBuilder {
 
     const emitTrip = (tripId: string, g: TripGroup, timed: TimedStopTime[], offset: number): void => {
       const idx = this.nextTripIdx++;
-      insTrip.run(idx, tripId, g.routeIdx, g.serviceIdx, g.headsign, g.directionId, feed.id);
+      insTrip.run(idx, tripId, g.routeIdx, g.serviceIdx, g.headsign, g.directionId, feed.id, g.shortName);
       for (const st of timed) {
         const sIdx = stopIndexFor(st.stopId);
         insStopTime.run(idx, st.seq, sIdx, st.arr + offset, st.dep + offset, st.interpolated ? 1 : 0, st.timepoint);
@@ -607,7 +627,7 @@ class StoreBuilder {
     const openGroup = (tripId: string): TripGroup | null => {
       if (emittedTemplates.has(tripId)) return null;
       const stage = stageLookup.get(tripId) as
-        | { route_idx: number; service_idx: number; headsign: string | null; direction_id: number | null }
+        | { route_idx: number; service_idx: number; headsign: string | null; direction_id: number | null; short_name: string | null }
         | undefined;
       if (!stage) return null;
       const emitted = emittedLookup.get(tripId) as { trip_idx: number; route_idx: number } | undefined;
@@ -617,6 +637,7 @@ class StoreBuilder {
         serviceIdx: stage.service_idx,
         headsign: stage.headsign,
         directionId: stage.direction_id,
+        shortName: stage.short_name,
         lateIdx: emitted ? emitted.trip_idx : null,
       };
     };
@@ -1011,6 +1032,19 @@ class StoreBuilder {
   }
 }
 
+/** Last date (YYYYMMDD) a bundle's calendar covers: max calendar end_date and added calendar_dates; null without calendar data. */
+export async function calendarLastDate(src: FeedSource, trimFields: boolean): Promise<string | null> {
+  let last: string | null = null;
+  const bump = (d: string | null) => {
+    if (d && /^\d{8}$/.test(d) && (last === null || d > last)) last = d;
+  };
+  if (src.has("calendar.txt")) for await (const r of readCsv(await src.open("calendar.txt"), { trimFields })) bump(r.opt("end_date"));
+  if (src.has("calendar_dates.txt")) {
+    for await (const r of readCsv(await src.open("calendar_dates.txt"), { trimFields })) if (r.opt("exception_type") === "1") bump(r.opt("date"));
+  }
+  return last;
+}
+
 function count(db: Database.Database, sql: string): number {
   return (db.prepare(sql).get() as { n: number }).n;
 }
@@ -1031,7 +1065,11 @@ export function readStoreMeta(dbPath: string): StoreMeta | null {
   }
 }
 
-function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFeedConfig; hash: string }>): string {
+function computeStoreVersion(
+  region: RegionConfig,
+  feeds: Array<{ feed: StaticFeedConfig; hash: string }>,
+  extra: { skipped: SkippedFeed[]; catalogueHash: string | null },
+): string {
   const p = region.planner;
   const basis = JSON.stringify({
     schema: SCHEMA_VERSION,
@@ -1047,7 +1085,11 @@ function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFe
       exclude: feed.excludeAgencyIds,
       fares: feed.hasFares,
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
+      shortName: feed.tripShortNamePattern ?? null,
+      ...(feed.tripShortNameIsNumber ? { shortNameIsNumber: true } : {}),
     })),
+    skipped: extra.skipped.map((f) => [f.feedId, f.reason]),
+    catalogue: extra.catalogueHash,
   });
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);
 }
@@ -1079,21 +1121,57 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
   const offline = opts.offline ?? process.env.TRANSIT_MCP_OFFLINE === "1";
 
   const resolved: Array<{ feed: StaticFeedConfig; src: FeedSource; hash: string }> = [];
+  const skipped: SkippedFeed[] = [];
+  const today = toLocal(Math.floor((opts.now ?? Date.now()) / 1000), region.timezone).date;
   try {
     for (const feed of region.staticFeeds) {
-      const src = await resolveFeedSource(feed, {
-        dataDir: opts.dataDir,
-        offline,
-        overridePath: opts.feedOverrides?.[feed.id],
-        log,
-      });
+      let src: FeedSource;
+      try {
+        src = await resolveFeedSource(feed, {
+          dataDir: opts.dataDir,
+          offline,
+          overridePath: opts.feedOverrides?.[feed.id],
+          log,
+        });
+      } catch (err) {
+        if (!feed.optional) throw err;
+        log(`[${feed.id}] optional feed skipped: ${(err as Error).message}`);
+        skipped.push({ feedId: feed.id, reason: "no-usable-source", detail: (err as Error).message, lastServiceDate: null });
+        continue;
+      }
+      if (feed.skipIfExpired) {
+        const last = await calendarLastDate(src, feed.trimFields);
+        if (last !== null && last < today) {
+          log(`[${feed.id}] expired timetable (calendar ends ${last}, today ${today}); not loaded`);
+          skipped.push({ feedId: feed.id, reason: "expired", detail: `The bundle's calendar ends on ${last}, before ${today}.`, lastServiceDate: last });
+          src.close();
+          continue;
+        }
+      }
       log(`[${feed.id}] source: ${src.description}; hashing`);
       resolved.push({ feed, src, hash: await src.contentHash() });
     }
-    const unknown = Object.keys(opts.feedOverrides ?? {}).filter((id) => !region.staticFeeds.some((f) => f.id === id));
+    const unknown = Object.keys(opts.feedOverrides ?? {}).filter(
+      (id) => !region.staticFeeds.some((f) => f.id === id) && id !== region.placeCatalogue?.id,
+    );
     if (unknown.length) throw new Error(`Unknown feed id(s) in overrides: ${unknown.join(", ")}`);
 
-    const storeVersion = computeStoreVersion(region, resolved);
+    let catalogue: { rows: CatalogueRow[]; description: string; hash: string } | null = null;
+    let catalogueSkip: string | null = null;
+    if (region.placeCatalogue) {
+      const cfg = region.placeCatalogue;
+      try {
+        const loaded = await loadCatalogue(cfg, { offline, overridePath: opts.feedOverrides?.[cfg.id] });
+        catalogue = { rows: parseCatalogue(cfg, decodeCatalogue(loaded.bytes)), description: loaded.description, hash: loaded.hash };
+        log(`[${cfg.id}] place catalogue: ${loaded.description}, ${catalogue.rows.length} rows`);
+      } catch (err) {
+        if (!cfg.optional) throw err;
+        catalogueSkip = (err as Error).message;
+        log(`[${cfg.id}] optional place catalogue skipped: ${catalogueSkip}`);
+      }
+    }
+
+    const storeVersion = computeStoreVersion(region, resolved, { skipped, catalogueHash: catalogue?.hash ?? null });
     const versionDir = join(regionStoreDir(opts.dataDir, region.id), storeVersion);
     const dbPath = join(versionDir, DB_FILE_NAME);
 
@@ -1139,6 +1217,13 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
           );
         }
       }
+      let placeReport: CatalogueReport | null = null;
+      if (region.placeCatalogue) {
+        placeReport = catalogue
+          ? joinCatalogue(db, region.placeCatalogue, catalogue.rows, catalogue.description)
+          : { catalogueId: region.placeCatalogue.id, source: null, rows: 0, matchedStops: 0, unmatchedCodes: 0, groups: 0, skipped: catalogueSkip };
+        if (catalogue) log(`[${region.placeCatalogue.id}] joined ${placeReport.matchedStops} stops (${placeReport.unmatchedCodes} codes without a stop)`);
+      }
       db.exec("DROP TABLE IF EXISTS temp.trips_stage");
 
       const totals: StoreTotals = {
@@ -1161,6 +1246,8 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
         feeds: reports,
         totals,
         stopNameVocabulary: region.stopNameVocabulary ?? null,
+        skippedFeeds: skipped,
+        placeCatalogue: placeReport,
       };
       const insMeta = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
       insMeta.run("store", JSON.stringify(meta));

@@ -1,0 +1,511 @@
+[
+ {
+  "id": "resolve:Atocha",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Atocha"
+  }
+ },
+ {
+  "id": "resolve:Madrid Atocha",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Madrid Atocha"
+  }
+ },
+ {
+  "id": "resolve:Sol",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sol"
+  }
+ },
+ {
+  "id": "resolve:Puerta del Sol",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Puerta del Sol"
+  }
+ },
+ {
+  "id": "resolve:Chamartín",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Chamartín"
+  }
+ },
+ {
+  "id": "resolve:Chamartin",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Chamartin"
+  }
+ },
+ {
+  "id": "resolve:Príncipe Pío",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Príncipe Pío"
+  }
+ },
+ {
+  "id": "resolve:Nuevos Ministerios",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Nuevos Ministerios"
+  }
+ },
+ {
+  "id": "resolve:Aluche",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Aluche"
+  }
+ },
+ {
+  "id": "resolve:Alcalá de Henares",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Alcalá de Henares"
+  }
+ },
+ {
+  "id": "resolve:Moncloa",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Moncloa"
+  }
+ },
+ {
+  "id": "resolve:Aeropuerto T4",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Aeropuerto T4"
+  }
+ },
+ {
+  "id": "resolve:aeropuerto",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "aeropuerto"
+  }
+ },
+ {
+  "id": "resolve:Getafe",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Getafe"
+  }
+ },
+ {
+  "id": "resolve:Fuenlabrada",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Fuenlabrada"
+  }
+ },
+ {
+  "id": "resolve:Plaza de Castilla",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Plaza de Castilla"
+  }
+ },
+ {
+  "id": "resolve:pza castilla",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "pza castilla"
+  }
+ },
+ {
+  "id": "resolve:c alcala",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "c alcala"
+  }
+ },
+ {
+  "id": "resolve:calle de alcalá",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "calle de alcalá"
+  }
+ },
+ {
+  "id": "resolve:Metro Ligero",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Metro Ligero"
+  }
+ },
+ {
+  "id": "resolve:Pozuelo",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Pozuelo"
+  }
+ },
+ {
+  "id": "resolve:Las Rozas",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Las Rozas"
+  }
+ },
+ {
+  "id": "resolve:Móstoles",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Móstoles"
+  }
+ },
+ {
+  "id": "resolve:Leganés",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Leganés"
+  }
+ },
+ {
+  "id": "resolve:zzzz qqq",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "zzzz qqq"
+  }
+ },
+ {
+  "id": "resolve:atocha-full",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Atocha",
+   "detail": "full"
+  }
+ },
+ {
+  "id": "board:REN_18000",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18000"
+  }
+ },
+ {
+  "id": "board:REN_18101",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18101"
+  }
+ },
+ {
+  "id": "board:REN_18002",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18002"
+  }
+ },
+ {
+  "id": "board:REN_10000",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_10000"
+  }
+ },
+ {
+  "id": "board:REN_35600",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_35600"
+  }
+ },
+ {
+  "id": "board:REN_70103",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_70103"
+  }
+ },
+ {
+  "id": "board:REN_98305",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_98305"
+  }
+ },
+ {
+  "id": "board:REN_37002",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_37002"
+  }
+ },
+ {
+  "id": "board:EMT_49",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "EMT_49"
+  }
+ },
+ {
+  "id": "board:EMT_603",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "EMT_603"
+  }
+ },
+ {
+  "id": "board:par_8_5708",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "par_8_5708"
+  }
+ },
+ {
+  "id": "board:est_90_14",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "est_90_14"
+  }
+ },
+ {
+  "id": "board:est_90_25",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "est_90_25"
+  }
+ },
+ {
+  "id": "board:atocha-full",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18000",
+   "window_minutes": 120,
+   "limit": 25,
+   "detail": "full"
+  }
+ },
+ {
+  "id": "board:atocha-en",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18000",
+   "language": "en"
+  }
+ },
+ {
+  "id": "board:atocha-C4",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18000",
+   "line": "C4"
+  }
+ },
+ {
+  "id": "board:atocha-live",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REN_18000",
+   "prefer": "live"
+  }
+ },
+ {
+  "id": "lines:REN_18000",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "REN_18000"
+  }
+ },
+ {
+  "id": "lines:EMT_49",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "EMT_49"
+  }
+ },
+ {
+  "id": "lines:est_90_14",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "est_90_14"
+  }
+ },
+ {
+  "id": "nearby:sol",
+  "tool": "nearby",
+  "args": {
+   "lat": 40.4169,
+   "lon": -3.7035,
+   "location_consent": true,
+   "radius_m": 400
+  }
+ },
+ {
+  "id": "nearby:atocha",
+  "tool": "nearby",
+  "args": {
+   "lat": 40.4066,
+   "lon": -3.6896,
+   "location_consent": true,
+   "radius_m": 400
+  }
+ },
+ {
+  "id": "alerts:atocha",
+  "tool": "service_alerts",
+  "args": {
+   "stop_id": "REN_18000"
+  }
+ },
+ {
+  "id": "plan:REN_18000>REN_70103",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_18000",
+   "to_stop_id": "REN_70103"
+  }
+ },
+ {
+  "id": "plan:REN_18000>REN_70103@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_18000",
+   "to_stop_id": "REN_70103",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:REN_10000>REN_98305",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_10000",
+   "to_stop_id": "REN_98305"
+  }
+ },
+ {
+  "id": "plan:REN_10000>REN_98305@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_10000",
+   "to_stop_id": "REN_98305",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:REN_35600>REN_18002",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_35600",
+   "to_stop_id": "REN_18002"
+  }
+ },
+ {
+  "id": "plan:REN_35600>REN_18002@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_35600",
+   "to_stop_id": "REN_18002",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:EMT_49>REN_18000",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "EMT_49",
+   "to_stop_id": "REN_18000"
+  }
+ },
+ {
+  "id": "plan:EMT_49>REN_18000@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "EMT_49",
+   "to_stop_id": "REN_18000",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:REN_18101>REN_37002",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_18101",
+   "to_stop_id": "REN_37002"
+  }
+ },
+ {
+  "id": "plan:REN_18101>REN_37002@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "REN_18101",
+   "to_stop_id": "REN_37002",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:par_8_5708>REN_35002",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "par_8_5708",
+   "to_stop_id": "REN_35002"
+  }
+ },
+ {
+  "id": "plan:par_8_5708>REN_35002@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "par_8_5708",
+   "to_stop_id": "REN_35002",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:q:Atocha>Alcalá de Henares",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Atocha",
+   "to_query": "Alcalá de Henares"
+  }
+ },
+ {
+  "id": "plan:q:Sol>Aeropuerto T4",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Sol",
+   "to_query": "Aeropuerto T4"
+  }
+ },
+ {
+  "id": "plan:q:Moncloa>Getafe",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Moncloa",
+   "to_query": "Getafe"
+  }
+ },
+ {
+  "id": "disrupt:atocha-alcala",
+  "tool": "check_journey_disruptions",
+  "args": {
+   "from_stop_id": "REN_18000",
+   "to_stop_id": "REN_70103"
+  }
+ },
+ {
+  "id": "fare:atocha-alcala",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "REN_18000",
+   "to_stop_id": "REN_70103"
+  }
+ },
+ {
+  "id": "coverage",
+  "tool": "coverage_report",
+  "args": {}
+ }
+]

@@ -19,6 +19,8 @@ export const PLAN_PARAMS: Record<keyof typeof HOT_QUERIES, unknown[]> = {
   routeById: ["x"],
   routesServingStop: [1],
   tripById: ["x"],
+  tripsByShortName: ["00190"],
+  stopPlaces: [],
   tripIdByIdx: [1],
   tripStopTimes: [1],
   serviceIdx: ["x"],

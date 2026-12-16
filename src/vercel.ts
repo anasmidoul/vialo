@@ -8,6 +8,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { logStartupNotes, runtimeFromEnv } from "./mcp/runtime.js";
 import { httpConfigFromEnv } from "./remote/config.js";
 import { createHttpServer, type VialoHttpServer } from "./remote/http-server.js";
+import { PUBLIC_PATHS } from "./remote/public-api.js";
 
 export type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 
@@ -47,9 +48,20 @@ export function createVercelHandler(processEnv: NodeJS.ProcessEnv = process.env)
     console.error("[transit-mcp] startup failed:", e instanceof Error ? e.message : String(e));
   }
   return (req, res) => {
-    // A rewrite may hand over /api/mcp (vercel.json routes /mcp, and /health with route=health).
+    // A rewrite may hand over /api/mcp (vercel.json routes /mcp, /health with route=health, and the public
+    // JSON paths with route=<path>, keeping their own query parameters).
     const url = new URL(req.url ?? "/", "http://x");
-    if (url.pathname === "/api/mcp") req.url = url.searchParams.get("route") === "health" ? "/health" : "/mcp";
+    if (url.pathname === "/api/mcp") {
+      const route = url.searchParams.get("route");
+      url.searchParams.delete("route");
+      const rest = url.searchParams.toString();
+      req.url =
+        route === "health"
+          ? "/health"
+          : route && (PUBLIC_PATHS as readonly string[]).includes(`/${route}`)
+            ? `/${route}${rest ? `?${rest}` : ""}`
+            : "/mcp";
+    }
     if (!app) {
       res.writeHead(503, { "Content-Type": "application/json", "Cache-Control": "no-store" });
       res.end(unavailable);

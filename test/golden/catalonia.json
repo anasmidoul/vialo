@@ -1,0 +1,946 @@
+[
+ {
+  "id": "resolve:Sants",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sants"
+  }
+ },
+ {
+  "id": "resolve:Barcelona Sants",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Barcelona Sants"
+  }
+ },
+ {
+  "id": "resolve:Estació de Sants",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Estació de Sants"
+  }
+ },
+ {
+  "id": "resolve:estacion de sants",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "estacion de sants"
+  }
+ },
+ {
+  "id": "resolve:Plaça Catalunya",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Plaça Catalunya"
+  }
+ },
+ {
+  "id": "resolve:pl catalunya",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "pl catalunya"
+  }
+ },
+ {
+  "id": "resolve:plaza cataluña",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "plaza cataluña"
+  }
+ },
+ {
+  "id": "resolve:Passeig de Gràcia",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Passeig de Gràcia"
+  }
+ },
+ {
+  "id": "resolve:paseo de gracia",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "paseo de gracia"
+  }
+ },
+ {
+  "id": "resolve:Girona",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Girona"
+  }
+ },
+ {
+  "id": "resolve:Tarragona",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Tarragona"
+  }
+ },
+ {
+  "id": "resolve:Lleida",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Lleida"
+  }
+ },
+ {
+  "id": "resolve:Lleida Pirineus",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Lleida Pirineus"
+  }
+ },
+ {
+  "id": "resolve:Lérida",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Lérida"
+  }
+ },
+ {
+  "id": "resolve:Vic",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Vic"
+  }
+ },
+ {
+  "id": "resolve:Sitges",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sitges"
+  }
+ },
+ {
+  "id": "resolve:Mataró",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Mataró"
+  }
+ },
+ {
+  "id": "resolve:Sabadell",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sabadell"
+  }
+ },
+ {
+  "id": "resolve:Sabadell Nord",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sabadell Nord"
+  }
+ },
+ {
+  "id": "resolve:Aeroport",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Aeroport"
+  }
+ },
+ {
+  "id": "resolve:Aeroport T2",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Aeroport T2"
+  }
+ },
+ {
+  "id": "resolve:aeropuerto",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "aeropuerto"
+  }
+ },
+ {
+  "id": "resolve:Glòries",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Glòries"
+  }
+ },
+ {
+  "id": "resolve:Castelldefels",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Castelldefels"
+  }
+ },
+ {
+  "id": "resolve:Figueres",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Figueres"
+  }
+ },
+ {
+  "id": "resolve:Zona Universitària",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Zona Universitària"
+  }
+ },
+ {
+  "id": "resolve:Clot",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Clot"
+  }
+ },
+ {
+  "id": "resolve:Estació de França",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Estació de França"
+  }
+ },
+ {
+  "id": "resolve:Diagonal",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Diagonal"
+  }
+ },
+ {
+  "id": "resolve:Terrassa",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Terrassa"
+  }
+ },
+ {
+  "id": "resolve:Granollers",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Granollers"
+  }
+ },
+ {
+  "id": "resolve:Reus",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Reus"
+  }
+ },
+ {
+  "id": "resolve:Montserrat",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Montserrat"
+  }
+ },
+ {
+  "id": "resolve:Badalona",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Badalona"
+  }
+ },
+ {
+  "id": "resolve:L'Hospitalet",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "L'Hospitalet"
+  }
+ },
+ {
+  "id": "resolve:Sant Cugat",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sant Cugat"
+  }
+ },
+ {
+  "id": "resolve:El Prat",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "El Prat"
+  }
+ },
+ {
+  "id": "resolve:carrer de Mallorca",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "carrer de Mallorca"
+  }
+ },
+ {
+  "id": "resolve:calle aragon",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "calle aragon"
+  }
+ },
+ {
+  "id": "resolve:Sant Vicenç de Calders",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sant Vicenç de Calders"
+  }
+ },
+ {
+  "id": "resolve:Gerona",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Gerona"
+  }
+ },
+ {
+  "id": "resolve:zzzz qqq",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "zzzz qqq"
+  }
+ },
+ {
+  "id": "resolve:sants-op",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Sants",
+   "operator_id": "renfe-rodalies"
+  }
+ },
+ {
+  "id": "resolve:girona-full",
+  "tool": "resolve_stop",
+  "args": {
+   "query": "Girona",
+   "detail": "full"
+  }
+ },
+ {
+  "id": "board:ROD_71801",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "board:ROD_79300",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_79300"
+  }
+ },
+ {
+  "id": "board:ROD_71802",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71802"
+  }
+ },
+ {
+  "id": "board:ROD_78704",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_78704"
+  }
+ },
+ {
+  "id": "board:ROD_77109",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_77109"
+  }
+ },
+ {
+  "id": "board:ROD_71500",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71500"
+  }
+ },
+ {
+  "id": "board:ROD_72400",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_72400"
+  }
+ },
+ {
+  "id": "board:ROD_78805",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_78805"
+  }
+ },
+ {
+  "id": "board:ROD_71600",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71600"
+  }
+ },
+ {
+  "id": "board:AMB_000079",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "AMB_000079"
+  }
+ },
+ {
+  "id": "board:TMB_P.6660213",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "TMB_P.6660213"
+  }
+ },
+ {
+  "id": "board:FGC_SC",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "FGC_SC"
+  }
+ },
+ {
+  "id": "board:REG_79300",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "REG_79300"
+  }
+ },
+ {
+  "id": "board:AVE_78400",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "AVE_78400"
+  }
+ },
+ {
+  "id": "board:sants-full",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801",
+   "window_minutes": 120,
+   "limit": 25,
+   "detail": "full"
+  }
+ },
+ {
+  "id": "board:sants-ca",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801",
+   "language": "ca"
+  }
+ },
+ {
+  "id": "board:sants-es",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801",
+   "language": "es"
+  }
+ },
+ {
+  "id": "board:sants-R2N",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801",
+   "line": "R2N"
+  }
+ },
+ {
+  "id": "board:sants-towards-girona",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801",
+   "towards": "Girona"
+  }
+ },
+ {
+  "id": "board:sants-live",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_71801",
+   "prefer": "live"
+  }
+ },
+ {
+  "id": "board:girona-R11-full",
+  "tool": "stop_board",
+  "args": {
+   "stop_id": "ROD_79300",
+   "line": "R11",
+   "window_minutes": 240,
+   "limit": 40,
+   "detail": "full"
+  }
+ },
+ {
+  "id": "lines:ROD_71801",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "lines:TMB_P.6660213",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "TMB_P.6660213"
+  }
+ },
+ {
+  "id": "lines:AMB_000079",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "AMB_000079"
+  }
+ },
+ {
+  "id": "lines:ROD_79300",
+  "tool": "lines_at_stop",
+  "args": {
+   "stop_id": "ROD_79300"
+  }
+ },
+ {
+  "id": "nearby:plcat",
+  "tool": "nearby",
+  "args": {
+   "lat": 41.387,
+   "lon": 2.17,
+   "location_consent": true,
+   "radius_m": 400
+  }
+ },
+ {
+  "id": "nearby:sants",
+  "tool": "nearby",
+  "args": {
+   "lat": 41.3793,
+   "lon": 2.1404,
+   "location_consent": true,
+   "radius_m": 400
+  }
+ },
+ {
+  "id": "nearby:girona",
+  "tool": "nearby",
+  "args": {
+   "lat": 41.9794,
+   "lon": 2.8169,
+   "location_consent": true,
+   "radius_m": 400
+  }
+ },
+ {
+  "id": "alerts:sants",
+  "tool": "service_alerts",
+  "args": {
+   "stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "alerts:near-plcat",
+  "tool": "service_alerts",
+  "args": {
+   "lat": 41.387,
+   "lon": 2.17,
+   "location_consent": true
+  }
+ },
+ {
+  "id": "plan:ROD_71801>ROD_79300",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_79300"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>ROD_79300@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_79300",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_71802>ROD_78704",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71802",
+   "to_stop_id": "ROD_78704"
+  }
+ },
+ {
+  "id": "plan:ROD_71802>ROD_78704@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71802",
+   "to_stop_id": "ROD_78704",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>ROD_71701",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_71701"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>ROD_71701@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_71701",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_79500>ROD_71500",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_79500",
+   "to_stop_id": "ROD_71500"
+  }
+ },
+ {
+  "id": "plan:ROD_79500>ROD_71500@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_79500",
+   "to_stop_id": "ROD_71500",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:AMB_000079>ROD_71801",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "AMB_000079",
+   "to_stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "plan:AMB_000079>ROD_71801@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "AMB_000079",
+   "to_stop_id": "ROD_71801",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_77109>ROD_78805",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_77109",
+   "to_stop_id": "ROD_78805"
+  }
+ },
+ {
+  "id": "plan:ROD_77109>ROD_78805@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_77109",
+   "to_stop_id": "ROD_78805",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>ROD_72400",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_72400"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>ROD_72400@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_72400",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_71400>ROD_71801",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71400",
+   "to_stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "plan:ROD_71400>ROD_71801@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71400",
+   "to_stop_id": "ROD_71801",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:FGC_SC>ROD_71801",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "FGC_SC",
+   "to_stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "plan:FGC_SC>ROD_71801@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "FGC_SC",
+   "to_stop_id": "ROD_71801",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>REG_79300",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "REG_79300"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>REG_79300@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "REG_79300",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>AVE_78400",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "AVE_78400"
+  }
+ },
+ {
+  "id": "plan:ROD_71801>AVE_78400@0800",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "AVE_78400",
+   "date": "2026-12-17",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "plan:q:Sants>Girona",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Sants",
+   "to_query": "Girona"
+  }
+ },
+ {
+  "id": "plan:q:Girona>Tarragona",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Girona",
+   "to_query": "Tarragona"
+  }
+ },
+ {
+  "id": "plan:q:Lleida>Barcelona Sants",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Lleida",
+   "to_query": "Barcelona Sants"
+  }
+ },
+ {
+  "id": "plan:q:Plaça Catalunya>Sitges",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Plaça Catalunya",
+   "to_query": "Sitges"
+  }
+ },
+ {
+  "id": "plan:q:Mataró>Aeroport",
+  "tool": "plan_journey",
+  "args": {
+   "from_query": "Mataró",
+   "to_query": "Aeroport"
+  }
+ },
+ {
+  "id": "plan:coords",
+  "tool": "plan_journey",
+  "args": {
+   "from_lat": 41.387,
+   "from_lon": 2.17,
+   "to_lat": 41.2372,
+   "to_lon": 1.8056,
+   "location_consent": true
+  }
+ },
+ {
+  "id": "plan:max-alt",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_79300",
+   "max_alternatives": 5,
+   "time": "20:00"
+  }
+ },
+ {
+  "id": "plan:riders",
+  "tool": "plan_journey",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_71701",
+   "rider_categories": [
+    "menors_16"
+   ]
+  }
+ },
+ {
+  "id": "disrupt:ROD_71801>ROD_79300",
+  "tool": "check_journey_disruptions",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_79300"
+  }
+ },
+ {
+  "id": "disrupt:ROD_71801>ROD_71701",
+  "tool": "check_journey_disruptions",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_71701"
+  }
+ },
+ {
+  "id": "disrupt:ROD_79500>ROD_71500",
+  "tool": "check_journey_disruptions",
+  "args": {
+   "from_stop_id": "ROD_79500",
+   "to_stop_id": "ROD_71500"
+  }
+ },
+ {
+  "id": "fare:ROD_71801>ROD_79300",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_79300"
+  }
+ },
+ {
+  "id": "fare:ROD_71802>ROD_78704",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71802",
+   "to_stop_id": "ROD_78704"
+  }
+ },
+ {
+  "id": "fare:ROD_71801>ROD_71701",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_71701"
+  }
+ },
+ {
+  "id": "fare:ROD_71801>ROD_72400",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_72400"
+  }
+ },
+ {
+  "id": "fare:AMB_000079>ROD_71801",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "AMB_000079",
+   "to_stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "fare:ROD_71801>REG_79300",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "REG_79300"
+  }
+ },
+ {
+  "id": "fare:ROD_71801>AVE_78400",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "AVE_78400"
+  }
+ },
+ {
+  "id": "fare:FGC_SC>ROD_71801",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "FGC_SC",
+   "to_stop_id": "ROD_71801"
+  }
+ },
+ {
+  "id": "fare:riders",
+  "tool": "fare_quote",
+  "args": {
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_78704",
+   "rider_categories": [
+    "menors_30"
+   ]
+  }
+ },
+ {
+  "id": "rec:40-sants-sabadell",
+  "tool": "recommend_fare_title",
+  "args": {
+   "trips_per_month": 40,
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_78704"
+  }
+ },
+ {
+  "id": "rec:60-z1-days",
+  "tool": "recommend_fare_title",
+  "args": {
+   "trips_per_month": 60,
+   "zones": 1,
+   "travel_days_per_month": 20
+  }
+ },
+ {
+  "id": "rec:10-girona",
+  "tool": "recommend_fare_title",
+  "args": {
+   "trips_per_month": 10,
+   "from_stop_id": "ROD_71801",
+   "to_stop_id": "ROD_79300"
+  }
+ },
+ {
+  "id": "coverage",
+  "tool": "coverage_report",
+  "args": {}
+ }
+]

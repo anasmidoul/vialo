@@ -2,6 +2,7 @@
 import { toLocal } from "../core/time.js";
 import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
+import { aliasFor, describePlaceGroups, placeGroupsFor, respell } from "./places.js";
 import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopAccess, StopCandidate, StopsDeps } from "./types.js";
 import { clean, entranceOperator, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
 
@@ -221,9 +222,30 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   }
   const looksLikeCode = /^\d{1,8}$/.test(query);
 
-  // 3. Name search.
-  const found = store.searchStopsByName(query, NAME_SEARCH_LIMIT);
+  // 3. Name search (a region alias rewrites the whole query first; e.g. an old or other-language name).
+  const alias = aliasFor(region, query);
+  const nameQuery = alias ?? query;
+  const found = store.searchStopsByName(nameQuery, NAME_SEARCH_LIMIT);
   const byName = found.filter(ofOp);
+  const searchedAs: ResolveStopResult["searchedAs"] = alias ? { query: alias, reason: "alias" } : undefined;
+  // Spelling: no stop name has these words; the closest words of the stop names are OFFERED, never used silently.
+  if (byName.length === 0 && !looksLikeCode) {
+    const respelled = respell(region, store, nameQuery);
+    if (respelled) {
+      const sugg = toCandidates(deps, store.searchStopsByName(respelled, NAME_SEARCH_LIMIT).filter(ofOp), "name").slice(0, 5);
+      if (sugg.length) {
+        const r = result("not-found", [], `No stop name matches '${query}'. Closest spelling: '${respelled}'; not assumed: confirm with the rider.`, sugg);
+        return { ...r, searchedAs: { query: respelled, reason: "spelling" } };
+      }
+    }
+  }
+  const groups = placeGroupsFor(region, store, nameQuery);
+  const withPlaces = (r: ResolveStopResult): ResolveStopResult => {
+    if (!groups.length && !searchedAs) return r;
+    const summary = [r.summary, groups.length ? describePlaceGroups(groups) : "", searchedAs ? `(Searched as '${searchedAs.query}'.)` : ""].filter(Boolean).join(" ");
+    return { ...r, summary, ...(groups.length ? { placeGroups: groups } : {}), ...(searchedAs ? { searchedAs } : {}) };
+  };
+
   // Letters + digits (e.g. "n000276") is neither an id nor a code: its digits are offered, never assumed.
   const digits = !looksLikeCode && byName.length === 0 ? /^\p{L}{1,3}[\s.\-_#:]*(\d{1,8})$/u.exec(query)?.[1] : undefined;
   if (digits) {
@@ -253,9 +275,11 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   const total = `${found.length >= NAME_SEARCH_LIMIT ? "at least " : ""}${all.length}`;
   if (!args.near || all.length < 2) {
     const cands = all.slice(0, 10);
-    if (cands.length === 1) return result("resolved", cands, `Name match for '${query}'.`);
+    // A municipality with several stations is never "resolved" to the one whose name matched.
+    const cityStations = groups.reduce((n, g) => n + g.stations.length, 0);
+    if (cands.length === 1 && cityStations <= 1) return withPlaces(result("resolved", cands, `Name match for '${query}'.`));
     const shown = cands.length < all.length ? `the ${cands.length} best are listed, best first` : "all are listed, best first";
-    return result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${shown}; not picking one.`, [], !!op);
+    return withPlaces(result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${shown}; not picking one.`, [], !!op));
   }
   // A known point reorders ALL name matches (not just the 10 best by name), so the plausible ones come
   // first; the 3 best by name always stay listed (a distant main station must not drop out). The rider chooses.
@@ -270,7 +294,7 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   const ranked = rankNear(all, args.near, exact);
   const keep = all.slice(0, 3).filter((c) => !ranked.cands.slice(0, 10).includes(c));
   const cands = [...ranked.cands.slice(0, 10 - keep.length), ...keep];
-  return result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${cands.length} are listed. ${ranked.note} Not picking one.`, [], !!op);
+  return withPlaces(result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${cands.length} are listed. ${ranked.note} Not picking one.`, [], !!op));
 }
 
 export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: number }): LinesAtStopResult {

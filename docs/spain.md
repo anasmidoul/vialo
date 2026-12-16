@@ -1,0 +1,78 @@
+# One Vialo for Spain
+
+Vialo is becoming one national transport platform. It runs as **one region, `spain`**, in one process with one store,
+behind one MCP endpoint (`mcp.vialoo.es`). Catalonia, Madrid and national Renfe are modules of that region, not
+separate products. This document is the design and the migration record. Each stage lands as its own PR into the
+integration branch `feat/spain`; only the final PR goes to `main`.
+
+## Decisions (2026-12-16)
+
+| | Decision |
+|---|---|
+| D1 | Renfe data uses Catalonia's existing Rodalies ids (`ROD_<station code>`) as the canonical ids. ATM fare zones and every Catalan answer stay as they are. |
+| D2 | One physical train is one train: deduplicated across Renfe's long-distance and Cercanías files (and ATM's copies), on the map, in `train_status` and in the planner. The Cercanías copy is preferred for local services; live data from both sources is kept. |
+| D3 | Madrid's shared implementation is merged (PR #12); its separate-deployment wiring (phase 10) is not used. There is no separate Madrid deployment. |
+| D4 | The map reads one shared cached snapshot refreshed every 60–120 s, never one computation per viewer. Billed CPU is measured. |
+| D5 | The national store is built reproducibly from official feeds and versioned configuration, never from a local machine. Where it is built (Vercel build or a scheduled job) is decided from measured limits. |
+| D6 | Catalonia gains national rail (e.g. AVE at Sants). Its regional services, fares, ids and languages are preserved. Intentional coverage changes are listed explicitly and kept apart from regressions. |
+| D7 | Hobby during development and Preview. Production activation waits for measured CPU, memory, bundle size, build time and refresh cost, with an honest plan recommendation. |
+
+Production is not switched to `spain`, its environment is not changed and the unified system is not deployed
+without the owner's explicit approval.
+
+## The overlap this removes
+
+- **Renfe Cercanías** was loaded under three prefixes: `ROD_` (Catalonia, núcleo 51T), `REN_` (Madrid, 10T) and
+  `CER_` (spain-rail, every núcleo). Its live feeds were fetched once per operator that read them.
+- **The same train in several files.** On 2026-12-16, 194 train numbers were the same physical train in both Renfe
+  files (same number, same time at a shared station), mostly Catalan regionals; 13 were live in both feeds at once.
+- **ATM's copies of Renfe trains.** ATM's GTFS (in Catalonia today) carries Renfe regionals (`REG_`, R11–R17 and RL4:
+  604 trips) and AVE (`AVE_`, 405 trips) besides the Rodalies copy that Catalonia already excludes. Nearly every
+  `REG_` trip has a Rodalies twin (same first station and minute: R11 382/382, R15 99/99); departure boards already
+  merge such twins, the planner does not.
+- **Stations**: Renfe uses one station code in all its files, and ATM's `REG_`/`AVE_`/`ROD_` stops use the same codes.
+
+## Stages and gates
+
+| Stage | PR into `feat/spain` | Gate |
+|---|---|---|
+| 1 | Madrid (PR #12) on `main` | merged by the owner; production healthy |
+| 2 | National rail (`spain-rail`) on top of Madrid, schema `ws-a.7` | golden answers identical for Catalonia and Madrid; all tests; maintainer suite |
+| 3 | Network modules and `composeRegion` (behaviour-preserving) | golden answers identical |
+| 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL | Catalonia identical except listed coverage changes; dedupe tests on recorded feeds |
+| 5 | Planning areas and the two-phase long-distance search | planner CPU per local query within +10 % of today; Barcelona–Madrid found |
+| 6 | The `spain` region: merged vocabulary, per-operator fares and languages, coverage by network | golden diff: only listed intentional changes |
+| 7 | The national map: shared snapshot, measured cost | billed CPU per refresh measured on a Preview |
+| 8 | Reproducible store build, Preview on the existing project, production plan | measurements; owner approval before any production change |
+
+### The golden-answer gate
+
+`scripts/golden-answers.ts` calls every tool on a fixed question set (`test/golden/<region>.json`) at a fixed clock,
+offline and with recorded Renfe live snapshots (`test/fixtures/spain-rail/rt`), and compares two runs. Both stores
+must be built from the **same feed files**:
+
+```sh
+# reference tree (e.g. a worktree of main) and candidate tree, same downloads
+node dist/src/ingest.js --region catalonia --data-dir /tmp/g/base                 # downloads the feeds
+node dist/src/ingest.js --region catalonia --data-dir /tmp/g/cand --offline \
+  --feed atm=/tmp/g/base/downloads/atm/<stamp>/feed.zip \
+  --feed renfe-cercanias=/tmp/g/base/downloads/renfe-cercanias/<stamp>/feed.zip
+npx tsx scripts/golden-answers.ts --region catalonia --data-dir /tmp/g/base --queries test/golden/catalonia.json \
+  --now 2026-12-16T17:45:00Z --rt-dir test/fixtures/spain-rail/rt --out base.json   # run in each tree
+npx tsx scripts/golden-answers.ts --compare base.json cand.json [--expected <id → reason>.json]
+```
+
+A difference passes only when the expectations file names that answer with the reason (an intentional coverage
+change). Madrid needs its Metro stations generated first (`scripts/vercel-build.sh` shows how).
+
+## Stage results
+
+### Stage 2 (2026-12-16)
+
+- Rebased the national-rail work onto `main` with Madrid; schema `ws-a.7` (Madrid's `wheelchair_boarding` plus trip
+  numbers and the station register).
+- Catalonia: 120 answers identical, offline and with live Renfe data. Madrid: 67 identical, both modes.
+  All tests (778) and the maintainer suite (347) pass, as on `main`.
+- Regressions the gate caught and fixed before the PR: spelling hints guessed between equally close words
+  ("Gerona" → "garona", "plaza cataluña" → "placa catalana"), the station-register lookup ran in regions without a
+  register, and feeds that use `trip_short_name` for destinations had it shown as a train number.

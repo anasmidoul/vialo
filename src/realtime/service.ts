@@ -57,6 +57,7 @@ interface CachedCore {
   sourceQualifier: string | null;
   /** Stop arrivals: the response shape was verified against a real keyed response. */
   verifiedLive: boolean;
+  corrections: string[];
 }
 
 interface Failure {
@@ -398,6 +399,7 @@ export class RealtimeService {
         sourceUrl: outcome.sourceUrl,
         sourceQualifier: outcome.kind === "gtfs-rt" ? null : outcome.sourceQualifier,
         verifiedLive: outcome.kind === "stop-arrivals" ? outcome.verifiedLive === true : outcome.kind === "structured-alerts",
+        corrections: outcome.kind === "gtfs-rt" ? (outcome.corrections ?? []) : [],
       };
       this.cache.set(key, c, feed.ttlSeconds);
       return c;
@@ -483,6 +485,7 @@ export class RealtimeService {
       items: items as T[],
       resolution: core.stats,
       sourceUrl: core.sourceUrl,
+      ...(core.corrections.length ? { corrections: core.corrections } : {}),
     };
   }
 

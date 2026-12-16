@@ -1,6 +1,7 @@
 import type { RegionConfig } from "../config/types.js";
 import { catalonia } from "./catalonia.js";
 import { madrid } from "./madrid.js";
+import { spainRail } from "./spain-rail.js";
 
 /** Region served when TRANSIT_MCP_REGION is unset. */
 export const DEFAULT_REGION_ID = catalonia.id;
@@ -9,6 +10,7 @@ export const DEFAULT_REGION_ID = catalonia.id;
 const REGIONS: Record<string, RegionConfig> = {
   [catalonia.id]: catalonia,
   [madrid.id]: madrid,
+  [spainRail.id]: spainRail,
 };
 
 /**
@@ -54,6 +56,21 @@ export function validateRegion(region: RegionConfig): void {
     for (const f of a.staticFeedIds) if (!feedIds.has(f)) errors.push(`attribution '${a.id}' names unknown static feed '${f}'`);
     for (const o of a.realtimeOperatorIds) if (!opIds.has(o)) errors.push(`attribution '${a.id}' names unknown operator '${o}'`);
   }
+  const regexOk = (re: string) => {
+    try {
+      new RegExp(re);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (const t of region.trains?.operators ?? []) {
+    if (!opIds.has(t.operatorId)) errors.push(`trains names unknown operator '${t.operatorId}'`);
+    for (const p of t.products) if (!regexOk(p.routeIdPattern)) errors.push(`trains product '${p.product}' has an invalid routeIdPattern`);
+  }
+  for (const b of region.planner.transferBuffers ?? []) if (!regexOk(b.routeIdPattern)) errors.push(`planner transfer buffer has an invalid routeIdPattern '${b.routeIdPattern}'`);
+  for (const f of region.staticFeeds) if (f.tripShortNamePattern && !regexOk(f.tripShortNamePattern)) errors.push(`feed '${f.id}' has an invalid tripShortNamePattern`);
+  if (region.placeCatalogue && feedIds.has(region.placeCatalogue.id)) errors.push(`place catalogue id '${region.placeCatalogue.id}' collides with a static feed id`);
   if (errors.length) throw new Error(`Invalid region '${region.id}': ${errors.join("; ")}.`);
 }
 

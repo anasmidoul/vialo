@@ -66,6 +66,26 @@ export interface StaticFeedConfig {
    * the region has checked what they mean). Read when answering; no re-ingest.
    */
   stopAccess?: "expose";
+  /**
+   * Regex with ONE capture group read from the (un-prefixed) trip_id when trips.txt has no
+   * trip_short_name: the public trip number (e.g. a train number embedded in the id). Absent = none.
+   */
+  tripShortNamePattern?: string | null;
+  /**
+   * trips.txt trip_short_name is the public trip number (e.g. a train number) and is stored as such.
+   * Default: not read (many feeds put a destination or a line label there, not a number).
+   */
+  tripShortNameIsNumber?: boolean;
+  /**
+   * The feed may be missing (e.g. its only source needs a credential this deployment lacks): when no
+   * source is usable, ingestion skips it and records why in the store meta instead of failing.
+   */
+  optional?: boolean;
+  /**
+   * A bundle whose calendar ends before the ingest day is not loaded (an expired timetable must not
+   * be presented as current); the store meta records the skip and the calendar's last date.
+   */
+  skipIfExpired?: boolean;
 }
 
 export type RealtimeFeedKind = "trip-updates" | "alerts" | "vehicle-positions" | "stop-arrivals";
@@ -383,8 +403,20 @@ export interface PlannerConfig {
   /** Max walk to/from origin/destination coordinates (m). */
   accessRadiusM: number;
   maxTransfers: number;
-  /** Search horizon after requested departure (s). */
+  /** Search horizon after requested departure (s): itineraries must leave within it. */
   searchWindowSeconds: number;
+  /**
+   * Arrival horizon (s after the requested departure): rides are considered until then, so a long
+   * journey that leaves inside the departure window can arrive hours later. Default (absent) =
+   * searchWindowSeconds (one window for both). Capped at MAX_ARRIVAL_HORIZON_SECONDS.
+   */
+  arrivalHorizonSeconds?: number;
+  /**
+   * Change time after alighting a trip whose route matches (first match wins), instead of
+   * minTransferSeconds — e.g. a longer buffer after a long-distance train. Each is an assumption
+   * stated with the plan (`reason`), not an operator-published minimum. Absent = minTransferSeconds.
+   */
+  transferBuffers?: Array<{ routeIdPattern: string; seconds: number; reason: string }>;
 }
 
 export interface RegionConfig {
@@ -422,6 +454,80 @@ export interface RegionConfig {
    * whose static feed answered or whose operator's real-time data was fetched. Absent = none.
    */
   attribution?: SourceAttribution[];
+  /**
+   * A station register joined to static stops at ingest: municipality, province and the operator's
+   * commercial station group per stop. Lets resolve_stop group a city's stations. Absent = none.
+   */
+  placeCatalogue?: PlaceCatalogueConfig;
+  /**
+   * Whole-query aliases for place search, in normalized form (see StopNameVocabulary): alternative
+   * or historical names → the name the timetable uses (e.g. "donostia" → "san sebastian").
+   */
+  placeAliases?: Record<string, string>;
+  /** Vehicle-level (numbered train) status and map; absent = the region offers no train_status. */
+  trains?: TrainsConfig;
+  /** Statements appended to every journey plan (e.g. "timetable only, not a booking"). */
+  journeyNotes?: string[];
+  /** Why there are no fares (region without fare data): an explicit answer instead of a generic one. */
+  fareUnavailable?: { code: string; reason: string };
+}
+
+/** A delimited station register (e.g. an operator's station list). */
+export interface PlaceCatalogueConfig {
+  id: string;
+  description: string;
+  /** Ordered sources (url or local-env), as for static feeds; a local-env path is a CSV file. */
+  sources: StaticSource[];
+  delimiter: string;
+  /** Column names in the header row (matched after trimming and accent-insensitively). */
+  columns: { code: string; name: string; municipality: string; province: string; group: string | null };
+  /** A catalogue code C is joined to every existing stop id P+C for these prefixes. */
+  stopIdPrefixes: string[];
+  /** Codes are zero-padded to this width before joining (e.g. 5 for Adif codes); 0 = as is. */
+  codeWidth: number;
+  /** What a shared `group` means (shown with grouped stations; e.g. "sold as equivalent, not one place"). */
+  groupMeaning: string;
+  /** Leave the catalogue out (with a warning) when it cannot be fetched, instead of failing ingestion. */
+  optional: boolean;
+}
+
+/** Public product (service brand) of a numbered train, from its route. */
+export interface TrainProductRule {
+  /** Regex on the (prefixed) route_id; first match wins. */
+  routeIdPattern: string;
+  product: string;
+  /** Coarse class used by filters: "high-speed" | "long-distance" | "regional" | "commuter". */
+  category: "high-speed" | "long-distance" | "regional" | "commuter";
+}
+
+export interface TrainOperatorConfig {
+  operatorId: string;
+  /** Trip updates carry one trip-level delay: stop-level predictions are derived from it (LIVE ESTIMATE). */
+  delayFromTripLevel: boolean;
+  /** Vehicle positions name the train by label (true) or by trip id only (false). */
+  vehicleLabelIsTrainNumber: boolean;
+  /** Regex with ONE capture group taking the train number from a vehicle label (when not the label itself). */
+  vehicleLabelTrainNumberPattern?: string | null;
+  /** Rider-facing name of the position source, e.g. "Reported position by <operator>". Never "GPS". */
+  positionSourceLabel: string;
+  /** The same in other languages (primary subtag → text). */
+  positionSourceLabels?: Record<string, string>;
+  /** Products by route, first match wins; unmatched routes use the GTFS route_short_name. */
+  products: TrainProductRule[];
+  /** Default category when no rule matches. */
+  defaultCategory: TrainProductRule["category"];
+}
+
+export interface TrainsConfig {
+  operators: TrainOperatorConfig[];
+  /** A vehicle report older than this (s) is "stale". */
+  positionStaleAfterSeconds: number;
+  /** A train with no live data this long after its scheduled (+delay) arrival is finished (s). */
+  finishedGraceSeconds: number;
+  /** Statement about what the data is not (no seats, no prices, no booking). */
+  disclaimer: string;
+  /** The same in other languages (primary subtag → text). */
+  disclaimerByLanguage?: Record<string, string>;
 }
 
 /** One publisher's credit line, attached to the answers that used its data. */

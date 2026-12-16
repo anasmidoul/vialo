@@ -37,6 +37,7 @@ export function faresV1Note(ctx: AppContext): string | null {
 function requireFares(ctx: AppContext) {
   const s = ctx.get();
   if (!s.fares) {
+    if (s.region.fareUnavailable) throw new UserFacingError(s.region.fareUnavailable.code, s.region.fareUnavailable.reason);
     const v1 = faresV1Note(ctx);
     throw new UserFacingError("no-fare-data", `Region '${s.region.id}' has no fare data configured.${v1 ? ` ${v1}` : ""}`);
   }

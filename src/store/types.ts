@@ -42,6 +42,19 @@ export interface TripRow {
   headsign: string | null;
   directionId: number | null;
   feedId: string;
+  /** Public trip number (e.g. a train number); null/absent when the feed publishes none. */
+  shortName?: string | null;
+}
+
+/** A static stop joined to the region's station register (RegionConfig.placeCatalogue). */
+export interface StopPlaceRow {
+  stopId: string;
+  catalogueCode: string;
+  catalogueName: string | null;
+  municipality: string | null;
+  province: string | null;
+  /** The operator's commercial station group (stations sold as one), not proof of one place. */
+  commercialGroup: string | null;
 }
 
 export interface StopTimeRow {
@@ -186,6 +199,14 @@ export interface StaticStore {
    */
   routesByShortName?(shortName: string): RouteRow[];
   getTrip(tripId: string): TripRow | undefined;
+  /** Trips whose public number (trip short name) equals `shortName`. Optional so test fakes need not implement it. */
+  tripsByShortName?(shortName: string): TripRow[];
+  /** Distinct (from stop id, to stop id, feed id) timetable segments. Optional so test fakes need not implement it. */
+  distinctSegments?(): Array<[string, string, string]>;
+  /** Distinct normalized words of every stop name (spelling suggestions). Optional so test fakes need not implement it. */
+  nameTokenVocabulary?(): string[];
+  /** Every stop joined to the station register (empty without one). Optional so test fakes need not implement it. */
+  stopPlaces?(): StopPlaceRow[];
   tripStopTimes(tripId: string): StopTimeRow[];
   isServiceActive(serviceId: string, serviceDate: string): boolean;
 
@@ -208,8 +229,12 @@ export interface StaticStore {
   stopIdOf(index: number): string;
   tripIdOf(index: number): string;
   tripIndexOf(tripId: string): number | undefined;
-  /** Connections departing in [fromSeconds, toSeconds] (relative to `date` midnight) on active services. */
-  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch;
+  /**
+   * Connections departing in [fromSeconds, toSeconds] (relative to `date` midnight) on active services.
+   * With `nextServiceDay`, a window past midnight also includes the next service day's trips (shifted
+   * by +86400); callers keep the window under 24 h so one trip index never appears for two days.
+   */
+  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: { nextServiceDay?: boolean }): ConnectionBatch;
   /** Walking links from a stop index (precomputed at ingest). */
   footpathsFrom(stopIndex: number): Footpath[];
 
