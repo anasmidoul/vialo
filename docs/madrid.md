@@ -85,6 +85,10 @@ Madrid is served by the **same** deployment as Catalonia, not by a project of it
 - **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. The existing daily deploy hook rebuilds every
   region. `/health` reports `degraded` past `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out,
   per region under `regions`.
+- **The hook rebuilds Production only.** A Preview keeps the timetable of its own build: the preview of 2026-12-16 has
+  Cercanías Madrid until 2027-01-14. Rebuild it (push to the branch, or redeploy) before that date, or Cercanías boards
+  and journeys run out of trips and its live updates no longer match (`static-feed-expired`). The monitor checks
+  Production only.
 
 ## Cost
 
@@ -271,6 +275,11 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 4. Re-check the 90% join and the calendar before enabling it.
 
 ## Live data and freshness: checks of 2026-12-16
+
+- **Renfe snapshots without Madrid trips:** Renfe's trip-updates feed sometimes publishes a snapshot with no Madrid
+  (`10…`) trips at all: 3 of 13 distinct snapshots in 4 minutes (82, 81 and 73 entities, against 125–138 with 54–57
+  Madrid trips). For the 15–20 s such a snapshot is cached, Cercanías answers say "the feed is fresh but carries no trip
+  updates" and label times SEGÚN HORARIO; the next snapshot is live again. Seen identically on two previews and locally.
 
 - **Renfe Cercanías trip updates** carry one stop update per trip (plus a trip-level delay). For a train that has not
   started, it is usually "delay 0 at the 2nd stop" (46 of 49 such updates at 22:01, 53 of 56 at 17:36). `stop_board`
