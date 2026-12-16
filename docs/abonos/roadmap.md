@@ -5,8 +5,8 @@ Status: 16 Dec 2026. Every MVP after MVP 1 depends on ATM decisions with no know
 ## The sequence
 
 ```
-MVP 0  Prepare and hand off   (no ATM access needed; optional; doubles as the demo for ATM)
-MVP 1  Official access        (ATM decides: eligibility, documentation, sandbox)
+MVP 0  Prepare and hand off   (no ATM access needed; optional)
+MVP 1  Official access        (on hold: only if ATM or TMB publish a third-party access path)
 MVP 2  Read-only account      ┐  order depends on what ATM exposes:
 MVP 3  Purchases, recharges   ┘  channel-first platforms may give MVP 3 before MVP 2
 MVP 4  Full management        (title changes, supports, refunds, dependants)
@@ -14,7 +14,7 @@ MVP 4  Full management        (title changes, supports, refunds, dependants)
 
 ## MVP 0: prepare and hand off (optional, can start now)
 
-**Why add it:** ATM will judge a working, responsible product more readily than a slide. It is also genuinely useful today. It needs no access and breaks no rule.
+**Why add it:** it is genuinely useful today. It needs no access and breaks no rule.
 
 - **Scope:**
   - `abonos_status`;
@@ -30,14 +30,16 @@ MVP 4  Full management        (title changes, supports, refunds, dependants)
 
 ## MVP 1: official integration access
 
-| Step | Owner | Output |
+**On hold. Vialo does not request this access and contacts no one** (decision of 16 Dec 2026). MVP 1 can start only if ATM or TMB publish a path that any third party can use: a developer programme, documentation and a rider-consent mechanism for account data.
+
+What such a path would have to provide before any later MVP:
+
+| Need | From | Output |
 |---|---|---|
-| Send the first-contact email ([atm/email.md](atm/email.md)) and the proposal ([atm/propuesta.md](atm/propuesta.md)) | You | Registered request with ATM |
-| Technical meeting ([atm/preguntas-reunion.md](atm/preguntas-reunion.md)) | You and ATM | Answers to B1–B10 |
-| Eligibility and legal entity | You (entity); ATM (eligibility) | Yes or no; a counterparty that can sign |
-| Documentation and SDKs | ATM | API specifications for ccTIU, C-41 or the PIM |
-| Sandbox | ATM | Test credentials, test accounts and supports |
-| Agreements | You and ATM | Data processing, security, homologation plan, fees |
+| Eligibility, and a legal entity on Vialo's side | ATM or TMB (eligibility); Vialo (entity) | Yes or no; a counterparty that can sign |
+| Documentation and SDKs | ATM or TMB | API specifications (ccTIU, C-41, the PIM, or TMB's account API) |
+| Sandbox | ATM or TMB | Test credentials, test accounts and supports |
+| Agreements | Published terms | Data processing, security, homologation, fees |
 
 **Exit criteria:**
 
@@ -45,7 +47,7 @@ MVP 4  Full management        (title changes, supports, refunds, dependants)
 - a sandbox;
 - a specification that says which operations exist, how status is reported and how payment works.
 
-**If ATM says no or does not answer:** Abonos stays at MVP 0 (advice plus handoff). It is still honest, still useful. Revisit when the PIM opens or the app reaches the wallets.
+**Until then:** Abonos stays at what Vialo can build alone: advice, handoff, and reminders on dates the user gives. It is still honest, still useful. Revisit only if a published path appears.
 
 ## MVP 2: read-only account
 
@@ -83,6 +85,6 @@ The requested order, read-only before purchases, is the safer one, and the prefe
 - **The C-41/2022 platform and the virtual ccTIU are sales-channel infrastructure.** They exist so external channels can run Dynamic Operations (top-ups, sales, queries) on supports (C-18/2023). A sales channel may be granted the ability to sell a title to a support identifier without any right to read the account behind it.
 - **Account reads involve personal data held in the central systems (SIC):** history, bonus profiles, dependants. They probably need a rider-consent mechanism (blocker B4) that does not exist today. That is a heavier legal and technical lift for ATM than enabling one more sales channel.
 
-**So:** keep read-first as the request to ATM, and be ready for **MVP 1 → MVP 3 (sales and recharges to a support the rider identifies, with official status) → MVP 2 (reads, when consent exists)**. The architecture supports either order: capability flags on the provider port ([architecture.md](architecture.md) §3).
+**So:** read-first stays the preferred order, but be ready for **MVP 1 → MVP 3 (sales and recharges to a support the rider identifies, with official status) → MVP 2 (reads, when consent exists)**. The architecture supports either order: capability flags on the provider port ([architecture.md](architecture.md) §3).
 
 **A second challenge:** if ATM exposes no transaction status API, MVP 3 must not ship. Without it, Vialo could take a payment it can never confirm. Treat status (B6) as a hard prerequisite, not a nice-to-have.

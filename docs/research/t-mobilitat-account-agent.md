@@ -319,11 +319,7 @@ Not in the MVP: any automated login, purchase, refund or profile change; any ser
 - Deep links that open an official app at a specific operation with context, or return to Vialo.
 - Access to the operator SDK (operators only) or to PIM's PSM API (eligibility UNKNOWN).
 
-The questions to put to ATM, if the user decides to:
-1. Is PIM live, and can a non-operator open-source assistant join as an integrator or PSM?
-2. Does PIM expose title sales and account reads (with user consent), or only third-party mobility services?
-3. Is there a sanctioned user-consent mechanism (OAuth-like) for reading one's own T-mobilitat data?
-4. Are app deep links to purchase or recharge screens planned?
+Open questions, recorded only (Vialo does not contact ATM or anyone, decision of 16 Dec 2026): whether the PIM is live and open to an independent assistant; whether it exposes sales and account reads with user consent; whether a sanctioned consent mechanism for reading one's own T-mobilitat data exists; whether app deep links to purchase screens are planned.
 
 ---
 

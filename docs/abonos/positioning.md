@@ -45,10 +45,10 @@ The official app is improving fast: automatic recurring purchase, dependants, ca
 
 | Model | Realism | Notes |
 |---|---|---|
-| **Commission per transaction, paid by ATM** | Plausible, unconfirmed | The PIM support specification (C-9/2023) proposes a per-transaction commission model for mobility providers. Whether it applies to sales channels, and at what rate, is unknown: ask ATM (question 10). |
+| **Commission per transaction, paid by ATM** | Plausible, unconfirmed | The PIM support specification (C-9/2023) proposes a per-transaction commission model for mobility providers. Whether it applies to sales channels, and at what rate, is unknown. |
 | **Fee charged to riders** | Unlikely and undesirable | Public transport fares are regulated; a surcharge on a public title would be a hard sell to ATM and to riders. |
 | **Public innovation contract or grant** | Plausible | ATM's integration work is procured by public tender (C-41/2022, C-8/2023 and others). Vialo could be a pilot under an innovation agreement, or bid alongside an integrator. |
 | **Partnership with an existing integrator or operator** | Plausible | Smarting Engineering builds most of ATM's integration layer; TMB and FGC run their own sales channels. Vialo as the conversational front-end of an existing channel is a smaller ask than a new channel. |
 | **Free, as a public-interest service** | Realistic | Consistent with Vialo today. Costs (hosting, security, compliance) then need a sponsor or a grant. |
 
-**Recommendation:** go to ATM as a public-interest, open-source channel. Ask about the commission model without assuming it. Keep a partnership with an existing channel holder as the fallback route.
+**Decision (16 Dec 2026):** no approach to ATM, TMB, any operator or integrator is planned. The models above are analysis only. Abonos stays a free, public-interest project and builds only what needs no one's permission.
