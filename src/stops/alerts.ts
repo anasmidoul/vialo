@@ -221,7 +221,8 @@ export const trainsOn = (dates: string[]) =>
 
 export function alertsSummary(region: RegionConfig, prefix: string, ops: OperatorAlerts[], now: number): string {
   const parts = ops.map((o) => {
-    if (o.coverage === "no-data") return `${o.name}: no alert feed available (${o.reason}) — unknown, not "no disruption".`;
+    // An operator without an alert feed, or one whose feed gave nothing usable this time (fetch failed, no credentials).
+    if (o.coverage === "no-data") return `${o.name}: ${o.feedId ? "alert feed not usable now" : "no alert feed available"} (${o.reason}) — unknown, not "no disruption".`;
     const stale = `${o.coverage === "scheduled-only" ? " (snapshot not reliable as current)" : ""}${isReplay(region, o.operatorId) ? ` ${REPLAY_LABEL}` : ""}`;
     const located = o.unlocatedAlerts.filter((a) => !namesNothing(a));
     const unnamed = o.unlocatedAlerts.filter(namesNothing);
