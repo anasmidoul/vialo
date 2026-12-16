@@ -103,8 +103,11 @@ separate deployment. It was read, never changed, for this page.
 - national station resolution: aliases, "did you mean", town groups (`src/stops/places.ts`,
   `src/store/place-catalogue.ts`);
 - long-distance planning: an arrival horizon of 16 h, transfer buffers, and train numbers on legs;
-- a public JSON API for the live map (`src/remote/public-api.ts`: `/trains/live.json`, `/trains/network.json`,
-  `/trains/status.json`, `/stations.json`) and the map page `website/trenes.html`.
+- a public JSON API and page for a live train map (`src/remote/public-api.ts`, `website/trenes.html`).
+
+**Out of scope: the map.** Vialo is an MCP server for AI agents, not a train-tracking website. The map page and its
+public JSON paths are not integrated, and no CPU is spent on map snapshots. What the map was built on stays, as MCP
+functionality: `train_status`, train positions and the Renfe live-data handling.
 
 **Measured there (local):** 26.6 s ingest; store 151–158 MB (2,138 stops, 1.75 M connections); train snapshot
 350–458 ms CPU per build.
@@ -123,7 +126,8 @@ its code reads `ctx.get()` and `ctx.region`.
 | `RegionConfig.coverageNotes` | Added by both, with the same meaning | Done: one definition |
 | `api/mcp.js` | Its own Catalonia check, written before `api/_defaults.js` existed | Done: uses `_defaults.js` |
 | Overlap with this PR | `git merge-tree` of `feat/multi-region` and `6a190cc`: one conflict, in `src/mcp/server.ts` (the instructions line in `createServer`) | Combine: regions line when routing, trains line when a served region has trains |
-| `train_status` and the map JSON | Enabled when `ctx.region.trains` is set. With the router, `ctx.region` outside a call is the default region (Catalonia, no trains), so both would stay off. | Register `train_status` when any served region has `trains`. Route it, and the public JSON paths, to that region. Add the four rewrites from `vercel.spain-rail.json` to `vercel.json`. |
+| `train_status` | Registered when `ctx.region.trains` is set. With the router, `ctx.region` outside a call is the default region (Catalonia, no trains), so it would stay off. | Register it when any served region has `trains`, and route it to that region |
+| Map JSON paths and page | `src/remote/public-api.ts`, the four rewrites in `vercel.spain-rail.json`, `website/trenes.html` | Not integrated: out of scope |
 | Instructions | `TRAIN_INSTRUCTIONS` appended when the region has trains | Append when any served region has trains |
 | Separate deployment | `docs/spain-rail.md` plans a separate Vercel project | Dropped: same project, `TRANSIT_MCP_REGIONS=catalonia,madrid,spain-rail` |
 
@@ -140,12 +144,37 @@ same code across stores means the same station.
 - **A station board covers both layers.** `stop_board` at a linked station also lists the other layer's
   departures (Rodalies and AVE at Sants).
 
-**No duplicated Cercanías.** The national store skips the Cercanías núcleos that a served region already
-carries:
-- `51T` while Catalonia is served, `10T` while Madrid is;
-- the rule is set at ingest from `TRANSIT_MCP_REGIONS`;
-- regional copies stay, because they carry the region's fares, alerts matching and local planning;
-- a núcleo with no regional store (Valencia, Sevilla, Bilbao…) stays in the national layer.
+**The national layer carries what connects regions, not what a region already has.** Measured on the spain-rail
+store built from Renfe's 2026-12-16 files (read-only queries):
+
+| | Trips | Connections |
+|---|---|---|
+| Renfe AV/LD/MD | 5,955 | 48,754 (2.8 %) |
+| Cercanías `51T` + `10T` (already in the Catalonia and Madrid stores) | 73,830 | 921,634 (53 %) |
+| Cercanías, other núcleos | 59,181 | 781,531 (45 %) |
+
+- **No duplicated Cercanías.** The national store skips the núcleos a served region carries: `51T` while Catalonia
+  is served, `10T` while Madrid is. The rule is set at ingest from `TRANSIT_MCP_REGIONS`. That removes 53 % of its
+  connections. The regional copies stay: they carry the region's fares, alert matching and local planning.
+- **Other núcleos stay national** (Valencia, Sevilla, Bilbao…) until a regional store takes them over. They are not
+  duplicated anywhere.
+- **The same train in both Renfe files.** Some trains are published in both the AV/LD/MD file and the Cercanías file.
+  These are long-distance trips with the same train number and the same time at a shared station:
+  - 499 duplicate a `51T` train (mostly the Catalan regionals R11, R13–R16);
+  - 43 duplicate a `10T` train;
+  - about 300 duplicate other núcleos.
+
+  The national ingest drops a long-distance trip when a served region's Cercanías copy covers all of its stops (the
+  regional copy keeps the fares). It keeps the trip when it runs beyond the region. Inside the national store, one
+  copy is kept per train and service day, as spain-rail's own analysis also requires.
+
+**Station links need distance as well as codes.**
+- By code: 102 of the 1,006 long-distance stations share their code with a Catalonia stop (`ROD_`), and 46 with a
+  Madrid stop (`REN_`).
+- Madrid's main high-speed terminal, Puerta de Atocha (`60000`), is **not** in the Madrid store, which has Atocha
+  Cercanías (`18000`) next to it.
+- So the layers are joined by same-code links **and** by walking links between a national station and nearby
+  regional stops (within the planner's footpath radius), computed at build time across stores.
 
 **One fetch per Renfe feed.** Catalonia, Madrid and spain-rail each fetch `gtfsrt.renfe.com/trip_updates.pb`,
 `vehicle_positions.pb` and `alerts.pb`:
@@ -184,23 +213,39 @@ Until step 2 exists, a request naming two regions gets the `several-regions` ans
 
 ## Infrastructure
 
-| | Catalonia (today) | + Madrid | + national rail |
+| | Catalonia (today) | + Madrid (measured on a Vercel preview) | + national rail |
 |---|---|---|---|
-| Stores in the bundle | 405 MB | 770 MB | about 920 MB |
-| Peak RSS (local) | 364 MB | 448 MB | not measured; the spain-rail process alone was about 250 MB after serving the map |
-| Build | 2–4 min | + Madrid ingest | + about 30 s ingest (local 26.6 s) |
+| Stores in the bundle | 405 MB | 788 MB (Madrid store 383 MB) | about 870 MB (spain-rail's 151 MB store without the served núcleos: estimated) |
+| Instance start | | 327 ms, 154 MB (only the default store opens) | |
+| Memory (RSS) | 364 MB peak locally | 430 MB after Catalonia calls, 676 MB peak during Madrid planning, 570 MB settled (local peak was 448 MB) | not measured |
+| Build | 2–4 min | 4 min 23 s; Madrid ingest 109 s, 304 MB peak | + about 30 s ingest (local 26.6 s for the full store) |
 | Hobby limits | function memory 2 GB, build 45 min, bundle 5 GB: none is close | | |
 
-**Monthly CPU (Hobby: 4 CPU-hours for the whole team) is the binding limit, and the live map is the main risk:**
-- with `s-maxage=20`, each CDN region can ask the origin for `live.json` 3 times a minute;
-- at 0.35 s of CPU per snapshot locally (about 0.9 s on Vercel), a map watched around the clock from one CDN
-  region could use about 2.6 s of CPU a minute, about 30 CPU-hours a month: seven times the Hobby allowance;
-- `docs/spain-rail.md` estimates 20–60 s an hour, but at 3 misses a minute its own figures give 60–180 s an hour
-  locally;
-- decide before enabling the map: a longer cache (`s-maxage` of minutes), a snapshot built once per interval
-  whoever asks, or the map on another plan.
+**Preview of 2026-12-16** (`TRANSIT_MCP_REGIONS=catalonia,madrid`, commit `ceeddd0`, one instance for 52 calls):
+- **Catalonia:** 19 calls paired with production. 18 have the same structured answer apart from feed ages and
+  timestamps. Their CPU total was 6,272 ms, against 6,263 ms on the Catalonia-only preview.
+- **One difference: "Sagrada Família".** The name fans out to every region. Madrid adds two partial matches
+  ("Camarena - Sagrada Familia", EMT), so the answer becomes a two-region ambiguity. It was already ambiguous inside
+  Catalonia, with 10 candidates. Fix before production: when one region has an exact name match and the others only
+  partial ones, answer from that region alone. Sol, Zoo, Bilbao and La Rambla have exact matches in both regions
+  and stay ambiguous, as they should.
+- **Madrid:** 17 calls, 4,078 ms CPU in total:
+  - first call 290 ms CPU, including the store open;
+  - `plan_journey` 716–982 ms;
+  - `check_journey_disruptions` 787 ms;
+  - boards and alerts 2–107 ms;
+  - `fare_quote` answers "no fare data configured".
+- **Routing:** cross-region `plan_journey` and `check_journey_disruptions` answer `several-regions` in 2–5 ms.
+  A fanned-out `resolve_stop` costs 7–64 ms CPU.
+- **Fix before production:** a point outside both regions (Valencia) gets "outside the area this server covers
+  (Catalonia …)". It should name every served region.
 
-Tool calls cost what they cost today, plus `train_status` (one snapshot build when the feeds have changed).
+**Monthly CPU (Hobby: 4 CPU-hours for the whole team) is the binding limit.** It is spent only on MCP tool calls:
+- regional calls cost what they cost today;
+- `train_status` builds a train snapshot (350–458 ms CPU locally, about 2.5× that on Vercel) when the feeds have
+  changed. That snapshot should be cached for the feeds' TTL (15–20 s) and shared by every call in the interval;
+- cross-region journeys pay for three planner scans;
+- nothing runs without a tool call: no polling, no map.
 
 ## Migration
 
@@ -216,7 +261,7 @@ Tool calls cost what they cost today, plus `train_status` (one snapshot build wh
    - exclude the served núcleos from the national store;
    - the shared Renfe fetch;
    - rerun its tests;
-   - the map stays off until its CPU is decided.
+   - the map page and its JSON paths are not ported (out of scope).
 4. **PR #15, composed cross-region journeys.**
 5. **Production:** set `TRANSIT_MCP_REGIONS` for Production (approval). To undo, remove the variable, or use an
    instant rollback.
