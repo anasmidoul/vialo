@@ -268,7 +268,17 @@ export interface StopBoardResult extends Coverages {
   unlocatedAlerts?: StopAlert[];
   /** Answer-level caveats, e.g. an expired static timetable (never reported as "no service"). */
   notes: string[];
+  /** (additive) For a station without a timetable (access data only): stops with lines a short walk away. */
+  walkTo?: WalkTo[];
   summary: string;
+}
+
+export interface WalkTo {
+  stopId: string;
+  name: string;
+  lines: string[];
+  /** From the ingest footpaths (straight-line estimate or published transfer time), rounded up to at least 1. */
+  walkMinutes: number;
 }
 
 // --- location -------------------------------------------------------------------------------

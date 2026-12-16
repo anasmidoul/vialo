@@ -27,6 +27,8 @@ export interface BoardPhrases {
   noLinesInTimetable: string;
   /** A station listed for its access data only: the operator has no usable timetable here. */
   noTimetable: (operators: string) => string;
+  /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
+  walkTo: (list: string) => string;
   canceledLater: (list: string) => string;
   notLive: (list: string) => string;
   liveFeed: (list: string) => string;
@@ -79,6 +81,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
   noLinesInTimetable: "none in the timetable",
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so no departures can be listed here (station and entrance information only).`,
+  walkTo: (list) => `Departures from stops a short walk away: ${list}.`,
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
   notLive: (list) => `Not live: ${list}.`,
   liveFeed: (list) => `Live feed: ${list}.`,
@@ -170,6 +173,7 @@ const SPANISH: BoardPhrases = {
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
   noLinesInTimetable: "ninguna en el horario",
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que aquí no se pueden mostrar salidas (solo información de la estación y sus accesos).`,
+  walkTo: (list) => `Salidas desde paradas a poca distancia a pie: ${list}.`,
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
   notLive: (list) => `Sin tiempo real: ${list}.`,
   liveFeed: (list) => `Datos en tiempo real: ${list}.`,
@@ -251,6 +255,7 @@ const CATALAN: BoardPhrases = {
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
   noLinesInTimetable: "cap a l'horari",
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que aquí no es poden mostrar sortides (només informació de l'estació i els seus accessos).`,
+  walkTo: (list) => `Sortides des de parades a poca distància a peu: ${list}.`,
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,
   notLive: (list) => `Sense temps real: ${list}.`,
   liveFeed: (list) => `Dades en temps real: ${list}.`,

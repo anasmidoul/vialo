@@ -3,7 +3,7 @@ import { toLocal } from "../core/time.js";
 import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
 import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopAccess, StopCandidate, StopsDeps } from "./types.js";
-import { clean, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
+import { clean, entranceOperator, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
 
 /** Departures in a row that add no new destination before a line counts as fully described. */
 const SATURATED = 12;
@@ -74,11 +74,7 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
     const routes = sortLines(store.routesServingStops([s.stopId, ...store.childStops(s.stopId).map((c) => c.stopId)]));
     // Route agency first (operators may share an id prefix, e.g. ""), then the stop's own prefix.
     // Last resort, only for stations listed by an access-data feed (stopAccess "expose"): the operator of their entrances.
-    const viaEntrances = () => {
-      const exposing = new Set((region.staticFeeds ?? []).filter((f) => f.stopAccess === "expose").map((f) => f.id));
-      const e = exposing.size ? store.childStops(s.stopId).find((c) => c.locationType === 2 && exposing.has(c.feedId)) : undefined;
-      return e ? operatorOf(region, e.stopId, store) : null;
-    };
+    const viaEntrances = () => entranceOperator(region, store, s.stopId);
     const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, s.stopId, store) ?? (routes.length === 0 ? viaEntrances() : null);
     return { stopId: s.stopId, operatorId: op?.id ?? null, operatorName: op?.name ?? agencyLabel(routes), lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))] };
   };

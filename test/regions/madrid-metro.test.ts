@@ -30,7 +30,7 @@ describe("Metro stations generator (ArcGIS M4_Red → stops-only GTFS)", () => {
     const b = buildMetroStationsGtfs([...STATIONS].reverse(), [...ENTRANCES].reverse());
     expect(b.files).toEqual(a.files);
     for (const [name, text] of Object.entries(a.files)) expect(readFileSync(join(MADRID_FIXTURE_DIR, "metro-stations", name), "utf8")).toBe(text);
-    expect(a.counts).toEqual({ stations: 3, interchanges: 2, entrances: 6, entrancesStepFree: 2, entrancesUnknown: 2, placeholdersSkipped: 1, dataDate: "20261214" });
+    expect(a.counts).toEqual({ stations: 4, interchanges: 3, entrances: 7, entrancesStepFree: 2, entrancesUnknown: 2, placeholdersSkipped: 1, dataDate: "20261214" });
   });
 
   it("uses CRTM's GTFS ids: est_4_<n>, est_90_<interchange> for interchange members, acc_<IDACCESO> under its station", () => {
@@ -123,6 +123,35 @@ describe("Metro stations in answers (Madrid fixture)", () => {
     expect((es.s.notes as string[]).join(" ")).toContain("expired on 2026-05-27");
     expect((await call("stop_board", { stop_id: "est_4_9904", language: "en" })).text).toContain("Metro de Madrid: no valid timetable and no open live data");
     expect((await call("stop_board", { stop_id: "est_4_9904", language: "ca" })).text).toContain("Metro de Madrid: sense horari vàlid");
+  });
+
+  it("stop_board at a Metro station names the stops with lines a short walk away (ingest footpaths); none when there are none", async () => {
+    const en = await call("stop_board", { stop_id: "est_90_9958", language: "en" });
+    const walkTo = en.s.walkTo as Array<{ stopId: string; lines: string[]; walkMinutes: number }>;
+    expect(walkTo.length).toBeGreaterThan(0);
+    expect(walkTo.length).toBeLessThanOrEqual(3);
+    expect(walkTo.map((w) => w.stopId)).toContain("REN_18101");
+    for (const w of walkTo) expect(w.lines.length).toBeGreaterThan(0);
+    expect(en.text).toMatch(/Departures from stops a short walk away: .*\[REN_18101\] \(C\d/);
+    expect((await call("stop_board", { stop_id: "est_90_9958", language: "es" })).text).toContain("Salidas desde paradas a poca distancia a pie:");
+    expect((await call("stop_board", { stop_id: "est_90_9958", language: "ca" })).text).toContain("Sortides des de parades a poca distància a peu:");
+    // The synthetic Plaza de Castilla has nothing within walking distance: no hint, no invented stop.
+    expect((await call("stop_board", { stop_id: "est_4_9904", language: "en" })).s.walkTo).toBeUndefined();
+    // A stop with a timetable never gets the hint.
+    expect((await call("stop_board", { stop_id: "REN_18101" })).s.walkTo).toBeUndefined();
+  });
+
+  it("service_alerts at a Metro station says Metro has no alert source: unknown, never 'no disruption'", async () => {
+    const { text } = await call("service_alerts", { stop_id: "est_90_9958" });
+    expect(text).toContain('Metro de Madrid: no alert feed available (operator-has-no-realtime) — unknown, not "no disruption".');
+  });
+
+  it("a bus interchange that is also a Metro station (merged row, Metro entrances) reports Metro alerts as unknown too", async () => {
+    const { s, text } = await call("service_alerts", { stop_id: "est_90_991" });
+    const ops = (s.operators as Array<{ operatorId: string }>).map((o) => o.operatorId);
+    expect(ops).toContain("crtm-interurbanos");
+    expect(ops).toContain("metro-madrid");
+    expect(text).toContain('Metro de Madrid: no alert feed available (operator-has-no-realtime) — unknown, not "no disruption".');
   });
 
   it("no Metro in planning: no connection touches a Metro station or entrance", () => {

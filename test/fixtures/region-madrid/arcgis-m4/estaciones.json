@@ -74,6 +74,24 @@
   },
   {
    "attributes": {
+    "OBJECTID": 6,
+    "IDESTACION": "4_9905",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9905",
+    "DENOMINACION": "PRUEBA SUR",
+    "LINEAS": "12",
+    "GRADOACCESIBILIDAD": "N",
+    "MODOINTERCAMBIADOR": 90,
+    "CODIGOINTERCAMBIADOR": "991"
+   },
+   "geometry": {
+    "x": -3.8831,
+    "y": 40.3316
+   }
+  },
+  {
+   "attributes": {
     "OBJECTID": 5,
     "IDESTACION": "4_9999",
     "FECHAACTUAL": "20261214",

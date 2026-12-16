@@ -107,6 +107,24 @@
     "x": -3.6893,
     "y": 40.4668
    }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 7,
+    "IDACCESO": "4_9905_7",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9905",
+    "DENOMINACION": "Intercambiador (acceso de prueba)",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "N",
+    "IDFESTACION": "4_9905"
+   },
+   "geometry": {
+    "x": -3.8829,
+    "y": 40.3314
+   }
   }
  ]
 }

@@ -14,6 +14,13 @@ export function operatorOf(region: RegionConfig, id: string, store?: StaticStore
   return sharedOperatorOf(region, id, store);
 }
 
+/** The operator of a station's entrances when they come from an access-data feed (stopAccess "expose"), e.g. Metro at a bus interchange; null otherwise. */
+export function entranceOperator(region: RegionConfig, store: StaticStore, stationId: string): OperatorConfig | null {
+  const exposing = new Set((region.staticFeeds ?? []).filter((f) => f.stopAccess === "expose").map((f) => f.id));
+  const e = exposing.size ? store.childStops(stationId).find((c) => c.locationType === 2 && exposing.has(c.feedId)) : undefined;
+  return e ? operatorOf(region, e.stopId, store) : null;
+}
+
 /** GTFS route_type (basic + extended) → mode. */
 export function modeOf(routeType: number): TransitMode {
   const basic: Record<number, TransitMode> = {

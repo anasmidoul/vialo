@@ -11,9 +11,9 @@ import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
 import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
-import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps } from "./types.js";
+import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
 import { boardPhrases } from "./phrases.js";
-import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
+import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
@@ -554,7 +554,7 @@ export function boardSummary(
   notes: string[],
   unlocated: StopAlert[] = [],
   alertFeeds: Array<Pick<OperatorAlerts, "name" | "coverage" | "reason" | "provenance" | "alerts">> = [],
-  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage; noTimetableOperators?: string[] } = {},
+  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage; noTimetableOperators?: string[]; walkTo?: WalkTo[] } = {},
 ): string {
   const P = boardPhrases(opts.language);
   const L = (d: DataStatus) => P.labels[d];
@@ -758,6 +758,7 @@ export function boardSummary(
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
     ...(opts.noTimetableOperators?.length ? [P.noTimetable(opts.noTimetableOperators.join(", "))] : []),
+    ...(opts.walkTo?.length ? [P.walkTo(opts.walkTo.map((w) => `${w.name} [${w.stopId}] (${w.lines.slice(0, 6).join(", ")}${w.lines.length > 6 ? ", …" : ""}; ${w.walkMinutes} min)`).join("; "))] : []),
     ...notes,
     ...head,
     ...answer,
@@ -806,6 +807,7 @@ export async function stopBoard(
   const expired = expiredNote(deps.region, deps.store, stopOperatorIds(deps.region, deps.store, stop), args.now);
   // A station known only from an access-data feed (no line serves it): say why there are no departures.
   const accessOnly = core.routes.size === 0 ? accessOnlyOperators(deps.region, deps.store, family) : [];
+  const walkTo = accessOnly.length ? walkableStops(deps.store, stop) : [];
   const shownNotes = expired ? [expired] : [];
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
   const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
@@ -820,6 +822,7 @@ export async function stopBoard(
     alerts,
     ...(unlocatedAlerts.length ? { unlocatedAlerts } : {}),
     notes,
+    ...(walkTo.length ? { walkTo } : {}),
     summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, shownNotes, unlocatedAlerts, opAlerts, {
       // Three departures unless the caller asked for a number.
       shown: args.limit ?? 3,
@@ -827,9 +830,27 @@ export async function stopBoard(
       windowMinutes,
       ...(args.prefer ? { prefer: args.prefer } : {}),
       ...(args.language ? { language: args.language } : {}),
-      ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name) } : {}),
+      ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name), walkTo } : {}),
     }),
   };
+}
+
+/** Up to 3 stops (distinct names) with lines, reachable on foot from `stop` through the ingest footpaths, nearest first. */
+function walkableStops(store: StopsDeps["store"], stop: StopRow): WalkTo[] {
+  const idx = store.stopIndexOf(stop.stopId);
+  if (idx === undefined) return [];
+  const out: WalkTo[] = [];
+  const names = new Set<string>();
+  for (const f of [...store.footpathsFrom(idx)].sort((a, b) => a.seconds - b.seconds)) {
+    const s = store.getStop(store.stopIdOf(f.toStop));
+    if (!s || names.has(s.name)) continue;
+    const lines = [...new Set(sortLines(store.routesServingStops([s.stopId])).map((r) => r.shortName ?? r.routeId))];
+    if (!lines.length) continue;
+    names.add(s.name);
+    out.push({ stopId: s.stopId, name: s.name, lines, walkMinutes: Math.max(1, Math.round(f.seconds / 60)) });
+    if (out.length === 3) break;
+  }
+  return out;
 }
 
 /** Operators (by stop id prefix) of a stop family that comes from a stopAccess "expose" feed; [] otherwise. */
