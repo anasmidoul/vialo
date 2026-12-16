@@ -66,7 +66,13 @@ describe("spain-rail MCP tools", () => {
   it("coverage_report: optional feeds not loaded and what is not covered are named", async () => {
     const r = await call(client, "coverage_report");
     expect(r.text).toMatch(/ouigo.*NOT loaded/i);
-    expect(r.text).toMatch(/iryo/i);
+    expect(r.text).toMatch(/iryo: not covered/);
+  });
+
+  it("coverage notes say iryo is covered neither by timetable nor by live data", () => {
+    const note = spainRail.coverageNotes?.find((n) => n.startsWith("iryo:"));
+    expect(note).toMatch(/not covered/);
+    expect(note).toMatch(/timetables, journeys or live data/);
   });
 
   it("resolve_stop text lists the town's stations", async () => {

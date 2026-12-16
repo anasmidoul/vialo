@@ -334,7 +334,7 @@ export const renfeNetwork: NetworkModule = {
   ],
 
   coverageNotes: [
-    "iryo: not covered. iryo publishes no official open timetable or live feed (an unofficial community GTFS exists and is not used).",
+    "iryo: not covered. iryo trains are not in Vialo's timetables, journeys or live data: iryo publishes no official open timetable or live feed (none on the National Access Point or datos.gob.es, checked 2026-12-16; an unofficial community GTFS exists and is not used).",
     "OUIGO and ALSA: timetables only, loaded from the National Access Point when the server has NAP_API_KEY; never live.",
     "Ex-FEVE lines outside the Renfe AV/LD/MD and Cercanías files (e.g. Bilbao–Santander) are not covered: their NAP file needs a key and its last public copy had expired.",
   ],
