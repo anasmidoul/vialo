@@ -2,7 +2,7 @@
 
 **Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions. Every answer says how much of it is live, scheduled or unknown, and where it came from.
 
-- **Where it works today: Catalonia.** A second region, the Community of Madrid, can be self-hosted (`TRANSIT_MCP_REGION=madrid`, [below](#madrid-self-hosted)); it is not on the public endpoint. The rest of Spain is **not** available.
+- **Where it works today: Catalonia.** A second region, the Community of Madrid, can be self-hosted (`TRANSIT_MCP_REGION=madrid`, [below](#madrid-self-hosted)), alone or next to Catalonia in the same server (`TRANSIT_MCP_REGIONS=catalonia,madrid`, [docs/multi-region.md](docs/multi-region.md)); it is not on the public endpoint. The rest of Spain is **not** available.
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
 - **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB or any other transport provider. None of them endorses it.
 
@@ -217,12 +217,13 @@ See [.env.example](.env.example) (`cp -n .env.example .env` to start one; `.env`
 |---|---|---|---|
 | `TRANSIT_MCP_DATA_DIR` | `./data` (relative to the current directory) | server, ingest | Where downloads and store versions live. Give an absolute path when an MCP client starts the server. |
 | `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration: `catalonia` or `madrid` ([docs/madrid.md](docs/madrid.md)). |
+| `TRANSIT_MCP_REGIONS` | unset: `TRANSIT_MCP_REGION` alone | server, Vercel build | Several regions in one server, comma-separated, default first (e.g. `catalonia,madrid`): each tool call is answered by the region it names ([docs/multi-region.md](docs/multi-region.md)). Not set on the public endpoint. |
 | `TRANSIT_MCP_MADRID_INTERURBANOS_GTFS_PATH`, `…_URBANOS_GTFS_PATH`, `…_METRO_LIGERO_GTFS_PATH`, `…_EMT_GTFS_PATH` | unset: CRTM and EMT downloads | ingest (Madrid) | Use local copies of the Madrid feeds. |
 | `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH` | unset | ingest (Madrid, required) | Folder of the Metro stations feed, generated with `npx tsx src/regions/madrid-metro-stations.ts <dir>` (the Vercel build does it itself). |
 | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY`; optional `EMT_API_KEY` | unset: no EMT arrival calls | server (Madrid), `verify:emt` | **Secret.** EMT MobilityLabs credentials for stop arrivals; unverified, never shown as live ([docs/emt-credentials.md](docs/emt-credentials.md)). |
 | `TMB_APP_ID`, `TMB_APP_KEY` | unset: TMB scheduled-only | server, `verify:tmb` | TMB live bus and metro arrivals and TMB service alerts. Register yourself (free) at https://developer.tmb.cat. |
 | `TRANSIT_MCP_OFFLINE=1` | `0` | server, ingest | Never use the network. Real-time answers become `no-data` (reason `offline`) and show scheduled times; the ingest needs local feeds (`--offline --feed …`). |
-| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | unset | server | Comma-separated operator ids (e.g. `fgc,amb`) whose live feeds are never fetched; their answers are scheduled-only with reason `disabled-on-server`. An unknown id is an error, so a typo cannot leave live data on. The Vercel deployment sets `fgc` by default ([docs/vercel.md](docs/vercel.md)). |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | unset | server | Comma-separated operator ids (e.g. `fgc,amb`) whose live feeds are never fetched; their answers are scheduled-only with reason `disabled-on-server`. An unknown id is an error, so a typo cannot leave live data on. With several regions, `<region>:<id>` names one region's operator; a bare id applies to every region that has it. The Vercel deployment sets `fgc` by default ([docs/vercel.md](docs/vercel.md)). |
 | `TRANSIT_MCP_ATM_GTFS_PATH`, `TRANSIT_MCP_RENFE_GTFS_PATH` | unset: public mirrors | ingest | Use a local GTFS zip or directory, for example a NAP download (free key at nap.transportes.gob.es), instead of the public mirrors. |
 | `TRAM_CLIENT_ID`, `TRAM_CLIENT_SECRET` | unset | `verify:tram` only | TRAM Open Data API check. The server does not read them. |
 | `ATM_OPEN_DATA_TOKEN` | unset | nothing yet | Reserved. The ATM real-time endpoint is undocumented, so it is reported as unverified. |

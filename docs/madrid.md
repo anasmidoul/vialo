@@ -60,31 +60,22 @@ requested for this work.
   (e.g. "Atocha") answers ambiguous and lists EMT stops before Renfe's station. Pass `operator_id` to narrow it.
 - **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
 
-## Deployment (prepared, not done)
+## Deployment (not enabled)
 
-Nothing below has been created. Each step needs the maintainer's approval.
+Madrid is served by the **same** deployment as Catalonia, not by a project of its own ([multi-region.md](multi-region.md)):
 
-- **Build.** `scripts/vercel-build.sh` (the project's `buildCommand`) reads `TRANSIT_MCP_REGION`. With `madrid` it
-  generates the Metro stations feed, then ingests Madrid. Each build starts clean, so `includeFiles: data/store/**` holds
-  only Madrid's store. A Madrid deployment opens `data/store/madrid` or nothing: with only Catalonia's data it answers
-  503 and `/health` reports `region: "madrid"`, `unavailable` (`test/remote/stateless.test.ts`).
-- **Project environment variables:**
-
-  | Variable | Value | Secret |
-  |---|---|---|
-  | `TRANSIT_MCP_REGION` | `madrid` (build and runtime) | no |
-  | `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` | the Madrid host | no |
-  | `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | empty, or Madrid operator ids only (an unknown id stops startup) | no |
-  | `VERCEL_SUPPORT_LARGE_FUNCTIONS` | `1` if the project is not enrolled automatically (store about 383 MB) | no |
-  | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY` (+ optional `EMT_API_KEY`) | only after D1 and after deciding a personal key may serve the public | **yes** |
-
-  `api/_defaults.js` applies no default to Madrid.
-- **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. Repository secret
-  `VERCEL_MADRID_DEPLOY_HOOK_URL` (the refresh workflow calls it when set). `/health` reports `degraded` past
-  `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out.
-- **Monitoring:** repository variable `VIALO_MADRID_HEALTH_URL`. The monitor fails when `/health` is not ok, older than
-  48 h, or reports another region than `madrid`. The Catalonia check now asserts `region: "catalonia"` too.
-- **Firewall:** a per-IP rate-limit rule like Catalonia's (Hobby: one custom rule per project, [vercel.md](vercel.md)).
+- **Enable:** `TRANSIT_MCP_REGIONS=catalonia,madrid` in the project, for the Preview environment first, then Production,
+  each with the maintainer's approval. The build (`scripts/vercel-build.sh`) generates the Metro stations feed and ingests
+  Madrid after Catalonia. Without the variable, a deployment serves Catalonia alone.
+- **Self-hosted:** `TRANSIT_MCP_REGION=madrid` serves Madrid alone. It opens `data/store/madrid` or nothing: with only
+  Catalonia's data it answers 503 and `/health` reports `region: "madrid"`, `unavailable` (`test/remote/stateless.test.ts`).
+- **Live data switches:** `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` may name Madrid operators as `madrid:<id>`; the FGC
+  default that `api/_defaults.js` applies concerns Catalonia only.
+- **EMT credentials** (`EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY`, + optional `EMT_API_KEY`): only
+  after D1 and after deciding a personal key may serve the public. **Secret.**
+- **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. The existing daily deploy hook rebuilds every
+  region. `/health` reports `degraded` past `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out,
+  per region under `regions`.
 
 ## Cost
 
@@ -105,10 +96,9 @@ Madrid costs about 0.7× Catalonia per call. Vercel bills about 2.5× the laptop
 roughly 0.6–0.8 s of Active CPU per `plan_journey` on Vercel. Not measured on a Vercel preview yet.
 
 **Risk to the other projects.** On 2026-12-16 the `vialo` project shares the Hobby team "Anas's Project" with
-`vialo-web`, `portfolio`, `milo` and `nextjs-dashboard`. A Madrid project in that team draws on the **same** 4 CPU-hours a
-month, and when they run out Hobby pauses **every** project in the team, the portfolio included. The current Active CPU
-use could not be read through the API (Hobby has no billing records); check the team's Usage tab before creating the
-project. Prefer a separate Hobby team for the Madrid project, and keep the firewall rule.
+`vialo-web`, `portfolio`, `milo` and `nextjs-dashboard`. Madrid traffic draws on the **same** 4 CPU-hours a month, and
+when they run out Hobby pauses **every** project in the team, the portfolio included. The current Active CPU use could
+not be read through the API (Hobby has no billing records); check the team's Usage tab before enabling Madrid.
 
 ## Data quality (CRTM, EMT, Renfe): measured 2026-12-16
 
