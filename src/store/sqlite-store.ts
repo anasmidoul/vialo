@@ -10,6 +10,7 @@ import { serviceDateRange, type StoreMeta } from "./ingest.js";
 import { readPointer, resolvePointerDb } from "./layout.js";
 import { boundingBox, compileVocabulary, haversineM, isGenericToken, nameTokens, type CompiledVocabulary } from "./text.js";
 import type {
+  ConnectionWindowOptions,
   ConnectionBatch,
   FareTables,
   FeedServiceRange,
@@ -161,8 +162,8 @@ export class SqliteStore implements StaticStore {
   private twinIds: { byId: Map<string, number>; byIdx: Map<number, string> } | null = null;
   /** 1 at trip indexes that have a preferred twin (null: none in this store). */
   private aliasTrips: Uint8Array | null = null;
-  /** service_idx → [first, last] connection departure (seconds of its service day); absent: no connections. */
-  private spans: Map<number, [number, number]> | null = null;
+  /** service_idx → [first, last] connection departure (seconds of its service day), area mask, national (0/1). */
+  private spans: Map<number, [number, number, number, number]> | null = null;
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -531,7 +532,7 @@ export class SqliteStore implements StaticStore {
     return r?.trip_idx;
   }
 
-  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: { nextServiceDay?: boolean }): ConnectionBatch {
+  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: ConnectionWindowOptions): ConnectionBatch {
     const prevDate = addDays(date, -1);
     // Rows are fetched one service at a time (all(), raw arrays: a bounded transient chunk, ≈18k
     // rows at most on the Catalonia store) and copied into Int32 columns sized from the largest
@@ -543,15 +544,32 @@ export class SqliteStore implements StaticStore {
     stmt.raw(true);
     try {
       this.spans ??= new Map(
-        (this.db.prepare("SELECT service_idx, min_dep, max_dep FROM service_spans").raw().all() as Array<[number, number, number]>).map(([s, a, b]) => [s, [a, b]]),
+        (this.db.prepare("SELECT service_idx, min_dep, max_dep, area_mask, national FROM service_spans").raw().all() as Array<[number, number, number, number, number]>).map(
+          ([s, a, b, m, n]) => [s, [a, b, m, n]],
+        ),
       );
       const spans = this.spans;
+      const layers = opts?.layers?.map((l) => ({ ...l, from: Math.max(l.from, fromSeconds), to: Math.min(l.to, toSeconds) }));
       const pass = (serviceDate: string, shift: number): void => {
         for (const sIdx of this.activeServices(serviceDate)) {
-          // Each per-service query costs ~15 µs even when empty: skip services whose departures miss the window.
           const sp = spans.get(sIdx);
-          if (!sp || sp[1] < fromSeconds + shift || sp[0] > toSeconds + shift) continue;
-          const rows = stmt.all(sIdx, fromSeconds + shift, toSeconds + shift) as number[][];
+          if (!sp) continue;
+          // With layers: the widest window of the layers this service is in, none if it is in none.
+          let lo = fromSeconds;
+          let hi = toSeconds;
+          if (layers) {
+            lo = Infinity;
+            hi = -Infinity;
+            for (const l of layers) {
+              if (!((l.national && sp[3] === 1) || ((l.areaMask ?? 0) & sp[2]) !== 0)) continue;
+              if (l.from < lo) lo = l.from;
+              if (l.to > hi) hi = l.to;
+            }
+            if (lo > hi) continue;
+          }
+          // Each per-service query costs ~15 µs even when empty: skip services whose departures miss the window.
+          if (sp[1] < lo + shift || sp[0] > hi + shift) continue;
+          const rows = stmt.all(sIdx, lo + shift, hi + shift) as number[][];
           cols.append(rows, shift);
           for (let k = 0; k < rows.length; k++) serviceDateOfTrip.set(rows[k]![4]!, serviceDate);
         }

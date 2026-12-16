@@ -23,7 +23,7 @@
  * with live state are re-sorted (k log k) and merged back in one linear pass.
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
-import type { ConnectionBatch, StaticStore, StopTimeRow } from "../store/types.js";
+import type { ConnectionBatch, ConnectionWindowOptions, StaticStore, StopTimeRow } from "../store/types.js";
 
 /** Bit flags on RoutingConnections.rtFlags. */
 export const RT_DEP_PREDICTED = 1;
@@ -360,7 +360,7 @@ export function buildConnections(
  * held window up front when the caller knows a later request (e.g. a re-plan) will need more.
  */
 export function windowMemo(store: StaticStore): {
-  fetch: (date: string, from: number, to: number) => ConnectionBatch;
+  fetch: (date: string, from: number, to: number, opts?: ConnectionWindowOptions) => ConnectionBatch;
   prefetch: (date: string, from: number, to: number) => void;
   fetches: () => number;
 } {
@@ -371,7 +371,9 @@ export function windowMemo(store: StaticStore): {
     held = { version: store.provenance().storeVersion, date, from, to, batch: store.connectionsInWindow(date, from, to) };
     return held;
   };
-  const fetch = (date: string, from: number, to: number): ConnectionBatch => {
+  const fetch = (date: string, from: number, to: number, opts?: ConnectionWindowOptions): ConnectionBatch => {
+    // A layered or next-day fetch is not a slice of the held window: read it as asked.
+    if (opts?.layers || opts?.nextServiceDay) return store.connectionsInWindow(date, from, to, opts);
     const h =
       held && held.date === date && held.from <= from && to <= held.to && held.version === store.provenance().storeVersion ? held : load(date, from, to);
     const b = h.batch;

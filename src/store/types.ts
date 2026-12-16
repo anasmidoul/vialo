@@ -10,6 +10,24 @@
  */
 import type { StaticProvenance } from "../core/types.js";
 
+/**
+ * One layer of a connection fetch (PlannerConfig.areas): services in any of `areaMask`'s areas, or in the national
+ * layer when `national`, departing in [from, to] (within the fetch's outer window).
+ */
+export interface ConnectionLayer {
+  areaMask?: number;
+  national?: boolean;
+  from: number;
+  to: number;
+}
+
+export interface ConnectionWindowOptions {
+  /** Also read the next service day's trips (at +86400) when the window runs past midnight. */
+  nextServiceDay?: boolean;
+  /** Read only these layers; absent: every service over the whole window. */
+  layers?: ConnectionLayer[];
+}
+
 export interface StopRow {
   stopId: string;
   /** User-facing code (static stop_code) or null — FGC/Renfe stops have none. */
@@ -244,7 +262,7 @@ export interface StaticStore {
    * With `nextServiceDay`, a window past midnight also includes the next service day's trips (shifted
    * by +86400); callers keep the window under 24 h so one trip index never appears for two days.
    */
-  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: { nextServiceDay?: boolean }): ConnectionBatch;
+  connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: ConnectionWindowOptions): ConnectionBatch;
   /** Walking links from a stop index (precomputed at ingest). */
   footpathsFrom(stopIndex: number): Footpath[];
 

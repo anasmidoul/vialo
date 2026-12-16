@@ -25,6 +25,14 @@ export const spainRail: RegionConfig = composeRegion(
       maxTransfers: 3,
       searchWindowSeconds: 4 * 3600,
       arrivalHorizonSeconds: 16 * 3600,
+      // A local search reads only its own area's trains over the departure window (docs/spain.md, stage 5).
+      areas: {
+        list: [
+          { id: "catalonia", bbox: [0.15, 40.5, 3.35, 42.9] },
+          { id: "madrid", bbox: [-4.65, 39.55, -2.75, 41.2] },
+        ],
+        localMaxKm: 100,
+      },
     },
   },
   [renfeNetwork],
