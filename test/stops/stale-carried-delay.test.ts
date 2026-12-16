@@ -2,7 +2,8 @@
  * A carried-forward delay is only used while the stop it was reported at is recent.
  *
  * Found on 2026-12-16 (Madrid audit): Renfe's feed kept "delay 0 at stop 2" for Rodalies train
- * 5149X28514R2 for 6–17 minutes after that stop's time had passed (12 of 1,048 observations). The
+ * 5149X28514R2 for 6–17 minutes after that stop's time had passed (12 of 1,048 observations), and for
+ * 5149X78544R2 21 minutes later the same evening (shown in production as a live estimate). The
  * board carried it forward to later stops as ESTIMACIÓN EN VIVO "on time per feed", although the
  * update says nothing about where the train is now.
  *
@@ -30,6 +31,10 @@ interface Update {
   delay: number;
   /** Publish the absolute arrival time too (Renfe does); false: the delay only. */
   withTime?: boolean;
+  /** Stop sequence (Renfe sends none). */
+  seq?: number;
+  /** TripUpdate.timestamp (Renfe sends none). */
+  timestamp?: number;
 }
 
 function renfeFeed(updates: Update[], header: number): Uint8Array {
@@ -40,7 +45,8 @@ function renfeFeed(updates: Update[], header: number): Uint8Array {
         id: `TUUPDATE_${u.trip}`,
         tripUpdate: {
           trip: { tripId: u.trip, scheduleRelationship: 0 },
-          stopTimeUpdate: [{ stopId: u.stopId, arrival: { delay: u.delay, ...(u.withTime === false ? {} : { time: at(u.scheduled) + u.delay }) } }],
+          ...(u.timestamp ? { timestamp: u.timestamp } : {}),
+          stopTimeUpdate: [{ ...(u.seq !== undefined ? { stopSequence: u.seq } : {}), stopId: u.stopId, arrival: { delay: u.delay, ...(u.withTime === false ? {} : { time: at(u.scheduled) + u.delay }) } }],
           delay: u.delay,
         },
       })),
@@ -107,5 +113,15 @@ describe("valid carried-forward updates are unchanged (regression)", () => {
   it("a delay that makes the named stop recent counts: 12 min late at a stop scheduled 14 min ago is used", async () => {
     const { r } = await row([{ ...STALE, delay: 12 * 60 }], "ROD_5144V28552R2");
     expect(r).toMatchObject({ status: "live-propagated", delaySeconds: 720 });
+  });
+
+  it("a trip update with its own fresh timestamp keeps the carried delay (its age is checked by the per-trip rule)", async () => {
+    const { r } = await row([{ ...STALE, timestamp: NOW - 30 }, AHEAD, RECENT], "ROD_5144V28552R2");
+    expect(r).toMatchObject({ status: "live-propagated", delaySeconds: 0 });
+  });
+
+  it("no predicted time can be worked out (stop sequence not in the trip, delay only): carried as before", async () => {
+    const { r } = await row([{ ...STALE, seq: 0, withTime: false }, AHEAD, RECENT], "ROD_5144V28552R2");
+    expect(r).toMatchObject({ status: "live-propagated", delaySeconds: 0 });
   });
 });

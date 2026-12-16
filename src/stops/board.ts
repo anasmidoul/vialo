@@ -20,10 +20,12 @@ const LOOKBACK_S = 30 * 60;
 
 /**
  * How long after its predicted time at the stop it names an update may still be carried forward to later stops.
- * A feed names a trip's next (or current) stop, so a named stop a few minutes past is normal: the train dwells,
- * the feed refreshes every 15–60 s and is accepted up to 3 min old. Past 5 min the update no longer says where
- * the train is: Renfe kept "delay 0 at stop 2" for 6–21 min after that stop's time (2026-12-16, Rodalies
- * 5149X28514R2 and 5149X78544R2), while no Madrid Cercanías update (1,479) named a stop more than 5 min past.
+ * Renfe names a train's next stop: in three snapshots (2026-12-11 and 12-16) 24 of 383 timed updates named a stop
+ * up to 2 min past and none 2–5 min past, so a few minutes past is normal (dwell, 15–60 s refresh, feeds accepted
+ * up to 3 min old). Past 5 min the update no longer says where the train is: Renfe kept "delay 0 at stop 2" for
+ * Rodalies trains 6–21 min after that stop's time (5149X28514R2, 5149X78544R2), while no Madrid Cercanías update
+ * (1,479 on 2026-12-16) named a stop more than 5 min past. Applied only to trip updates without a timestamp of
+ * their own (Renfe and AMB send none): a timestamped one already passed the per-trip age check above.
  */
 export const CARRIED_UPDATE_MAX_AGE_SECONDS = 5 * 60;
 const MAX_ARRIVAL_CODES = 3;
@@ -280,8 +282,8 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   const earlier = stus
     .filter((u) => u.stopSequence !== null && u.stopSequence < d.stopSequence && serves(u) && delayOf(u) !== null)
     .sort((a, b) => b.stopSequence! - a.stopSequence!)[0];
-  // An outdated stop update is not replaced by the trip-level delay: the feed sends both in the same report.
-  const passedAgo = earlier ? now - (predictedAt(ctx, d, earlier) ?? now) : 0;
+  // An outdated stop update is not replaced by the trip-level delay: Renfe sends both in the same report.
+  const passedAgo = earlier && tu.timestamp === null ? now - (predictedAt(ctx, d, earlier) ?? now) : 0;
   if (passedAgo > CARRIED_UPDATE_MAX_AGE_SECONDS) {
     return {
       ...none,

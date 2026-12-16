@@ -19,9 +19,12 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
 - `live-propagated`: delay reported at an earlier stop (or trip-level delay) carried forward; `statusReason` starts "Estimate:".
   Not when that earlier stop's predicted time is more than 5 min past (`CARRIED_UPDATE_MAX_AGE_SECONDS`): the row is
   `scheduled-only` with `carried-update-outdated` (SIN DATOS EN TIEMPO REAL), and the trip-level delay of the same report is not
-  used either. A feed names a trip's next or current stop, so a few minutes past is normal (dwell, 15–60 s refresh, feeds
-  accepted up to 3 min old); Renfe kept "delay 0 at stop 2" for Rodalies trains 6–21 min after that stop's time (2026-12-16),
-  while none of 1,479 Madrid Cercanías updates named a stop more than 5 min past.
+  used either. Renfe names a train's next stop (24 of 383 timed updates up to 2 min past, none 2–5 min past), so a few
+  minutes past is normal (dwell, 15–60 s refresh, feeds accepted up to 3 min old); Renfe kept "delay 0 at stop 2" for
+  Rodalies trains 6–21 min after that stop's time (2026-12-16), while none of 1,479 Madrid Cercanías updates named a stop
+  more than 5 min past. Only trip updates without their own `timestamp` are checked (Renfe and AMB send none); a
+  timestamped one has passed the per-trip `trip-update-stale` check. An update whose time cannot be worked out is
+  carried forward as before.
 - `canceled` (trip CANCELED/DELETED), `canceled-at-this-stop` (stop SKIPPED).
 - `scheduled-only` + `reasonCode`: `no-update-for-trip` (cites the measured live share for the route type), `update-for-later-stops-only`, `carried-update-outdated`,
   the snapshot's reason when the feed is not live (`stale-feed`, `low-resolution-rate`, `fetch-failed`, `offline`…), `missing-credentials`,
