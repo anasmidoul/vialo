@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci",
-  "buildCommand": "npm run build && node dist/src/ingest.js --region catalonia",
+  "buildCommand": "npm run build && node dist/src/ingest.js --region ${TRANSIT_MCP_REGION:-catalonia}",
   "outputDirectory": "public",
   "regions": ["cdg1"],
   "functions": {

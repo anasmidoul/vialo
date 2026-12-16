@@ -159,6 +159,11 @@ export interface BoardRow {
   dataStatus: DataStatus;
   /** (additive) Whole minutes from now to this departure (live/estimated time if any, else scheduled); 0 = due now. */
   minutes: number;
+  /**
+   * (additive) Only when true: the trip's feed runs by frequency (scheduleKind "headway-band"), so its
+   * timetable time is nominal, not an exact departure. Never live.
+   */
+  nominalTime?: true;
   /** (additive) Only with a `towards` filter: the later stop of this trip that matched it, with its scheduled time. */
   via?: { stopId: string; name: string; scheduledLocal: string };
 }

@@ -4,6 +4,7 @@
  * depend on an earlier one: these tests run every tool through a stateless server, across two
  * independent "instances", concurrently, and through the Vercel handler exactly as api/mcp.js builds it.
  */
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer as createHttp, type Server } from "node:http";
 import { dirname, join } from "node:path";
@@ -15,6 +16,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AppContext } from "../../src/mcp/context.js";
 import { createServer } from "../../src/mcp/server.js";
 import { createVercelHandler, vercelEnv, type Handler } from "../../src/vercel.js";
+// @ts-expect-error -- plain JS module of the Vercel entry, no type declarations
+import { deploymentDefaults } from "../../api/_defaults.js";
 import { buildRenfeFixtureStore } from "../helpers/store-fixture.js";
 import { fakeFetch, RENFE_TU_TS } from "../realtime/helpers.js";
 import { sliceRegion } from "../stops/helpers.js";
@@ -215,8 +218,26 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
 
   it("api/mcp.js keeps FGC live data off by default (AMB on), below any explicit project setting", () => {
     const shim = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../api/mcp.js"), "utf8");
-    expect(shim).toMatch(/DEFAULTS = \{ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" \}/);
-    expect(shim).toMatch(/createVercelHandler\(\{ \.\.\.DEFAULTS, \.\.\.process\.env \}\)/);
+    expect(shim).toMatch(/createVercelHandler\(\{ \.\.\.deploymentDefaults\(process\.env\), \.\.\.process\.env \}\)/);
+    // Catalonia (explicit or unset region): exactly the defaults it had before regions were selectable.
+    expect(deploymentDefaults({})).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "catalonia" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+  });
+
+  it("api/mcp.js applies no Catalonia default to another region (an unknown operator id would stop startup)", () => {
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "madrid" })).toEqual({});
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "demo-region" })).toEqual({});
+  });
+
+  it("vercel.json builds the region named by TRANSIT_MCP_REGION, Catalonia when unset", () => {
+    const cfg = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../vercel.json"), "utf8")) as { buildCommand: string };
+    expect(cfg.buildCommand).toContain("--region ${TRANSIT_MCP_REGION:-catalonia}");
+    const sh = (env: Record<string, string>) =>
+      execFileSync("sh", ["-c", 'echo "--region ${TRANSIT_MCP_REGION:-catalonia}"'], { env: { PATH: process.env.PATH ?? "", ...env }, encoding: "utf8" }).trim();
+    expect(sh({})).toBe("--region catalonia");
+    expect(sh({ TRANSIT_MCP_REGION: "" })).toBe("--region catalonia");
+    expect(sh({ TRANSIT_MCP_REGION: "madrid" })).toBe("--region madrid");
   });
 
   it("serves /mcp (all ten tools, real store) and /health, also when handed over as /api/mcp by a rewrite", async () => {

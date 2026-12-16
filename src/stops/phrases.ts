@@ -31,6 +31,8 @@ export interface BoardPhrases {
   why: Record<string, string>;
   whyOther: (code: string) => string;
   noLiveData: string;
+  /** Lines whose timetable times are nominal (service runs by frequency). */
+  nominal: (list: string) => string;
   secondsOld: (s: number) => string;
   fetchedAgo: (s: number) => string;
   replay: string;
@@ -102,6 +104,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   },
   whyOther: (code) => `no reliable live data: ${code}`,
   noLiveData: "no live data",
+  nominal: (list) => `Approximate times (service runs by frequency): ${list}.`,
   secondsOld: (s) => `${s} s old`,
   fetchedAgo: (s) => `fetched ${s} s ago`,
   replay: "[REPLAY of recorded snapshot — not current data]",
@@ -191,6 +194,7 @@ const SPANISH: BoardPhrases = {
   },
   whyOther: (code) => `sin datos fiables en tiempo real: ${code}`,
   noLiveData: "sin datos en tiempo real",
+  nominal: (list) => `Horario aproximado (servicio por frecuencia): ${list}.`,
   secondsOld: (s) => `de hace ${s} s`,
   fetchedAgo: (s) => `consultados hace ${s} s`,
   replay: "[REPRODUCCIÓN de una captura grabada — no son datos actuales]",
@@ -270,6 +274,7 @@ const CATALAN: BoardPhrases = {
   },
   whyOther: (code) => `sense dades fiables en temps real: ${code}`,
   noLiveData: "sense dades en temps real",
+  nominal: (list) => `Horari aproximat (servei per freqüència): ${list}.`,
   secondsOld: (s) => `de fa ${s} s`,
   fetchedAgo: (s) => `consultades fa ${s} s`,
   replay: "[REPRODUCCIÓ d'una captura enregistrada — no són dades actuals]",

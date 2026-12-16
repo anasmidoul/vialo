@@ -40,6 +40,20 @@ export interface StaticFeedConfig {
   hasFares: boolean;
   /** Human-readable reason for include/exclude rules (surfaced in coverage reports). */
   filterRationale: string | null;
+  /**
+   * What to do with frequencies.txt. "expand" (default): each template trip becomes concrete trips
+   * every headway_secs. "ignore": frequency rows are not expanded and every trip keeps its own
+   * stop_times as one concrete trip; the ignored rows are counted (frequencyRowsIgnored) and reported
+   * as a warning with filterRationale. For feeds whose trips already list every run and whose
+   * frequencies.txt only describes the headway band they belong to.
+   */
+  frequencies?: "expand" | "ignore";
+  /**
+   * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
+   * frequency and the published times are nominal; answers say so (nominalTime) and never present
+   * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.
+   */
+  scheduleKind?: "exact" | "headway-band";
 }
 
 export type RealtimeFeedKind = "trip-updates" | "alerts" | "vehicle-positions" | "stop-arrivals";

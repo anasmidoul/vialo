@@ -396,6 +396,8 @@ export async function boardCore(
     const l = c.liveEpoch !== null ? localTime(c.liveEpoch, tz) : null;
     const dest = d.headsign ?? ctx.lastStopName(d.tripId);
     const interp = d.timeInterpolated === true;
+    const trip = store.getTrip(d.tripId);
+    const nominal = region.staticFeeds.find((f) => f.id === trip?.feedId)?.scheduleKind === "headway-band";
     rows.push({
       operatorId: op?.id ?? null,
       routeId: d.routeId,
@@ -407,7 +409,7 @@ export async function boardCore(
       stopSequence: d.stopSequence,
       destination: dest,
       destinationSource: d.headsign ? "headsign" : dest ? "last-stop" : null,
-      directionId: store.getTrip(d.tripId)?.directionId ?? null,
+      directionId: trip?.directionId ?? null,
       scheduledTime: s.iso,
       scheduledLocal: s.hhmm,
       liveTime: l?.iso ?? null,
@@ -422,7 +424,12 @@ export async function boardCore(
       platformChanged: !!c.newPlatform,
       livePlatformStopId: c.newPlatform ?? null,
       timeInterpolated: interp,
-      scheduledLabel: interp ? "scheduled (estimated between timetable points)" : "scheduled",
+      scheduledLabel: nominal
+        ? "scheduled (approximate: the service runs by frequency)"
+        : interp
+          ? "scheduled (estimated between timetable points)"
+          : "scheduled",
+      ...(nominal ? { nominalTime: true as const } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
@@ -650,7 +657,14 @@ export function boardSummary(
   const feedAges = [...shownOps]
     .filter((k) => shown.some((i) => i.opKey === k && isLive(i)) && ageOf(k))
     .map((k) => `${shortOp(name(k))} ${ageOf(k)}${isReplay(deps.region, k) ? ` ${P.replay}` : ""}`);
+  // Shown departures of frequency-run services without a live time: their timetable times are nominal.
+  const nominalLines = new Map<string, Set<string>>();
+  for (const i of shown) {
+    if (!i.row?.nominalTime || i.row.liveTime !== null) continue;
+    nominalLines.set(opLabel(i), (nominalLines.get(opLabel(i)) ?? new Set()).add(i.line));
+  }
   const status = [
+    ...(nominalLines.size ? [P.nominal([...nominalLines].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; "))] : []),
     ...(whyLines.length ? [P.notLive(whyLines.join("; "))] : []),
     ...(feedAges.length ? [P.liveFeed(feedAges.join("; "))] : []),
   ];

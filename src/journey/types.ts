@@ -85,6 +85,8 @@ export interface TransitLeg {
   /** The timetable time itself is an estimate interpolated at ingest (the feed published none). */
   departureInterpolated: boolean;
   arrivalInterpolated: boolean;
+  /** Only when true: the trip's feed runs by frequency (scheduleKind "headway-band"); its timetable times are nominal. */
+  nominalTime?: true;
 }
 
 export type WalkEnd = { kind: "stop"; stopId: string } | { kind: "coord"; lat: number; lon: number; label?: string };

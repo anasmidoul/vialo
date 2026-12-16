@@ -65,6 +65,14 @@ export interface FeedCounts {
    * exceeded MAX_FREQUENCY_TRIPS_PER_FEED.
    */
   frequencyTripsRejected: number;
+  /** frequencies.txt rows not expanded because the feed is configured with frequencies: "ignore". */
+  frequencyRowsIgnored: number;
+  /**
+   * Rows of this feed dropped because their id already belongs to an EARLIER feed (ids are global in
+   * the store): route rows; trips whose service_id is another feed's; trips whose trip_id is another
+   * feed's. Each non-zero count also has a warning. Set idPrefix on one of the feeds to avoid them.
+   */
+  idCollisions: { routes: number; services: number; trips: number };
   stopTimesKept: number;
   stopTimesFiltered: number;
   /** Rows whose times were missing and were interpolated (by shape_dist_traveled, else by index). */
@@ -172,7 +180,8 @@ export interface IngestResult {
 function emptyCounts(): FeedCounts {
   return {
     agencies: 0, routesKept: 0, routesFiltered: 0, tripsKept: 0, tripsFiltered: 0, tripsWithoutStopTimes: 0,
-    frequencyTemplates: 0, frequencyTripsExpanded: 0, frequencyTripsRejected: 0, stopTimesKept: 0, stopTimesFiltered: 0,
+    frequencyTemplates: 0, frequencyTripsExpanded: 0, frequencyTripsRejected: 0, frequencyRowsIgnored: 0,
+    idCollisions: { routes: 0, services: 0, trips: 0 }, stopTimesKept: 0, stopTimesFiltered: 0,
     stopTimesInterpolated: 0, stopTimesDropped: 0, stopTimesNonContiguous: 0, stopsKept: 0, stopsFiltered: 0,
     stopsMerged: 0, danglingStops: 0, services: 0, calendarRows: 0, calendarDatesRows: 0, transfersUsed: 0,
     transfersSkipped: 0, fareRows: {}, fareRowsRejected: 0,
@@ -319,6 +328,8 @@ class StoreBuilder {
   private nextTripIdx = 0;
   private nextServiceIdx = 0;
   private readonly serviceIdx = new Map<string, number>();
+  /** Feed that defined each service id (a later feed reusing the id must not share its calendar). */
+  private readonly serviceFeed = new Map<string, string>();
   private readonly stopRoutes = new Set<number>();
   private inTx = false;
   private pending = 0;
@@ -406,7 +417,10 @@ class StoreBuilder {
       if (routeIdx.has(id)) continue;
       const idx = this.nextRouteIdx;
       const res = insRoute.run(idx, id, agency, r.opt("route_short_name"), r.opt("route_long_name"), toInt(r.opt("route_type")) ?? 3, r.opt("route_color"), feed.id);
-      if (res.changes === 0) continue; // id already ingested by an earlier feed
+      if (res.changes === 0) {
+        c.idCollisions.routes++; // id already ingested by an earlier feed: the earlier route is kept
+        continue;
+      }
       this.nextRouteIdx++;
       routeIdx.set(id, idx);
       c.routesKept++;
@@ -414,7 +428,12 @@ class StoreBuilder {
 
     // --- frequencies (tiny by nature: a handful of template trips) ---
     const frequencies = new Map<string, Frequency[]>();
+    const ignoreFrequencies = feed.frequencies === "ignore";
     for await (const r of rows("frequencies.txt")) {
+      if (ignoreFrequencies) {
+        c.frequencyRowsIgnored++;
+        continue;
+      }
       const start = parseGtfsTime(r.get("start_time"));
       const end = parseGtfsTime(r.get("end_time"));
       const headway = toInt(r.opt("headway_secs"));
@@ -430,6 +449,7 @@ class StoreBuilder {
     const insStage = db.prepare(
       "INSERT OR IGNORE INTO trips_stage (trip_id, route_idx, service_idx, headsign, direction_id) VALUES (?, ?, ?, ?, ?)",
     );
+    const tripExists = db.prepare("SELECT 1 FROM trips WHERE trip_id = ?").pluck();
     for await (const r of rows("trips.txt")) {
       const rIdx = routeIdx.get(PP(r.get("route_id")));
       if (rIdx === undefined) {
@@ -438,9 +458,18 @@ class StoreBuilder {
       }
       const sid = PP(r.get("service_id"));
       let sIdx = this.serviceIdx.get(sid);
+      if (sIdx !== undefined && this.serviceFeed.get(sid) !== feed.id) {
+        c.idCollisions.services++;
+        continue;
+      }
+      if (tripExists.get(PP(r.get("trip_id"))) !== undefined) {
+        c.idCollisions.trips++;
+        continue;
+      }
       if (sIdx === undefined) {
         sIdx = this.nextServiceIdx++;
         this.serviceIdx.set(sid, sIdx);
+        this.serviceFeed.set(sid, feed.id);
         insService.run(sIdx, sid, feed.id);
         c.services++;
       }
@@ -452,8 +481,10 @@ class StoreBuilder {
     // --- calendar (only services referenced by kept trips) ---
     const insCal = db.prepare("INSERT OR REPLACE INTO calendar (service_idx, days, start_date, end_date) VALUES (?, ?, ?, ?)");
     const dayCols = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    // Only this feed's services: an earlier feed's calendar is never overwritten by a colliding id.
+    const ownService = (sid: string) => (this.serviceFeed.get(sid) === feed.id ? this.serviceIdx.get(sid) : undefined);
     for await (const r of rows("calendar.txt")) {
-      const sIdx = this.serviceIdx.get(PP(r.get("service_id")));
+      const sIdx = ownService(PP(r.get("service_id")));
       if (sIdx === undefined) continue;
       let days = 0;
       dayCols.forEach((d, i) => {
@@ -468,7 +499,7 @@ class StoreBuilder {
     }
     const insCalDate = db.prepare("INSERT OR REPLACE INTO calendar_dates (service_idx, date, exception_type) VALUES (?, ?, ?)");
     for await (const r of rows("calendar_dates.txt")) {
-      const sIdx = this.serviceIdx.get(PP(r.get("service_id")));
+      const sIdx = ownService(PP(r.get("service_id")));
       if (sIdx === undefined) continue;
       const date = toInt(r.opt("date"));
       const type = toInt(r.opt("exception_type"));
@@ -619,10 +650,23 @@ class StoreBuilder {
     c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates;
     db.exec("DELETE FROM trips_stage");
     log(`stop_times done: ${c.stopTimesKept} kept, ${c.stopTimesFiltered} filtered, ${c.stopTimesInterpolated} interpolated`);
+    if (c.frequencyRowsIgnored > 0) {
+      warnings.push(
+        `frequencies.txt: ${c.frequencyRowsIgnored} row(s) not expanded (frequencies: "ignore"); each trip keeps its own stop_times (count: frequencyRowsIgnored). ${feed.filterRationale ?? ""}`.trim(),
+      );
+    }
+    const collided = Object.entries(c.idCollisions).filter(([, n]) => n > 0);
+    for (const [kind, n] of collided) {
+      warnings.push(
+        kind === "routes"
+          ? `id collision: ${n} route row(s) dropped, their route_id already belongs to an earlier feed (count: idCollisions.routes); set idPrefix on one feed.`
+          : `id collision: ${n} trip(s) dropped, their ${kind === "services" ? "service_id" : "trip_id"} already belongs to an earlier feed (count: idCollisions.${kind}); set idPrefix on one feed.`,
+      );
+    }
 
     // --- stops ---
     const insStop = db.prepare(
-      "INSERT INTO stops (stop_idx, stop_id, stop_code, name, lat, lon, location_type, parent_station, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO stops (stop_idx, stop_id, stop_code, name, lat, lon, location_type, parent_station, feed_id, wheelchair_boarding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
     const insRtree = db.prepare("INSERT INTO stops_rtree (id, min_lat, max_lat, min_lon, max_lon) VALUES (?, ?, ?, ?, ?)");
     const insFts = db.prepare("INSERT INTO stops_fts (rowid, name_norm) VALUES (?, ?)");
@@ -647,7 +691,8 @@ class StoreBuilder {
         const lon = toFloat(r.opt("stop_lon"));
         const name = r.get("stop_name") || id;
         const parent = P(r.opt("parent_station"));
-        insStop.run(idx, id, r.opt("stop_code"), name, lat, lon, toInt(r.opt("location_type")) ?? 0, parent, feed.id);
+        const wb = toInt(r.opt("wheelchair_boarding"));
+        insStop.run(idx, id, r.opt("stop_code"), name, lat, lon, toInt(r.opt("location_type")) ?? 0, parent, feed.id, wb === 0 || wb === 1 || wb === 2 ? wb : null);
         if (lat !== null && lon !== null) insRtree.run(idx, lat, lat, lon, lon);
         insFts.run(idx, normalizeName(name, this.vocab));
         this.stops.set(id, { idx, hasRow: true, feedId: feed.id });
@@ -664,7 +709,7 @@ class StoreBuilder {
     }
     for (const [id, e] of this.stops) {
       if (!e.hasRow && e.feedId === feed.id) {
-        insStop.run(e.idx, id, null, id, null, null, 0, null, feed.id);
+        insStop.run(e.idx, id, null, id, null, null, 0, null, feed.id, null);
         insFts.run(e.idx, normalizeName(id, this.vocab));
         e.hasRow = true;
         c.danglingStops++;
@@ -980,6 +1025,7 @@ function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFe
       include: feed.includeRouteIdPattern,
       exclude: feed.excludeAgencyIds,
       fares: feed.hasFares,
+      ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
     })),
   });
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);
