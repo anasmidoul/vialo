@@ -44,7 +44,7 @@ without the owner's explicit approval.
 | 2 | National rail (`spain-rail`) on top of Madrid, schema `ws-a.7` | golden answers identical for Catalonia and Madrid; all tests; maintainer suite |
 | 3 | Network modules and `composeRegion` (behaviour-preserving) | golden answers identical |
 | 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL, schema `ws-a.9` | golden answers identical for Catalonia and Madrid (their configs do not change until stage 6); dedupe tests on recorded feeds |
-| 5 | Planning areas and the two-phase long-distance search | planner CPU per local query within +10 % of today; Barcelona–Madrid found |
+| 5 | Planning areas: per-service departure spans, area layers, layered long-distance search, schema `ws-a.10` | planner CPU per local query within +10 % of today; Barcelona–Madrid found |
 | 6 | The `spain` region: merged vocabulary, per-operator fares and languages, coverage by network | golden diff: only listed intentional changes |
 | 7 | MCP performance: CPU per tool, caching, ingestion | CPU per tool measured on a Preview; no tool slower than today in Catalonia |
 | 8 | Reproducible store build, Preview on the existing project, production plan | measurements; owner approval before any production change |
@@ -105,3 +105,39 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
 - Measured on the national Renfe store (2026-12-16 files): ingest 20 s, 333 MB RSS, 158 MB store (pairing: about
   1 s, 10,693 pairs once false matches are filtered out); planner CPU +3 % with twins (median of 10 interleaved
   runs of 4 plans, measured before the filter, which only removes pairs).
+
+### Stage 5 (2026-12-16)
+
+- **Departure spans.** Ingest stores each service's first and last connection departure (`service_spans`). A window
+  fetch skips services that cannot reach the window. Each per-service query costs about 15 µs even when it returns
+  nothing, and Catalonia ran 14,304 of them per window. Planner CPU, same itineraries in every query (median of 9
+  interleaved runs on this Mac):
+
+  | Store | Before | After |
+  |---|---|---|
+  | Catalonia (4 queries) | 257–309 ms | 113–161 ms |
+  | Madrid (3 queries) | 165–195 ms | 117–143 ms |
+  | National Renfe (3 queries) | 87–101 ms | 46–56 ms |
+
+- **Planning areas** (`PlannerConfig.areas`). Ingest tags each service with the areas its stops fall in, or
+  "elsewhere", and marks national-layer feeds (`StaticFeedConfig.nationalLayer`).
+  - A **local** search (both ends in one area, within `localMaxKm`) reads only that area's services over the
+    departure window. A train that calls in the area is part of it.
+  - Any other search reads three layers: the origin area until 2 h after the departure window, the national layer,
+    and the destination area over the arrival horizon.
+  - A region without areas reads every service, as before. Catalonia and Madrid declare none until stage 6.
+- **Measured on the national Renfe store** (`spain-rail` declares Catalonia and Madrid; every Renfe feed is in the
+  national layer). Local searches fetch about 4,200–4,700 connections instead of 42,000–64,000, and take 4–12 ms
+  instead of 39–63 ms. Long searches (Sants→Atocha, Mataró→Getafe, Mataró→Málaga, Girona→Tarragona, which is long
+  by distance) are unchanged. All 10 queries return identical itineraries with and without areas. Tagging adds
+  about 1 s to the ingest.
+- **Gates:** golden answers identical for Catalonia (120) and Madrid (67), offline and live; tests and the
+  maintainer suite (347) pass; synthetic tests cover tagging, layered fetches and the local/long choice. The
+  window memo used by disruption checks now passes layered and next-day fetches through instead of slicing a
+  held window, which had dropped `nextServiceDay`.
+- **Left for stage 6**, where the unified store exists to measure on:
+  - a tighter destination window (from the earliest arrival in the destination area, bounded by a national-only
+    first pass). Measured on a synthetic unified store, it halves long-search CPU with the same best itinerary;
+  - generating footpaths on the union of feeds at shared stations;
+  - listing the French coaches in ATM's feed, which local Barcelona searches stop reading, as an intentional change.
+
