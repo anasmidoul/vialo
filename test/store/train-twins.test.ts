@@ -1,0 +1,299 @@
+/**
+ * Train twins on a SYNTHETIC pair of timetables (generic; StaticFeedConfig.trainIdentity): a "commuter" feed (rank 1,
+ * preferred) and a "long-distance" feed (rank 2) publish some trains twice. Covers what the recorded Renfe fixture
+ * cannot: a twin ending at a stop where the other departs the same minute, day-dependent twins, and the live-data
+ * edge cases (stale data, newer data, missing updates, conflicting cancellations, a delay seen before the shared part).
+ */
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { OperatorConfig, RegionConfig, StaticFeedConfig } from "../../src/config/types.js";
+import { serviceTimeToEpoch } from "../../src/core/time.js";
+import type { RealtimeOverlay, TripRealtimeState } from "../../src/core/overlay.js";
+import { CsaPlanner } from "../../src/journey/csa.js";
+import type { TransitLeg } from "../../src/journey/types.js";
+import { withTrainTwins } from "../../src/realtime/overlay.js";
+import type { RtSnapshot, RtTripUpdate } from "../../src/realtime/types.js";
+import { ingestRegion } from "../../src/store/ingest.js";
+import { openCurrentStore, type SqliteStore } from "../../src/store/sqlite-store.js";
+import { buildTrains, makeView, collectLive, dropTwinViews, type OperatorLive } from "../../src/trains/build.js";
+
+const THU = "20261217";
+const MON = "20261221";
+const TZ = "Europe/Madrid";
+const hm = (s: string) => Number(s.slice(0, 2)) * 3600 + Number(s.slice(3, 5)) * 60;
+
+const STOPS = "stop_id,stop_name,stop_lat,stop_lon\n" + [1, 2, 3, 4, 5].map((i) => `S${i},Station ${i},41.0,${(i * 0.05).toFixed(2)}`).join("\n") + "\n";
+const CAL = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nDAILY,1,1,1,1,1,1,1,20261201,20261231\nMONDAY,1,0,0,0,0,0,0,20261201,20261231\n";
+
+type Trip = { id: string; route: string; service: string; number: string; stops: Array<[string, string, string?]> };
+function feed(dir: string, name: string, agency: string, routes: string[], trips: Trip[]): string {
+  const out = join(dir, name);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "agency.txt"), `agency_id,agency_name,agency_url,agency_timezone\n${agency},${agency},https://example.org,${TZ}\n`);
+  writeFileSync(join(out, "stops.txt"), STOPS);
+  writeFileSync(join(out, "calendar.txt"), CAL);
+  writeFileSync(join(out, "routes.txt"), "route_id,agency_id,route_short_name,route_type\n" + routes.map((r) => `${r},${agency},${r},2`).join("\n") + "\n");
+  writeFileSync(join(out, "trips.txt"), "route_id,service_id,trip_id,trip_short_name\n" + trips.map((t) => `${t.route},${t.service},${t.id},${t.number}`).join("\n") + "\n");
+  const st = trips.flatMap((t) => t.stops.map(([s, arr, dep], i) => `${t.id},${arr}:00,${dep ?? arr}:00,${s},${i + 1}`));
+  writeFileSync(join(out, "stop_times.txt"), "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" + st.join("\n") + "\n");
+  return out;
+}
+
+const feedCfg = (id: string, idPrefix: string, rank: number): StaticFeedConfig => ({
+  id,
+  description: "synthetic",
+  sources: [],
+  idPrefix,
+  stopIdPrefix: "R_",
+  trimFields: true,
+  includeRouteIdPattern: null,
+  excludeAgencyIds: [],
+  hasFares: false,
+  filterRationale: null,
+  tripShortNameIsNumber: true,
+  trainIdentity: { group: "rail", rank },
+});
+
+const operator = (id: string, prefix: string): OperatorConfig => ({
+  id,
+  name: id,
+  staticIdPrefixes: [prefix],
+  realtimeFeedIds: [],
+  resolution: null,
+  purchaseChannel: null,
+  noRealtimeReason: null,
+});
+
+const REGION: RegionConfig = {
+  id: `twins-${Math.random().toString(36).slice(2, 8)}`,
+  name: "twins",
+  timezone: TZ,
+  bbox: [0, 40.5, 0.5, 41.5],
+  staticFeeds: [feedCfg("ld", "L_", 2), feedCfg("cer", "C_", 1)],
+  realtimeFeeds: [],
+  operators: [operator("ldop", "L_"), operator("cerop", "C_")],
+  fares: null,
+  planner: {
+    walkSpeedMps: 1.3, walkDetourFactor: 1.25, footpathRadiusM: 300, footpathMaxNeighbours: 10,
+    minTransferSeconds: 120, accessRadiusM: 600, maxTransfers: 3, searchWindowSeconds: 7200,
+  },
+  trains: {
+    operators: ["ldop", "cerop"].map((operatorId) => ({
+      operatorId,
+      delayFromTripLevel: true,
+      vehicleLabelIsTrainNumber: false,
+      positionSourceLabel: "Reported position",
+      products: [],
+      defaultCategory: operatorId === "cerop" ? ("commuter" as const) : ("regional" as const),
+    })),
+    positionStaleAfterSeconds: 300,
+    finishedGraceSeconds: 1800,
+    disclaimer: "",
+  },
+};
+
+// C1 ends at S3 at 08:20; its twin L1 departs S3 at 08:20 too (no dwell) and goes on to S5.
+// C3 runs on Mondays only; its twin L3 runs daily.
+const CER: Trip[] = [
+  { id: "C1", route: "K1", service: "DAILY", number: "10001", stops: [["S1", "08:00"], ["S2", "08:10"], ["S3", "08:20"]] },
+  { id: "C3", route: "K1", service: "MONDAY", number: "10003", stops: [["S1", "09:00"], ["S2", "09:10"], ["S3", "09:20"]] },
+];
+const LD: Trip[] = [
+  { id: "L1", route: "REG", service: "DAILY", number: "20001", stops: [["S1", "08:00"], ["S2", "08:10"], ["S3", "08:20"], ["S4", "08:40"], ["S5", "09:00"]] },
+  { id: "L3", route: "REG", service: "DAILY", number: "20003", stops: [["S1", "09:00"], ["S2", "09:10"], ["S3", "09:20"], ["S4", "09:40"]] },
+];
+
+let store: SqliteStore;
+beforeAll(async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tmcp-twins-"));
+  await ingestRegion({
+    region: REGION,
+    dataDir: dir,
+    offline: true,
+    feedOverrides: { ld: feed(dir, "ld", "LDA", ["REG"], LD), cer: feed(dir, "cer", "CERA", ["K1"], CER) },
+  });
+  store = openCurrentStore(REGION.id, dir);
+});
+
+describe("twins: timetable answers (synthetic)", () => {
+  it("pairs trips of different feeds sharing stop events, the lower rank preferred", () => {
+    expect(store.trainTwins("L_L1")).toEqual([{ tripId: "C_C1", preferred: true }]);
+    expect(store.trainTwins("C_C1")).toEqual([{ tripId: "L_L1", preferred: false }]);
+    expect(store.trainTwins("L_L3")).toEqual([{ tripId: "C_C3", preferred: true }]);
+  });
+
+  it("a board shows one row where both depart, as the preferred trip naming the other", () => {
+    const rows = store.departuresAtStops(["R_S1"], THU, hm("08:00"), hm("08:00"), 10);
+    expect(rows.map((r) => r.tripId)).toEqual(["C_C1"]);
+    expect(rows[0]!.alsoRunsAs?.map((a) => a.tripId)).toEqual(["L_L1"]);
+  });
+
+  it("a departure is never hidden behind a twin that ends at that stop the same minute", () => {
+    const rows = store.departuresAtStops(["R_S3"], THU, hm("08:20"), hm("08:20"), 10);
+    expect(rows.map((r) => [r.tripId, r.isLastStop]).sort()).toEqual([["C_C1", true], ["L_L1", false]]);
+    expect(rows.find((r) => r.tripId === "L_L1")!.alsoRunsAs).toBeUndefined();
+  });
+
+  it("twins are per day: when the preferred twin does not run, the other is shown alone", () => {
+    const thu = store.departuresAtStops(["R_S1"], THU, hm("09:00"), hm("09:00"), 10);
+    expect(thu.map((r) => [r.tripId, r.alsoRunsAs])).toEqual([["L_L3", undefined]]);
+    const mon = store.departuresAtStops(["R_S1"], MON, hm("09:00"), hm("09:00"), 10);
+    expect(mon.map((r) => r.tripId)).toEqual(["C_C3"]);
+  });
+
+  it("the limit applies after merging: one physical train never takes two slots", () => {
+    const rows = store.departuresAtStops(["R_S1", "R_S2"], MON, hm("08:00"), hm("09:10"), 3);
+    expect(rows.map((r) => r.tripId)).toEqual(["C_C1", "C_C1", "C_C3"]);
+  });
+
+  it("the planner takes the preferred trip for the shared ride and the through trip beyond it, without a change", async () => {
+    const plan = (to: string) => new CsaPlanner(store, REGION).plan({ from: { kind: "stop", stopId: "R_S1" }, to: { kind: "stop", stopId: to }, date: THU, departSeconds: hm("07:55") });
+    const rides = async (to: string) => (await plan(to)).itineraries[0]!.legs.filter((l): l is TransitLeg => l.mode === "transit").map((l) => l.tripId);
+    expect(await rides("R_S2")).toEqual(["C_C1"]);
+    expect(await rides("R_S5")).toEqual(["L_L1"]);
+  });
+});
+
+/** A base overlay holding the given states. */
+function overlayOf(states: TripRealtimeState[]): RealtimeOverlay {
+  return { get: (t, d) => states.find((s) => s.tripId === t && s.serviceDate === d), operators: () => [] };
+}
+const state = (tripId: string, delays: Array<[number, number]>, extra: Partial<TripRealtimeState> = {}): TripRealtimeState => ({
+  tripId,
+  serviceDate: THU,
+  canceled: false,
+  delays: delays.map(([stopSequence, d]) => ({ stopSequence, arrivalDelay: d, departureDelay: null })),
+  skippedStopSequences: [],
+  operatorId: tripId.startsWith("C_") ? "cerop" : "ldop",
+  feedId: "f",
+  feedTimestamp: null,
+  ...extra,
+});
+
+describe("twins: live data across twins (synthetic)", () => {
+  it("missing updates: a trip without its own takes its twin's at the shared stops; with neither, nothing is invented", () => {
+    const ov = withTrainTwins(overlayOf([state("C_C1", [[2, 300]])]), store, REGION);
+    expect(ov.get("L_L1", THU)!.delays).toEqual([{ stopSequence: 2, arrivalDelay: 300, departureDelay: null }]);
+    expect(withTrainTwins(overlayOf([]), store, REGION).get("L_L1", THU)).toBeUndefined();
+  });
+
+  it("stale data: a twin's update seen earlier on the run never overrides the trip's own newer one", () => {
+    // The commuter feed still says "on time at stop 2"; the long-distance feed saw +10 min at stop 4.
+    const ov = withTrainTwins(overlayOf([state("C_C1", [[2, 0]]), state("L_L1", [[4, 600]])]), store, REGION);
+    expect(ov.get("L_L1", THU)!.delays).toEqual([{ stopSequence: 4, arrivalDelay: 600, departureDelay: null }]);
+    // And the preferred trip keeps its own (only preferred twins are read over a trip's own data).
+    expect(ov.get("C_C1", THU)!.delays).toEqual([{ stopSequence: 2, arrivalDelay: 0, departureDelay: null }]);
+  });
+
+  it("different progress: whichever was observed further along the run wins on the shared stops; a tie goes to the preferred twin", () => {
+    const newer = withTrainTwins(overlayOf([state("C_C1", [[3, 420]]), state("L_L1", [[1, 60]])]), store, REGION);
+    const s = newer.get("L_L1", THU) as TripRealtimeState & { derivedFromTripId?: string };
+    expect(s.delays).toEqual([{ stopSequence: 3, arrivalDelay: 420, departureDelay: null }]);
+    expect(s.derivedFromTripId).toBe("C_C1");
+    // The trip's own update at stop 5 (beyond the shared part) is the newer observation: kept whole.
+    const own = withTrainTwins(overlayOf([state("C_C1", [[3, 420]]), state("L_L1", [[2, 60], [5, 900]])]), store, REGION);
+    expect(own.get("L_L1", THU)!.delays.map((d) => [d.stopSequence, d.arrivalDelay])).toEqual([[2, 60], [5, 900]]);
+    const tie = withTrainTwins(overlayOf([state("C_C1", [[2, 300]]), state("L_L1", [[2, 60]])]), store, REGION);
+    expect(tie.get("L_L1", THU)!.delays).toEqual([{ stopSequence: 2, arrivalDelay: 300, departureDelay: null }]);
+  });
+
+  it("a delay the twin saw before the shared part still applies on it", () => {
+    // L3 runs S1–S4; on Monday its preferred twin C3 covers S1–S3. A delay L3 saw at stop 1 reaches C3's stops.
+    const mon = (s: TripRealtimeState) => ({ ...s, serviceDate: MON });
+    const ov = withTrainTwins(overlayOf([mon(state("L_L3", [[1, 240]]))]), store, REGION);
+    expect(ov.get("C_C3", MON)!.delays).toEqual([{ stopSequence: 1, arrivalDelay: 240, departureDelay: null }]);
+  });
+
+  it("conflicting cancellations: a cancelled twin skips only the shared stops; a trip's own cancellation stands", () => {
+    const ov = withTrainTwins(overlayOf([state("C_C1", [], { canceled: true })]), store, REGION);
+    const ld = ov.get("L_L1", THU)!;
+    expect(ld.canceled).toBe(false);
+    expect(ld.skippedStopSequences).toEqual([1, 2, 3]);
+    const own = withTrainTwins(overlayOf([state("L_L1", [], { canceled: true }), state("C_C1", [[2, 60]])]), store, REGION);
+    expect(own.get("L_L1", THU)!.canceled).toBe(true);
+  });
+});
+
+/** A live trip-updates snapshot of one operator. */
+function live(opId: string, items: Array<{ tripId: string; delay?: number | null; seq?: number; canceled?: boolean }>): OperatorLive {
+  const snap: RtSnapshot<RtTripUpdate> = {
+    feedId: `${opId}-tu`,
+    operatorId: opId,
+    coverage: "live",
+    note: { coverage: "live", reason: null, detail: "" },
+    provenance: null,
+    items: items.map((i) => ({
+      entityId: i.tripId,
+      rtTripId: i.tripId,
+      tripId: i.tripId,
+      routeId: null,
+      startDate: THU,
+      startDateSource: "feed",
+      scheduleRelationship: i.canceled ? "CANCELED" : "SCHEDULED",
+      tripDelay: i.delay ?? null,
+      stopTimeUpdates:
+        i.seq === undefined
+          ? []
+          : [{ rtStopId: null, stopId: null, stopSequence: i.seq, arrivalTime: null, departureTime: null, arrivalDelay: i.delay ?? null, departureDelay: null, delaySource: "feed", scheduleRelationship: "SCHEDULED" }],
+      vehicleLabel: null,
+      platformHint: null,
+      timestamp: null,
+    })) as RtTripUpdate[],
+    resolution: null,
+    sourceUrl: null,
+  };
+  const op = REGION.operators.find((o) => o.id === opId)!;
+  return { cfg: REGION.trains!.operators.find((o) => o.operatorId === opId)!, op, tu: snap, vp: null };
+}
+const at = (t: string) => serviceTimeToEpoch(THU, hm(t), TZ);
+
+describe("twins: train_status (synthetic)", () => {
+  it("one view per physical train; the kept one names the other number with that feed's own state", () => {
+    const { trains } = buildTrains(REGION, store, at("08:05"), [live("ldop", [{ tripId: "L_L1", delay: 120, seq: 1 }]), live("cerop", [{ tripId: "C_C1", delay: 120, seq: 1 }])]);
+    expect(trains.map((t) => t.key)).toEqual(["ldop|20001|20261217"]);
+    expect(trains[0]!.alsoRunsAs).toEqual([{ operatorId: "cerop", trainNumber: "10001", product: "K1", line: "K1", from: "Station 1", to: "Station 3", cancelled: false, delaySeconds: 120 }]);
+  });
+
+  it("stale data: the commuter feed's 'on time at stop 2' does not replace a newer long-distance delay", () => {
+    const { trains } = buildTrains(REGION, store, at("08:15"), [live("ldop", [{ tripId: "L_L1", delay: 600, seq: 4 }]), live("cerop", [{ tripId: "C_C1", delay: 0, seq: 2 }])]);
+    expect(trains[0]!.delaySeconds).toBe(600);
+    expect(trains[0]!.noteCodes.map((c) => c.code)).not.toContain("twin-live");
+  });
+
+  it("different progress: the twin's newer delay counts only while the twin's part of the run is under way", () => {
+    const inputs = [live("ldop", [{ tripId: "L_L1", delay: 60, seq: 1 }]), live("cerop", [{ tripId: "C_C1", delay: 300, seq: 2 }])];
+    const during = buildTrains(REGION, store, at("08:12"), inputs).trains[0]!;
+    expect([during.delaySeconds, during.noteCodes.some((c) => c.code === "twin-live")]).toEqual([300, true]);
+    // C1 ends at S3 at 08:20 (+5 min): at 08:50 only L1's own data speaks.
+    const after = buildTrains(REGION, store, at("08:50"), inputs).trains[0]!;
+    expect(after.delaySeconds).toBe(60);
+  });
+
+  it("missing updates: a train with no live entry of its own takes its twin's, labelled as such", () => {
+    const inputs = [live("ldop", []), live("cerop", [{ tripId: "C_C1", delay: 180, seq: 2 }])];
+    const { accs } = collectLive(store, inputs, true);
+    const v = makeView(REGION, store, at("08:12"), inputs[0]!, "20001", THU, null, { includeStops: false }, { accs, inputs })!;
+    expect(v.delaySeconds).toBe(180);
+    expect(v.delayLabel).toBe("LIVE");
+    expect(v.noteCodes.map((c) => c.code)).toContain("twin-live");
+  });
+
+  it("conflicting cancellations: the cancelled view takes no twin data and reports the twin is not cancelled there", () => {
+    const inputs = [live("ldop", [{ tripId: "L_L1", canceled: true }]), live("cerop", [{ tripId: "C_C1", delay: 120, seq: 2 }])];
+    const { trains } = buildTrains(REGION, store, at("08:12"), inputs);
+    expect(trains).toHaveLength(1);
+    const t = trains[0]!;
+    expect([t.state, t.delaySeconds, t.position]).toEqual(["cancelled", null, null]);
+    expect(t.alsoRunsAs![0]).toMatchObject({ trainNumber: "10001", cancelled: false, delaySeconds: 120 });
+  });
+
+  it("dropping twin views is stable with three views of one train", () => {
+    const inputs = [live("ldop", [{ tripId: "L_L1", delay: 0, seq: 1 }]), live("cerop", [{ tripId: "C_C1", delay: 0, seq: 1 }])];
+    const views = buildTrains(REGION, store, at("08:05"), inputs, { includeStops: false }).trains;
+    const again = [...views];
+    dropTwinViews(store, again);
+    expect(again.map((v) => v.key)).toEqual(views.map((v) => v.key));
+  });
+});
