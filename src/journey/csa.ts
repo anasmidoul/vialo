@@ -361,12 +361,20 @@ export class CsaPlanner implements JourneyPlanner {
     private readonly fetchConnections: FetchConnections = (date, from, to, opts) => store.connectionsInWindow(date, from, to, opts),
   ) {}
 
+  /** Per trip index: its change buffer, -1 = not looked up yet. Kept across plans (two store lookups per trip). */
+  private bufferMemo = new Int32Array(0);
+
   /** Change buffer after alighting trip index `t` (PlannerConfig.transferBuffers, memoized per trip). */
   private transferBufferFn(tripCount: number): number | ((t: number) => number) {
     const cfg = this.region.planner;
     const rules = (cfg.transferBuffers ?? []).map((r) => ({ re: new RegExp(r.routeIdPattern), seconds: r.seconds }));
     if (rules.length === 0) return cfg.minTransferSeconds;
-    const memo = new Int32Array(tripCount).fill(-1);
+    if (this.bufferMemo.length < tripCount) {
+      const grown = new Int32Array(tripCount).fill(-1);
+      grown.set(this.bufferMemo);
+      this.bufferMemo = grown;
+    }
+    const memo = this.bufferMemo;
     return (t: number) => {
       let v = memo[t]!;
       if (v === -1) {
