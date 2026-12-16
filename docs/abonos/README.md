@@ -2,7 +2,11 @@
 
 Vialo Abonos is the planned part of Vialo that manages transport passes through a conversation: see a rider's cards and titles, buy and recharge titles, handle the changes the rules allow, and verify each operation.
 
-**Status on 16 Dec 2026: in preparation. Nothing here is live.** Vialo has no access to T-mobilitat accounts, and no such access exists for third parties today ([read-only connection research](../research/t-mobilitat-read-only-connection.md): no today, conditional on ATM). The one part built is [reminders](reminders.md) on dates the user gives: off by default, not offered by the public server.
+**Status on 16 Dec 2026: in preparation. Nothing here is live.** Vialo has no access to T-mobilitat accounts, and no such access exists for third parties today ([read-only connection research](../research/t-mobilitat-read-only-connection.md): no today, conditional on ATM). TMB's own website reads a rider's supports, titles and profiles from an internal TMB API, but offers it to no third party ([TMB Tickets route](../research/tmb-tickets-route.md)); connecting an account stays on hold.
+
+What is built, off by default and not offered by the public server:
+- [reminders](reminders.md) on dates the user gives, naming which expiry each date is (support, title or fare profile);
+- the read-only account port and account-linked reminders that follow a linked account's verified dates. They are tested only with fictional data; no real account can be linked.
 
 ## Documents
 

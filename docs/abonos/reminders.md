@@ -2,13 +2,16 @@
 
 Reminders such as "notify me 3 days before my T-usual expires", created and managed in a conversation. This is the first piece of Abonos that runs. It needs nothing from ATM or TMB, because the dates come from the user.
 
+The same reminders can also be kept in step with a linked account: created from its verified dates, moved when a recharge changes them, ended when they disappear. That part is built and tested against **fictional data only**: no real account can be linked today ([Account-linked reminders](#account-linked-reminders)).
+
 **Status: built, off by default, not deployed.** The public server (mcp.vialoo.es on Vercel) does not offer these tools and cannot: see [Where reminders run](#where-reminders-run).
 
 ## What the user can do
 
 | Say | Tool | Fields it fills |
 |---|---|---|
-| "Avísame 3 días antes de que caduque mi T-usual, el 18 de enero" | `reminder_create` | `type: before_date`, `date: 2027-01-18`, `days_before: 3` |
+| "Avísame 3 días antes de que caduque mi T-usual, el 18 de enero" | `reminder_create` | `type: before_date`, `date: 2027-01-18`, `days_before: 3`, `expiry_of: title` |
+| "Mi tarjeta caduca el 30 de junio de 2031, avísame un mes antes" | `reminder_create` | `type: before_date`, `days_before: 30`, `expiry_of: support` |
 | "Recuérdame el 2 de febrero a las 8 que recargue la T-casual" | `reminder_create` | `type: once`, `date`, `time: 08:00` |
 | "Cada día 28, recuérdame comprar la T-usual del mes" | `reminder_create` | `type: recurring`, `repeat: monthly`, `day_of_month: 28` |
 | "¿Qué recordatorios tengo?" | `reminder_list` | |
@@ -24,14 +27,52 @@ The assistant turns the user's words into these fields. The server checks them, 
 - The same title and schedule again returns the existing reminder (`duplicate: true`), not a second one.
 - At most 100 active reminders.
 
-## Dates: user-provided, never verified
+## Dates: whose they are, and which expiry
 
-Vialo cannot read T-mobilitat accounts (see [the read-only connection research](../research/t-mobilitat-read-only-connection.md)). So every date is the user's own:
+Each reminder stores `dateSource`:
 
-- Each reminder stores `dateSource`. Every reminder today is `"user-provided"`, and every answer, calendar event and notification says the date was not checked against the user's account.
-- `"verified-account"` is reserved for dates read through an official connection. Only server code could set it, never a tool argument, and no such connection exists.
-- The server instructions tell the assistant to ask for the expiry date and never to guess or compute one.
-- Card, account and document numbers are not needed. A title or pass name containing a run of 12 or more digits is refused.
+- **`"user-provided"`**: the date came from the user. Every answer, calendar event and notification says it was not checked against their transport-card account. The server instructions tell the assistant to ask for the date and never to guess or compute one. This is every reminder a tool creates.
+- **`"verified-account"`**: the date was read from a linked account by an account provider. Only server code sets it (the account sync below), never a tool argument.
+
+Three expiry dates are kept apart everywhere (`expiry_of` on `reminder_create`, `expiryOf` and `subject.kind` in answers and webhooks, the wording of every text):
+
+| Kind | Means | Example of the wording |
+|---|---|---|
+| `support` | The card or phone support itself expires | "Support (card) expiry date provided by the user; …" |
+| `title` | A ticket or pass on the support (a T-usual, a T-casual) stops being valid | "Title expiry date …" |
+| `profile` | A fare profile (e.g. a large-family discount) ends | "Fare profile expiry date …" |
+
+None is ever derived from another: a card that is valid until 2031 says nothing about when the pass on it ends.
+
+Card, account and document numbers are not needed. A title or pass name containing a run of 12 or more digits is refused.
+
+## Account-linked reminders
+
+[`src/reminders/sync.ts`](../../src/reminders/sync.ts) keeps reminders in step with one account read through the read-only `AccountProvider` port ([architecture §3](architecture.md#3-the-provider-ports)).
+
+**What works today:** all of it, against the fictional `FakeAccountProvider` in the tests. **What does not:** linking a real account. No real provider exists, nothing in the server constructs one, and no environment variable turns it on. A real provider needs authorised read-only access from the account's operator; for TMB that is a Vialo client and scope that TMB does not offer ([TMB Tickets route](../research/tmb-tickets-route.md)).
+
+How it works:
+
+- **Rules** say which reminders to keep, e.g. every title 3 days before it expires at 09:00, every support 30 days before, every profile 14 days before. A rule's key (`3d@09:00`) and the subject's key (provider, account, and support id, title code or profile code) identify one reminder.
+- **Each read** (`AccountReminderSync.run`, every 6 hours by default, called by the dispatcher when one is configured) is validated, then applied:
+
+| The account says | The reminder |
+|---|---|
+| A new dated support, title or profile | Created, `verified-account` |
+| The same date | Unchanged; its verification time and source field are refreshed |
+| A new date (a recharge, a renewed profile) | Moved to the new date. One already sent comes back to life for the new date |
+| A new date whose reminder time is already past | Cancelled, not sent late |
+| No date any more | Cancelled |
+| The title spent or cancelled, the support cancelled, or gone | Cancelled |
+| A title pending initialization (loaded, never used) | None. Its validity starts at the first validation, so it has no expiry yet; one is created once the account gives a date |
+| A trip-based title with trips left and no end date | None; the support's date is not used in its place |
+
+- **Each reminder records** the provider, the account, the exact field the date came from (`source.field`), when the account was last read (`source.verifiedAt`), the rule, and whether the data is fictional (`source.fixture`).
+- **Fictional data says so.** Texts read "Title expiry date from FICTIONAL test data (provider "fake-account"), not a real account". A real provider's would read "read from your account (provider …, field …), last verified …".
+- **A failed or untrustworthy read changes nothing.** The reminders keep their last verified date, and the sync records the error. A snapshot is rejected when it is for another provider or account, when its fixture flag is wrong, when a title pending initialization has an expiry date, or when a date or a trip count is malformed.
+- **The user stays in charge.** `reminder_update` refuses to change the date, title or pass name of a linked reminder (`account-linked`), because the account owns the date; its channels can be changed. `reminder_cancel` deletes it and records that, so the next read does not create it again.
+- The user's own reminders are never touched by the sync, even for the same pass and date.
 
 ## Delivery channels
 
@@ -64,7 +105,7 @@ The tools never say "sent" or "delivered" for anything else:
 - The server's operator configures the URL with `TRANSIT_MCP_REMINDERS_WEBHOOK_URL`, never a tool argument. The assistant cannot be talked into sending data to an arbitrary address.
 - The URL must use https; plain http is accepted only for localhost. Credentials inside the URL are refused, and redirects are not followed.
 - Every POST carries `Idempotency-Key: <reminder id>:<planned time>`, plus `Authorization: Bearer …` when `TRANSIT_MCP_REMINDERS_WEBHOOK_TOKEN` is set.
-- Format `json` (the default) sends `{type: "vialo.reminder", reminderId, title, message, passName, plannedFor, timezone, late, dateSource}`.
+- Format `json` (the default) sends `{type: "vialo.reminder", reminderId, title, message, passName, plannedFor, timezone, late, dateSource, expiryOf, sourceField, verifiedAt, fixture}`.
 - Format `text` sends the message as a plain-text body with a `Title` header. That is what [ntfy](https://ntfy.sh) expects: point the URL at `https://ntfy.sh/<a long random topic>` (or your own ntfy server) and install its app to get phone notifications.
   - ntfy.sh topics are public to anyone who knows the name. Use a long random topic or self-host.
   - The message holds only the reminder's title, pass name and planned time.
@@ -95,7 +136,7 @@ Multi-user reminders on the public server would need user accounts (MCP OAuth) a
 
 - **Off by default.** Nothing is stored unless the operator names a database file.
 - **Consent.** A reminder exists only because the user asked for it. It goes out only on the channels it lists, which the user chooses (default: the webhook when configured, else the calendar).
-- **Minimal data.** Title, optional pass name, schedule, channels and delivery history. No account data, card numbers or credentials. The webhook message carries only the title, pass name and time.
+- **Minimal data.** Title, optional pass name, schedule, channels and delivery history. An account-linked reminder adds the account reference, a support label such as "card ending 0001", the title or profile name, the source field and the read time. Never full card numbers, personal details or credentials. The webhook message carries only the title, pass name, time and where the date came from.
 - **Deletion.** `reminder_cancel` deletes the reminder and its delivery history. A copy in the user's calendar app must be deleted there, and the tool says so.
 - **Retention.** Finished reminders and settled deliveries are deleted after 30 days (`TRANSIT_MCP_REMINDERS_RETENTION_DAYS`).
 - **Logs.** Only delivery errors are logged, without reminder text.
@@ -127,12 +168,16 @@ claude mcp add vialo \
 | Path | What |
 |---|---|
 | `src/reminders/schedule.ts` | Schedules, next occurrence, DST-safe local times |
+| `src/abonos/account.ts` | The read-only `AccountProvider` port, the snapshot model and its validation |
+| `src/reminders/sync.ts` | Account-linked reminders: create, move, cancel from a snapshot |
+| `src/reminders/text.ts` | How a date's kind and source are worded, the same in every channel |
 | `src/reminders/store.ts` | SQLite store (better-sqlite3, already a dependency): reminders, deliveries, dedupe, retries, retention |
 | `src/reminders/dispatcher.ts` | The 30-second dispatch loop and the webhook sender |
 | `src/reminders/ics.ts` | The calendar file |
 | `src/reminders/config.ts` | Environment, and the rules for where reminders may run |
 | `src/mcp/tools/reminders.ts` | The five tools |
-| `test/reminders/` | Schedules, calendar, store, dispatcher, tools through MCP, configuration |
+| `test/reminders/` | Schedules, calendar, store, dispatcher, tools through MCP, configuration, account sync |
+| `test/helpers/fake-account.ts` | The fictional account provider (`fixture: true`) |
 
 No new dependency, service or infrastructure.
 
@@ -142,5 +187,6 @@ No new dependency, service or infrastructure.
 - **A delivered webhook is not a read notification.** Vialo knows the receiver accepted it, not that the person saw it.
 - **Calendar import is invisible to Vialo.** A changed reminder must be exported again, and a cancelled one deleted in the calendar app by the user.
 - **Dates are only as good as the user's.** If the user gives the wrong expiry date, the reminder fires at the wrong time. Vialo cannot check it until an official read-only connection exists, and none does.
+- **The account sync runs only inside a running process**, like webhooks, and there is one linked account per sync. Linking real accounts would also need per-user storage of their authorisation, encrypted at rest, and a way to revoke it. None of that is built, because there is nothing to link to yet.
 - **No natural-language parsing on the server.** The assistant fills the fields; the server validates them and states the computed time back, so a misunderstanding is visible.
 - **Not covered:** "every two weeks", end dates for repeats, quiet hours, several webhooks, per-reminder time zones. Each is a small addition if wanted.

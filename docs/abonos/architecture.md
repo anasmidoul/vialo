@@ -36,16 +36,39 @@ mcp.vialoo.es/mcp  (unchanged)          abonos.vialoo.es/mcp  (new, separate dep
 - Abonos can have its own security review, rate limits and logging policy.
 - The code can still live in the same repository and reuse `src/fares` and the region configuration.
 
-## 3. The provider port
+## 3. The provider ports
 
-All account behaviour goes through one interface. Tools never talk to an upstream directly.
+All account behaviour goes through interfaces. Tools never talk to an upstream directly. Reading an account and changing it are separate ports, so a read-only integration can never reach a write.
+
+### Reading: `AccountProvider` (implemented, no real provider)
+
+[`src/abonos/account.ts`](../../src/abonos/account.ts). One method, no writes:
 
 ```ts
 interface AccountProvider {
+  readonly id: string;
+  readonly fixture: boolean;                       // true: fictional data, never shown as a real account
+  read(accountRef: string, signal?: AbortSignal): Promise<AccountSnapshot>;
+}
+// AccountSnapshot: provider, fixture, accountRef, readAt, supports[], profiles[]
+//   support: id, label ("card ending 0001", never a full number), kind, status, validUntil, titles[], profiles[]
+//   title:   productCode, name, state, validFrom, validUntil, remainingTrips
+//   profile: agencyId, code, name, validFrom, validUntil
+// Every date is a SourcedDate { date: "YYYY-MM-DD" (last valid local day), field: the provider's field }.
+```
+
+- Support expiry, title expiry and profile expiry are separate fields and are never derived from one another.
+- A title in state `pending-initialization` has no expiry; `validateSnapshot` rejects a snapshot that gives it one, and any snapshot whose provider, account or fixture flag does not match.
+- The only implementation is the fictional `FakeAccountProvider` in the tests (`test/helpers/fake-account.ts`). Nothing in the server constructs a provider, and no environment variable configures one.
+- [Reminders](reminders.md#account-linked-reminders) use it through `AccountReminderSync`: verified dates create, move and end reminders by themselves.
+- A real provider needs an authorisation mechanism the account's operator offers to third parties. For TMB that is a Vialo client in realm `tmb` with a read-only scope accepted by its API, and ATM's consent ([TMB Tickets route](../research/tmb-tickets-route.md)). None exists today. Vialo will not reuse TMB's own client or keys, copy a rider's token, or call the private API.
+
+### Changing: operations port (design only)
+
+```ts
+interface OperationsProvider {
   readonly id: "handoff" | "sandbox" | "atm";
-  capabilities(): ProviderCapabilities;            // which operations, which reads, status query?, callbacks?
-  listSupports(link: LinkRef): Promise<Support[]>;           // throws Unsupported if !capabilities.readSupports
-  listTitles(link: LinkRef, supportId: string): Promise<Title[]>;
+  capabilities(): ProviderCapabilities;            // which operations, status query?, callbacks?
   history(link: LinkRef, q: HistoryQuery): Promise<HistoryItem[]>;
   quote(link: LinkRef | null, op: OperationDraft): Promise<Quote>;   // official price when available
   submit(link: LinkRef, op: ConfirmedOperation, idempotencyKey: string): Promise<SubmitResult>;
@@ -53,9 +76,9 @@ interface AccountProvider {
 }
 ```
 
-- **`handoff`** (buildable without ATM access): `capabilities()` reports no reads and no submit. `quote` uses the official fare tables, labelled "indicative official price". `submit` is not offered; the operation goes to `awaiting_official_handoff` with a checklist and an official link. `status` always returns "no official status available".
-- **`sandbox` and `atm`:** written only from ATM's specification, behind the same port. Capability flags come from what ATM actually exposes. If ccTIU offers sales but not account reads, `readSupports` is false and the tools say so (see [roadmap.md](roadmap.md)).
-- **Tools adapt to capabilities**, exactly like the coverage labels today. The product works from day one with `handoff`, and improves when a provider gains capabilities, without a rewrite.
+- **`handoff`** (buildable without ATM access): `capabilities()` reports no submit. `quote` uses the official fare tables, labelled "indicative official price". `submit` is not offered; the operation goes to `awaiting_official_handoff` with a checklist and an official link. `status` always returns "no official status available".
+- **`sandbox` and `atm`:** written only from ATM's specification. Capability flags come from what ATM actually exposes (see [roadmap.md](roadmap.md)).
+- **Tools adapt to capabilities**, exactly like the coverage labels today. Nothing of this port is built.
 
 ## 4. Account linking and authorisation
 
@@ -147,7 +170,7 @@ New tools on the Abonos server only. The ten transport tools are unchanged.
 | ATM answer | Architecture impact |
 |---|---|
 | Rider-consent OAuth exists | §4 as written; MVP 2 possible |
-| Sales channel only, no account reads | `readSupports=false`; linking reduced to support identifiers; MVP 3 before MVP 2 |
+| Sales channel only, no account reads | No `AccountProvider` for it; linking reduced to support identifiers; MVP 3 before MVP 2 |
 | PIM API (TOMP-style) rather than ccTIU | A second provider behind the same port; booking/payment semantics follow TOMP; the state machine is unchanged |
 | Callbacks offered | Add a verified webhook endpoint; polling becomes the fallback |
 | No status API | `completed` can never be set by Vialo; operations end at `awaiting_official_handoff` or `payment_pending`. ATM should be asked to add one |
