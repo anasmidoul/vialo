@@ -143,6 +143,9 @@ const describe = (c: StopCandidate) =>
     .map((o) => `${o.operatorName ?? "unknown operator"}${o.lines.length ? `: ${o.lines.join(", ")}` : ": no lines in the timetable"}`)
     .join("; ")}${c.access ? accessText(c.access) : ""}`;
 
+/** The first five candidates, numbered, each with its ids, operators and lines (also used by the region router). */
+export const listCandidates = (cs: StopCandidate[]) => cs.slice(0, 5).map((c, i) => `${i + 1}. ${describe(c)}`).join("; ");
+
 function result(
   status: ResolveStopResult["status"],
   candidates: StopCandidate[],
@@ -150,7 +153,7 @@ function result(
   suggestions: StopCandidate[] = [],
   operatorGiven = false,
 ): ResolveStopResult {
-  const list = (cs: StopCandidate[]) => cs.slice(0, 5).map((c, i) => `${i + 1}. ${describe(c)}`).join("; ");
+  const list = listCandidates;
   const summary =
     status === "resolved"
       ? `Resolved to ${describe(candidates[0]!)}.`

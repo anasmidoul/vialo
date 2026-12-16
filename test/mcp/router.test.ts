@@ -61,10 +61,11 @@ describe("several regions in one server", () => {
       ["service_alerts", { stop_id: "ROD_71801" }],
       ["fare_quote", { from_stop_id: "ROD_71801", to_stop_id: "ROD_71708" }],
       ["recommend_fare_title", { trips_per_month: 40, zones: 1 }],
-      ["coverage_report", {}],
+      ["coverage_report", { region: "catalonia" }], // without region it adds a line naming Madrid (router-names.test.ts)
     ];
     for (const [name, args] of calls) {
-      const [a, b] = [await call(catOnly, name, args), await call(both, name, args)];
+      const { region: _omit, ...catArgs } = args;
+      const [a, b] = [await call(catOnly, name, catArgs), await call(both, name, args)];
       expect({ name, ...b }).toEqual({ name, ...a });
     }
   });

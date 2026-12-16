@@ -43,7 +43,7 @@ export const PACKAGE_VERSION: string = (() => {
 export function regionsInstructions(router: RegionRouter): string {
   const names = router.contexts.map((c) => `${c.region.name} (${c.region.id})`).join(", ");
   return (
-    `- Regions: this server covers ${names}. A stop id or a location selects its region; resolve_stop searches every region when given only a name, and asks when several regions match. ` +
+    `- Regions: this server covers ${names}. A stop id or a location selects its region, and so do a journey's place names; resolve_stop searches every region when given only a name. When several regions match, the answer asks: ask the rider, then pass region. ` +
     "Pass region only to narrow a name, zone or coverage question. Journeys between regions are not available yet: say so instead of combining answers."
   );
 }
@@ -96,10 +96,11 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
     if (router && config?.inputSchema) {
       // operator_id (resolve_stop) was described from the default region alone: list every region's, refuse others.
       const opIds = [...new Set(router.contexts.flatMap((c) => c.region.operators.map((o) => o.id)))] as [string, ...string[]];
+      const byRegion = router.contexts.map((c) => `${c.region.id}: ${c.region.operators.map((o) => `'${o.id}'`).join(", ")}`).join("; ");
       config.inputSchema = {
         ...config.inputSchema,
         ...("operator_id" in config.inputSchema
-          ? { operator_id: z.enum(opIds).optional().describe(`Operator id, one of: ${opIds.map((id) => `'${id}'`).join(", ")}`) }
+          ? { operator_id: z.enum(opIds).optional().describe(`Operator id, by region: ${byRegion}`) }
           : {}),
         region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region to answer from; omit when a stop id or location is given (it selects the region)"),
       };

@@ -32,12 +32,13 @@ mcp.vialoo.es/mcp
 
 | The call contains | Region |
 |---|---|
-| `region` (an enum of the served regions, added to every tool's input only when several are served) | That region |
+| `region` (an enum of the served regions, added to every tool's input only when several are served) | That region. A stop id or a point of another served region contradicts it: error `region-mismatch`, naming the stop's or point's region. |
 | Stop ids (`stop_id`, `from_stop_id`, itinerary legs…) | The region whose store has the stop. The default region is checked first, so another region's store opens only when needed. |
 | A point (`lat`/`lon`, `from_lat`/`from_lon`, walk-leg coordinates) | The region whose `bbox` contains it |
 | An `operator_id` that only one region has | That region |
+| A journey's place names only (`from_query`/`to_query`) | The region where every name is found, by the same lookup `resolve_stop` does (never a planner run). Exact names first, unless that splits the journey. Names matching several regions: error `region-ambiguous`, which asks for `region`. Names in different regions: `several-regions`. Names found nowhere: the default region. |
 | Places in two regions | Error `several-regions`: no cross-region answers yet (see [Journeys across regions](#journeys-across-regions)) |
-| Nothing region-specific | The default region (the first listed), as a one-region server would. Exception: `resolve_stop` asks every region. If one region has matches, or only one region has an exact match (the query is a candidate's stop id or code, or its name after the region's stop-name normalization: accents, case, punctuation), that region's own answer is returned unchanged. Otherwise one `ambiguous` answer lists each region's candidates. It never picks. |
+| Nothing region-specific | The default region (the first listed), as a one-region server would. Exception: `resolve_stop` asks every region. If one region has matches, or only one region has an exact match (the query is a candidate's stop id or code, or its name after the region's stop-name normalization: accents, case, punctuation), that region's own answer is returned unchanged. Otherwise one `ambiguous` answer lists each region's candidates (a region that alone would have resolved is listed as a candidate too), with one `attribution` and one Sources line. When nothing matches, one region's suggestions are returned as on its own, several regions' are merged and tagged by region. A region that could not be searched (no store) is named in the summary. It never picks. |
 
 Ids must be unique across regions for stop-id routing to be exact. The build checks this after ingesting
 (`src/store/region-ids.ts`): a stop, route or trip id present in two stores fails the build. Today Catalonia and
@@ -51,8 +52,9 @@ region alone. Stop ids, points and `region` are unaffected.
 
 **Coverage messages name every served region.** A location outside every region's bbox gets the usual
 `out-of-region` refusal, naming all served regions ("outside the area this server covers (Catalonia … and Comunidad
-de Madrid …)"). `resolve_stop`'s `operator_id` lists and accepts every served region's operators. With one region the
-texts are unchanged.
+de Madrid …)"). `resolve_stop`'s `operator_id` lists (by region) and accepts every served region's operators. `coverage_report` without
+`region` answers for the default region and adds one line naming the other regions. With one region the texts are
+unchanged.
 
 ### Configuration
 
