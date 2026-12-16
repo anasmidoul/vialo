@@ -71,6 +71,8 @@ interface Acc {
   date: string;
   tripIds: Set<string>;
   delay: number | null;
+  /** Where the delay was observed: scheduled seconds of that stop (null = not tied to a stop). */
+  delayAtSeconds: number | null;
   cancelled: boolean;
   scheduledTrip: boolean;
   vps: RtVehiclePosition[];
@@ -112,13 +114,13 @@ export function trainVariants(region: RegionConfig, store: StaticStore, opId: st
 }
 
 /** Collect live entries per train. */
-export function collectLive(store: StaticStore, inputs: OperatorLive[]): { accs: Map<string, Acc>; unmatched: Map<string, { tu: number; vp: number }> } {
+export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = false): { accs: Map<string, Acc>; unmatched: Map<string, { tu: number; vp: number }> } {
   const accs = new Map<string, Acc>();
   const unmatched = new Map<string, { tu: number; vp: number }>();
   const acc = (live: OperatorLive, number: string, date: string): Acc => {
     const key = `${live.op.id}|${number}|${date}`;
     let a = accs.get(key);
-    if (!a) accs.set(key, (a = { live, number, date, tripIds: new Set(), delay: null, cancelled: false, scheduledTrip: false, vps: [] }));
+    if (!a) accs.set(key, (a = { live, number, date, tripIds: new Set(), delay: null, delayAtSeconds: null, cancelled: false, scheduledTrip: false, vps: [] }));
     return a;
   };
   for (const live of inputs) {
@@ -135,8 +137,15 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[]): { accs:
         a.tripIds.add(trip.tripId);
         if (tu.scheduleRelationship === "CANCELED") a.cancelled = true;
         else a.scheduledTrip = true;
-        const d = tu.tripDelay ?? tu.stopTimeUpdates.find((s) => s.arrivalDelay !== null || s.departureDelay !== null)?.arrivalDelay ?? null;
-        if (d !== null && (a.delay === null || Math.abs(d) > Math.abs(a.delay))) a.delay = d;
+        const stu = tu.stopTimeUpdates.find((s) => s.arrivalDelay !== null || s.departureDelay !== null);
+        const d = tu.tripDelay ?? stu?.arrivalDelay ?? null;
+        if (d !== null && (a.delay === null || Math.abs(d) > Math.abs(a.delay))) {
+          a.delay = d;
+          // Only trains with a twin compare observations (see makeView): look the stop up for those alone.
+          a.delayAtSeconds = twins && stu?.stopSequence != null && store.trainTwins?.(trip.tripId).length
+            ? (store.tripStopTimes(trip.tripId).find((s) => s.stopSequence === stu.stopSequence)?.arrivalSeconds ?? null)
+            : null;
+        }
       }
     }
     // Positions from a feed that is live, or only stale (kept and marked stale); never from one in doubt.
@@ -170,8 +179,10 @@ export function makeView(
   live: OperatorLive,
   number: string,
   date: string,
-  acc: Pick<Acc, "delay" | "cancelled" | "scheduledTrip" | "vps" | "tripIds"> | null,
+  acc: Pick<Acc, "delay" | "delayAtSeconds" | "cancelled" | "scheduledTrip" | "vps" | "tripIds"> | null,
   opts: ViewOptions,
+  /** Every train's live entries: lets a train without its own take its twin's (same physical train, other number). */
+  all?: { accs: Map<string, Acc>; inputs: OperatorLive[] },
 ): TrainView | null {
   const tz = region.timezone;
   const trains = region.trains!;
@@ -193,15 +204,30 @@ export function makeView(
   const main = variants[0];
   if (!main) return null;
   const ep = (s: number) => serviceTimeToEpoch(date, s, tz);
+  const twins = all ? twinTrains(region, store, variants, date, all.inputs) : [];
   const stopRows = main.stops;
   const first = stopRows[0]!;
   const last = stopRows[stopRows.length - 1]!;
   const tuLive = live.tu?.coverage === "live";
-  const delay = acc && tuLive ? acc.delay : null;
+  const cancelled = !!acc && acc.cancelled && !acc.scheduledTrip;
+  const twinAcc = (t: (typeof twins)[number]) => all!.accs.get(`${t.live.op.id}|${t.number}|${date}`);
+  // A twin's live delay counts only while the twin's own part of the run is under way (it says nothing after it).
+  // With both, the one observed further along the run is the newer (a tie goes to the preferred representation,
+  // e.g. the Cercanías feed's); feeds can lag. A cancelled train takes none.
+  const twinNow = cancelled
+    ? undefined
+    : twins
+        .map((t) => ({ t, a: twinAcc(t) }))
+        .filter(({ t, a }) => a && a.live.tu?.coverage === "live" && a.delay !== null && !(a.cancelled && !a.scheduledTrip) &&
+          nowEpoch >= ep(t.stops[0]!.departureSeconds) + a.delay && nowEpoch <= ep(t.stops[t.stops.length - 1]!.arrivalSeconds) + a.delay)
+        .sort((x, y) => (y.a!.delayAtSeconds ?? -Infinity) - (x.a!.delayAtSeconds ?? -Infinity) || Number(y.t.preferred) - Number(x.t.preferred))[0];
+  const ownDelay = acc && tuLive ? acc.delay : null;
+  const seen = (s: number | null | undefined) => s ?? -Infinity;
+  const twinNewer = !!twinNow && (ownDelay === null || seen(twinNow.a!.delayAtSeconds) > seen(acc!.delayAtSeconds) || (seen(twinNow.a!.delayAtSeconds) === seen(acc!.delayAtSeconds) && twinNow.t.preferred));
+  const delay = twinNewer ? twinNow!.a!.delay : ownDelay;
   const d = delay ?? 0;
   const firstDep = ep(first.departureSeconds) + d;
   const lastArr = ep(last.arrivalSeconds) + d;
-  const cancelled = !!acc && acc.cancelled && !acc.scheduledTrip;
   const state: TrainView["state"] = cancelled
     ? "cancelled"
     : nowEpoch < firstDep
@@ -211,7 +237,7 @@ export function makeView(
         : nowEpoch <= lastArr + trains.finishedGraceSeconds
           ? "arrived"
           : "finished";
-  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive ? "NO LIVE DATA" : "SCHEDULED";
+  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
   const etaLabel: TrainLabel = delay !== null ? "LIVE ESTIMATE" : delayLabel;
   const route = store.getRoute(main.trip.routeId);
   const prod = productOf(live.cfg, route);
@@ -227,15 +253,18 @@ export function makeView(
   // stop of this train moves it forward (the report says where the train is heading).
   let nextIdx = stopRows.findIndex((s, i) => (i === 0 ? ep(s.departureSeconds) : ep(s.arrivalSeconds)) + d > nowEpoch);
   let nextSource: "timetable" | "vehicle-report" = "timetable";
-  const vpTs = feedEpoch(live.vp);
-  const vps = acc?.vps ?? [];
+  // Vehicle reports: the train's own, else a twin's while the twin's part of the run is under way.
+  const twinVp = acc?.vps.length || cancelled ? undefined : twinNow ?? twins.map((t) => ({ t, a: twinAcc(t) })).find(({ a }) => a?.vps.length);
+  const vpLive = twinVp ? twinVp.a!.live : live;
+  const vpTs = feedEpoch(vpLive.vp);
+  const vps = acc?.vps.length ? acc.vps : (twinVp?.a!.vps ?? []);
   const primaryVp =
     vps.find((v) => v.stopId !== null && nextIdx >= 0 && v.stopId === stopRows[nextIdx]!.stopId) ??
     vps.find((v) => v.stopId !== null && stopRows.some((s) => s.stopId === v.stopId)) ??
     vps[0];
   const vpAge = primaryVp ? (primaryVp.timestamp ?? vpTs) : null;
   const ageSeconds = vpAge !== null ? Math.max(0, nowEpoch - vpAge) : null;
-  const vpFresh = !!primaryVp && live.vp?.coverage === "live" && ageSeconds !== null && ageSeconds <= trains.positionStaleAfterSeconds;
+  const vpFresh = !!primaryVp && vpLive.vp?.coverage === "live" && ageSeconds !== null && ageSeconds <= trains.positionStaleAfterSeconds;
   if (state === "running" && vpFresh && primaryVp!.stopId) {
     const idx = stopRows.findIndex((s) => s.stopId === primaryVp!.stopId);
     if (idx > nextIdx) {
@@ -263,7 +292,7 @@ export function makeView(
       lon: primaryVp.lon,
       class: cls,
       label: cls === "reported" ? "LIVE" : "NO LIVE DATA",
-      source: live.cfg.positionSourceLabel,
+      source: vpLive.cfg.positionSourceLabel,
       reportedAt: vpAge !== null ? localIso(vpAge, tz) : null,
       ageSeconds,
       reportedNextStopId: primaryVp.stopId,
@@ -273,7 +302,7 @@ export function makeView(
     };
     if (cls === "stale") {
       if (state === "running" || state === "not-started") {
-        note("position-old", `The last position report is ${ageSeconds ?? "?"} s old${live.vp?.coverage === "live" ? "" : " (the position feed is not live)"}: not a current position.`, ageSeconds ?? undefined);
+        note("position-old", `The last position report is ${ageSeconds ?? "?"} s old${vpLive.vp?.coverage === "live" ? "" : " (the position feed is not live)"}: not a current position.`, ageSeconds ?? undefined);
       } else note("position-after-arrival", `The operator still reports a position, but the train is past its scheduled final arrival (${state}): not a current position.`);
     }
     if (cls === "reported" && state === "not-started") note("position-before-departure", "Reported before the scheduled departure (the train may be waiting at its origin).");
@@ -289,6 +318,9 @@ export function makeView(
   }
   if (acc && state === "finished") note("leftover", "The operator's feed still lists this train after its scheduled arrival: a leftover entry, not live information.");
   if (delay !== null) note("estimates", "Arrival estimates are the timetable plus the train's current delay (LIVE ESTIMATE), not operator predictions per station.");
+  if ((delay !== null && delay !== ownDelay) || (twinVp && position && position.class !== "estimated")) {
+    note("twin-live", "Live data from the same train under its other number (another timetable).");
+  }
 
   const view: TrainView = {
     key: `${live.op.id}|${number}|${date}`,
@@ -313,6 +345,23 @@ export function makeView(
     notes,
     noteCodes,
   };
+  if (twins.length) {
+    view.alsoRunsAs = twins.map((t) => {
+      const p = productOf(t.live.cfg, store.getRoute(t.trip.routeId));
+      const a = twinAcc(t);
+      const aLive = a?.live.tu?.coverage === "live";
+      return {
+        operatorId: t.live.op.id,
+        trainNumber: t.number,
+        product: p.product,
+        line: p.line,
+        from: stopName(t.stops[0]!.stopId),
+        to: stopName(t.stops[t.stops.length - 1]!.stopId),
+        cancelled: !!a && aLive && a.cancelled && !a.scheduledTrip,
+        delaySeconds: a && aLive ? a.delay : null,
+      };
+    });
+  }
   if (opts.includeStops) {
     view.stops = stopRows.map((s, i): TrainStopView => {
       const stop = store.getStop(s.stopId);
@@ -338,6 +387,42 @@ export function makeView(
 function sameRun(a: StopTimeRow[], b: StopTimeRow[]): boolean {
   const times = new Map(a.map((s) => [s.stopId, s.departureSeconds]));
   return b.some((s) => times.get(s.stopId) === s.departureSeconds);
+}
+
+/**
+ * Twins of a train's trips running that day (StaticFeedConfig.trainIdentity): one entry per other numbered train
+ * of a train operator, its longest trip.
+ */
+function twinTrains(
+  region: RegionConfig,
+  store: StaticStore,
+  variants: Array<{ trip: TripRow }>,
+  date: string,
+  inputs: OperatorLive[],
+): Array<{ live: OperatorLive; number: string; trip: TripRow; stops: StopTimeRow[]; preferred: boolean }> {
+  if (!store.trainTwins || !region.staticFeeds.some((f) => f.trainIdentity)) return [];
+  const own = new Set(variants.map((v) => v.trip.tripId));
+  const m = memoOf(store);
+  const best = new Map<string, { live: OperatorLive; number: string; trip: TripRow; stops: StopTimeRow[]; preferred: boolean }>();
+  for (const v of variants) {
+    for (const w of store.trainTwins(v.trip.tripId)) {
+      if (own.has(w.tripId)) continue;
+      const trip = store.getTrip(w.tripId);
+      if (!trip?.shortName) continue;
+      const k = `${trip.serviceId}|${date}`;
+      let active = m.active.get(k);
+      if (active === undefined) m.active.set(k, (active = store.isServiceActive(trip.serviceId, date)));
+      if (!active) continue;
+      const opId = operatorOf(region, trip.routeId, store)?.id;
+      const live = inputs.find((i) => i.op.id === opId);
+      if (!live) continue;
+      const stops = store.tripStopTimes(trip.tripId);
+      const key = `${live.op.id}|${trip.shortName}`;
+      const prev = best.get(key);
+      if (stops.length && (!prev || stops.length > prev.stops.length)) best.set(key, { live, number: trip.shortName, trip, stops, preferred: w.preferred });
+    }
+  }
+  return [...best.values()].sort((a, b) => (a.trip.tripId < b.trip.tripId ? -1 : 1));
 }
 
 /** Position between the last station left and the next one, from timetable + delay (straight line). */
@@ -375,6 +460,28 @@ function estimated(lat: number, lon: number, how: string): TrainPosition {
   };
 }
 
+/**
+ * One view per physical train: of two views that are twins on the same day, the one whose run has more stops
+ * stays (on a tie, the preferred representation, e.g. the Cercanías trip); it names the other in alsoRunsAs and
+ * reads its live data when it has none of its own.
+ */
+export function dropTwinViews(store: StaticStore, trains: TrainView[]): void {
+  const byKey = new Map(trains.map((v) => [v.key, v]));
+  const size = (v: TrainView) => store.tripStopTimes(v.variants.find((x) => x.main)!.tripId).length;
+  const preferredOver = (v: TrainView, w: TrainView) =>
+    v.variants.some((x) => store.trainTwins?.(x.tripId).some((t) => t.preferred === false && w.variants.some((y) => y.tripId === t.tripId)));
+  const drop = new Set<TrainView>();
+  for (const v of trains) {
+    for (const t of v.alsoRunsAs ?? []) {
+      const w = byKey.get(`${t.operatorId}|${t.trainNumber}|${v.serviceDate}`);
+      if (!w || drop.has(w) || drop.has(v)) continue;
+      const keepV = size(v) > size(w) || (size(v) === size(w) && preferredOver(v, w));
+      drop.add(keepV ? w : v);
+    }
+  }
+  if (drop.size) trains.splice(0, trains.length, ...trains.filter((v) => !drop.has(v)));
+}
+
 /** Every train with a live entry, plus per-operator feed status. */
 export function buildTrains(
   region: RegionConfig,
@@ -383,11 +490,11 @@ export function buildTrains(
   inputs: OperatorLive[],
   opts: ViewOptions = { includeStops: false },
 ): { trains: TrainView[]; feeds: TrainFeedStatus[] } {
-  const { accs, unmatched } = collectLive(store, inputs);
+  const { accs, unmatched } = collectLive(store, inputs, region.staticFeeds.some((f) => f.trainIdentity));
   const trains: TrainView[] = [];
   const leftovers = new Map<string, number>();
   for (const a of accs.values()) {
-    const v = makeView(region, store, nowEpoch, a.live, a.number, a.date, a, opts);
+    const v = makeView(region, store, nowEpoch, a.live, a.number, a.date, a, opts, { accs, inputs });
     if (!v) {
       unmatched.get(a.live.op.id)!.tu++;
       continue;
@@ -395,6 +502,7 @@ export function buildTrains(
     if (v.state === "finished") leftovers.set(a.live.op.id, (leftovers.get(a.live.op.id) ?? 0) + 1);
     trains.push(v);
   }
+  dropTwinViews(store, trains);
   trains.sort((x, y) => (x.trainNumber < y.trainNumber ? -1 : x.trainNumber > y.trainNumber ? 1 : x.serviceDate < y.serviceDate ? -1 : 1));
   const feeds: TrainFeedStatus[] = inputs.map((l) => ({
     operatorId: l.op.id,

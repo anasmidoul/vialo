@@ -23,6 +23,32 @@ It stays selectable for development and tests; it is never deployed on its own.
 Credits on every answer and on the map: "Origen de los datos: Renfe Operadora (CC BY 4.0)" and,
 when NAP data is loaded, "Powered by MITRAMS" with a link.
 
+## One station, one train
+
+- **Stations.** Renfe uses one station code in both its files, so both load under `ROD_` (`stopIdPrefix`):
+  `ROD_71801` is Barcelona-Sants for AVE, Regional and Rodalies alike, and it is the id Catalonia's ATM fare
+  zones already use. Trips, routes and services keep their own prefixes (`LD_`, `ROD_`).
+- **One Cercanías feed, three operators.** The national Cercanías file and live feeds are read by
+  `renfe-rodalies` (núcleo 51T, T-mobilitat channel), `renfe-cercanias-madrid` (10T) and `renfe-cercanias` (the
+  other núcleos), each scoped to its núcleo. Each live URL is fetched and decoded once per TTL whichever operators
+  read it (`RealtimeService` keys raw payloads by adapter, kind, transport, auth and stop).
+- **One physical train in both files ("twins").** Ingest pairs an AV/LD/MD trip and a Cercanías trip that share at
+  least two stop events (same station, same published departure). Train numbers need not match: Intercity 01460
+  runs as Cercanías C2 84910 between Lorca and Murcia. On 2026-12-16 the national store held 40,511 such pairs over
+  1,339 AV/LD/MD trips (about 450 running on any one day); pairing adds about 1.3 s to the ingest. The Cercanías
+  trip is preferred (`trainIdentity.rank`). Then:
+  - **boards** show the train once, as the Cercanías line, naming the other trip (`alsoRunsAs`), but never hide a
+    departure behind a twin that ends at that stop;
+  - **the planner** keeps both trips (the AV/LD/MD one is the through train) and, where both offer the same ride,
+    takes the Cercanías one; this costs about 3 % planner CPU;
+  - **live data** is read across twins at the stops both serve. A trip without its own live data takes its twin's;
+    with both, the one observed further along the run wins, because Renfe's Cercanías feed often repeats "on time
+    at stop 2" long after the train left it (172 of 360 entries in the recorded snapshot);
+  - **`train_status`** lists each train once (the view with more stops; on a tie, the Cercanías one). The view names
+    the other number with that feed's own live state (`alsoRunsAs`), and says so when the feeds disagree (one
+    reports a cancellation the other does not). Asking for a number both files use answers one train, not an
+    ambiguity. In the recorded snapshot this removed 17 duplicate trains.
+
 ## MCP tools
 
 These are the same tools as in every region, plus **`train_status`**, which is registered only for

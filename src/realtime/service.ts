@@ -10,6 +10,7 @@ import { toLocal } from "../core/time.js";
 import { UserFacingError, type Coverage, type CoverageNote, type RealtimeProvenance, type StaticProvenance } from "../core/types.js";
 import type { StaticStore } from "../store/types.js";
 import { getAdapter, type AdapterOutcome } from "./adapters/index.js";
+import type { AdapterContext, RealtimeAdapter } from "./adapters/types.js";
 import { baselineFileFor, baselineFor, describeBaseline } from "./baseline.js";
 import { TtlCache } from "./cache.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT_MS, resolveAuth, type FetchLike } from "./http.js";
@@ -21,7 +22,7 @@ import {
   normalizeVehiclePositions,
   type Normalized,
 } from "./normalize.js";
-import { buildOverlayFromSnapshots } from "./overlay.js";
+import { buildOverlayFromSnapshots, withTrainTwins } from "./overlay.js";
 import { EntityResolver, StructuredScopeResolver } from "./resolver.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { staticHorizonFor } from "../store/horizon.js";
@@ -88,6 +89,11 @@ export class RealtimeService {
   private readonly maxBytes: number;
   private readonly cache: TtlCache<CachedCore>;
   private readonly inflight: TtlCache<CachedCore | Failure>;
+  /**
+   * Raw payloads by source (adapter, kind, transport, auth, stop): several operators reading one national feed
+   * (Renfe's Cercanías feed, read by each núcleo's operator within its scope) fetch and decode it once.
+   */
+  private readonly raw: TtlCache<AdapterOutcome>;
   private readonly failures: TtlCache<Failure>;
 
   constructor(
@@ -111,6 +117,7 @@ export class RealtimeService {
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.cache = new TtlCache<CachedCore>(this.now);
     this.inflight = new TtlCache<CachedCore | Failure>(this.now);
+    this.raw = new TtlCache<AdapterOutcome>(this.now);
     this.failures = new TtlCache<Failure>(this.now);
   }
 
@@ -144,7 +151,7 @@ export class RealtimeService {
     const ids =
       operatorIds ?? this.region.operators.filter((o) => this.feedFor(o, "trip-updates") !== undefined).map((o) => o.id);
     const snaps = await Promise.all([...new Set(ids)].map((id) => this.tripUpdates(id)));
-    return buildOverlayFromSnapshots(snaps);
+    return withTrainTwins(buildOverlayFromSnapshots(snaps), this.store, this.region);
   }
 
   operatorStatus(operatorId: string): OperatorRealtimeStatus {
@@ -377,7 +384,7 @@ export class RealtimeService {
     }
 
     const result = await this.inflight.dedupe(key, async (): Promise<CachedCore | Failure> => {
-      const outcome = await adapter.fetch(feed, ctx, { stopCode });
+      const outcome = await this.fetchRaw(adapter, feed, ctx, stopCode);
       const fail = (reason: string, detail: string, sourceUrl: string | null): Failure => {
         const f: Failure = { failure: true, reason, detail, sourceUrl, atMs: this.now() };
         // Config/credential failures are deterministic and cheap; network/decode failures are cached briefly.
@@ -408,6 +415,19 @@ export class RealtimeService {
     const core = result;
     // A concurrent caller that joined an in-flight fetch still gets fromCache=false: it was fetched now.
     return this.finish<T>(op, feed, kind, core, false);
+  }
+
+  /** One fetch per source and TTL, shared by every feed config naming the same source (normalization stays per operator). */
+  private async fetchRaw(adapter: RealtimeAdapter, feed: RealtimeFeedConfig, ctx: AdapterContext, stopCode: string | undefined): Promise<AdapterOutcome> {
+    const key = `${feed.adapter}|${feed.kind}|${JSON.stringify(feed.transport)}|${JSON.stringify(feed.auth)}|${stopCode ?? ""}`;
+    const hit = this.raw.get(key);
+    // A payload cached under a longer TTL is reused only while it is fresh enough for this feed's own TTL.
+    if (hit?.ok && this.now() - hit.fetchedAtMs < feed.ttlSeconds * 1000) return hit;
+    return this.raw.dedupe(key, async () => {
+      const outcome = await adapter.fetch(feed, ctx, { stopCode });
+      if (outcome.ok) this.raw.set(key, outcome, feed.ttlSeconds);
+      return outcome;
+    });
   }
 
   private normalize(

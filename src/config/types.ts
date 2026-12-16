@@ -77,6 +77,20 @@ export interface StaticFeedConfig {
    */
   tripShortNameIsNumber?: boolean;
   /**
+   * Namespace of this feed's stop ids when it differs from idPrefix (trips, routes, services keep idPrefix).
+   * Feeds that publish the same stations under the same codes share one stop namespace, so a station is one
+   * stop (e.g. Renfe's long-distance and Cercanías files both under ROD_). Default: idPrefix.
+   */
+  stopIdPrefix?: string;
+  /**
+   * The feed carries numbered trains that another feed of the same `group` may also carry (e.g. Renfe's
+   * long-distance and Cercanías files both list a regional that runs as a Cercanías line on part of its
+   * route). Ingestion pairs trips of different feeds of one group that share at least two stop events
+   * (same stop, same scheduled departure) as one physical train ("twins"); the feed with the lower `rank`
+   * is the preferred representation where both serve a stop. Feeds of equal rank are not compared.
+   */
+  trainIdentity?: { group: string; rank: number };
+  /**
    * The feed may be missing (e.g. its only source needs a credential this deployment lacks): when no
    * source is usable, ingestion skips it and records why in the store meta instead of failing.
    */

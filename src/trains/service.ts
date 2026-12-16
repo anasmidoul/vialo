@@ -8,7 +8,7 @@ import { addDays, toLocal } from "../core/time.js";
 import type { RealtimeService } from "../realtime/service.js";
 import type { StaticStore } from "../store/types.js";
 import { haversineM } from "../store/text.js";
-import { buildTrains, collectLive, hhmm, makeView, trainVariants, type OperatorLive } from "./build.js";
+import { buildTrains, collectLive, dropTwinViews, hhmm, makeView, trainVariants, type OperatorLive } from "./build.js";
 import { trainPhrases } from "./phrases.js";
 import type { TrainSnapshot, TrainView } from "./types.js";
 
@@ -137,7 +137,13 @@ export class TrainService {
       const next = t.nextStop
         ? ph.next(t.nextStop.name, `${hhmm(Date.parse(t.nextStop.estimatedArrival ?? t.nextStop.scheduledArrival) / 1000, tz)} (${ph.label(t.nextStop.label)})`)
         : "";
-      return [name, route, ph.state[t.state], delay, next, posText(t)].filter(Boolean).join(" · ");
+      // The other number's live state only when it contradicts this one (a cancellation one feed does not report).
+      const otherState = (a: NonNullable<TrainView["alsoRunsAs"]>[number]) =>
+        a.cancelled && t.state !== "cancelled" ? `, ${ph.state.cancelled}` : !a.cancelled && t.state === "cancelled" && a.delaySeconds !== null ? `, ${ph.notCancelledThere}` : "";
+      const also = t.alsoRunsAs?.length
+        ? ph.alsoRunsAs(t.alsoRunsAs.map((a) => `${a.product}${a.line && a.line !== a.product ? ` ${a.line}` : ""} ${a.trainNumber} (${a.from} → ${a.to}${otherState(a)})`).join(", "))
+        : "";
+      return [name, route, ph.state[t.state], delay, next, posText(t), also].filter(Boolean).join(" · ");
     };
 
     if (args.trainNumber) {
@@ -145,21 +151,24 @@ export class TrainService {
       const forms = /^\d+$/.test(raw) ? [...new Set([raw, raw.replace(/^0+(?=\d)/, ""), ...[4, 5, 6].map((w) => raw.replace(/^0+(?=\d)/, "").padStart(w, "0"))])] : [raw];
       const today = toLocal(now, tz).date;
       const dates = args.date ? [args.date] : [today, addDays(today, -1)];
-      const { accs } = collectLive(this.store, inputs);
+      const { accs } = collectLive(this.store, inputs, this.region.staticFeeds.some((f) => f.trainIdentity));
       const views: TrainView[] = [];
       for (const live of inputs) {
         for (const n of forms) {
           for (const d of dates) {
             if (trainVariants(this.region, this.store, live.op.id, n, d).length === 0) continue;
-            const v = makeView(this.region, this.store, now, live, n, d, accs.get(`${live.op.id}|${n}|${d}`) ?? null, { includeStops: true });
+            const v = makeView(this.region, this.store, now, live, n, d, accs.get(`${live.op.id}|${n}|${d}`) ?? null, { includeStops: true }, { accs, inputs });
             if (v) views.push(v);
           }
         }
       }
       // Without a date: yesterday's run only while it is still on the way; otherwise today's.
-      const picked = args.date
+      const candidates = args.date
         ? views
         : views.filter((v) => v.serviceDate === today || v.state === "running" || v.state === "arrived").filter((v, _, all) => v.serviceDate === today ? !all.some((o) => o.operatorId === v.operatorId && o.trainNumber === v.trainNumber && o.serviceDate !== today && o.state === "running") : true);
+      // One number in both Renfe timetables for one physical train: one answer, not an ambiguity.
+      const picked = [...candidates];
+      dropTwinViews(this.store, picked);
       const { feeds } = this.build(now, inputs);
       if (picked.length === 0) {
         return { status: "not-found", mode: "train", trains: [], totalMatching: 0, feeds, disclaimer, summary: `${ph.notFound(raw, args.date ?? today)} ${disclaimer}` };

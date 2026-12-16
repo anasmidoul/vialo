@@ -83,8 +83,8 @@ describe("national network (Renfe fixture)", () => {
   it("legs carry the train number and a product label; nothing about booking", async () => {
     const { store } = await buildSpainRailStore();
     const res = await new CsaPlanner(store, spainRail).plan({
-      from: stop("LD_60000"),
-      to: stop("LD_71801"),
+      from: stop("ROD_60000"),
+      to: stop("ROD_71801"),
       date: SPAIN_RAIL_DATE,
       departSeconds: hm("16:00"),
     });

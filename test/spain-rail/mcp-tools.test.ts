@@ -45,19 +45,19 @@ describe("spain-rail MCP tools", () => {
     const list = await call(client, "train_status", { delayed_only: true, product: "high-speed", limit: 5 });
     expect(list.s.trains.length).toBeLessThanOrEqual(5);
     expect(list.s.trains.every((t: { category: string; delaySeconds: number }) => t.category === "high-speed" && t.delaySeconds >= 300)).toBe(true);
-    const near = await call(client, "train_status", { near_stop_id: "LD_60000", radius_km: 40, limit: 3 });
+    const near = await call(client, "train_status", { near_stop_id: "ROD_60000", radius_km: 40, limit: 3 });
     expect(near.isError).toBe(false);
   });
 
   it("fare_quote: an explicit 'no official price data' answer, never a number", async () => {
-    const r = await call(client, "fare_quote", { from_stop_id: "LD_60000", to_stop_id: "LD_71801" });
+    const r = await call(client, "fare_quote", { from_stop_id: "ROD_60000", to_stop_id: "ROD_71801" });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/no-official-price-data|official/i);
     expect(r.text).not.toMatch(/\d+[.,]\d{2}\s*(€|EUR)/);
   });
 
   it("plan_journey: train number and product per leg; the fare note says no price data", async () => {
-    const r = await call(client, "plan_journey", { from_stop_id: "LD_60000", to_stop_id: "LD_71801", date: "2026-12-16", time: "16:00" });
+    const r = await call(client, "plan_journey", { from_stop_id: "ROD_60000", to_stop_id: "ROD_71801", date: "2026-12-16", time: "16:00" });
     expect(r.isError).toBe(false);
     expect(r.text).toMatch(/(AVE|Avlo|Alvia|Intercity|Euromed|AVE Internacional) \d{5}/);
     expect(r.text).not.toMatch(/\bbook(able)?\b(?! ?ing is not)/i);
