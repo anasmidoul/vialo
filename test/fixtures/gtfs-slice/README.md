@@ -14,7 +14,7 @@ The Madrid slice is ingested with the real Madrid config, next to the synthetic 
 | feed | routes |
 |---|---|
 | `renfe-cercanias/` | all `51T…` routes whose short name is R2, R2N, R2S, R4 or RT2 (service `5144V`) |
-| `renfe-cercanias-madrid/` | all `10T…` routes whose short name is C3, C4a, C4b or C5 (service `1044V`); thinned to first departures 06:00–10:00 and 18:00–26:00 |
+| `renfe-cercanias-madrid/` | every `10T…` route, C1 to C10 (service `1044V`); thinned to first departures 06:00–10:00 and 18:00–26:00 |
 
 Service date **2026-12-11** (Friday); trips active that day whose first departure is in
 05:00–26:00 (Rodalies **not thinned**; Cercanías Madrid thinned as above), so the Renfe real-time fixtures recorded ~21:45 local find their

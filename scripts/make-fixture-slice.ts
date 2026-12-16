@@ -39,8 +39,8 @@ const ATM_ROUTES = new Set([
 ]);
 const ATM_EXCLUDED_ROUTE_TRIP_CAP = 6;
 const RENFE_LINES = new Set(["R2", "R2N", "R2S", "R4", "RT2"]);
-/** Cercanías Madrid: C3 and C4 (Atocha, Sol, Getafe), C5 (Móstoles); thinned like urban modes. */
-const RENFE_MADRID_LINES = new Set(["C3", "C4a", "C4b", "C5"]);
+/** Cercanías Madrid: every line (the recorded national snapshots carry all of them); thinned like urban modes. */
+const RENFE_MADRID_LINES = new Set(["C1", "C2", "C3", "C4a", "C4b", "C5", "C7", "C8a", "C8b", "C9", "C10"]);
 
 interface Args {
   atm: string;

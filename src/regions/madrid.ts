@@ -1,4 +1,5 @@
-import type { RegionConfig } from "../config/types.js";
+import type { RealtimeCoverageBaseline, RegionConfig } from "../config/types.js";
+import coverageBaseline from "./madrid.coverage-baseline.json" with { type: "json" };
 
 /**
  * Comunidad de Madrid — the second region. Everything Madrid-specific lives here (and in the EMT adapter).
@@ -267,6 +268,7 @@ export const madrid: RegionConfig = {
   ],
 
   fares: null,
+  realtimeCoverageBaseline: coverageBaseline as RealtimeCoverageBaseline,
 
   planner: {
     walkSpeedMps: 1.2,
