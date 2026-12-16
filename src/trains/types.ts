@@ -86,6 +86,21 @@ export interface TrainView {
   /** Next station not yet reached, with its arrival estimate. */
   nextStop: { stopId: string; name: string; scheduledArrival: string; estimatedArrival: string | null; label: TrainLabel; source: "timetable" | "vehicle-report" } | null;
   position: TrainPosition | null;
+  /**
+   * The same physical train under another number in another timetable that day (e.g. a regional that runs as a
+   * Cercanías line on part of its route), with the part it covers. Lists of trains show such a train once.
+   */
+  alsoRunsAs?: Array<{
+    operatorId: string;
+    trainNumber: string;
+    product: string;
+    line: string | null;
+    from: string;
+    to: string;
+    /** What that number's live feed says now: cancelled, and its delay (null = no live delay). Feeds can disagree. */
+    cancelled: boolean;
+    delaySeconds: number | null;
+  }>;
   /** Every stop (single-train answers only). */
   stops?: TrainStopView[];
   /** English notes (the summary words them in the rider's language from noteCodes). */
@@ -93,7 +108,7 @@ export interface TrainView {
   noteCodes: Array<{ code: TrainNoteCode; n?: number }>;
 }
 
-export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates";
+export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live";
 
 export interface TrainFeedStatus {
   operatorId: string;

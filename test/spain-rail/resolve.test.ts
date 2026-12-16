@@ -23,9 +23,10 @@ describe("national stations", () => {
     const r = await resolve("Atocha");
     expect(r.status).toBe("ambiguous");
     expect(names(r)).toEqual(expect.arrayContaining(["Madrid-Puerta de Atocha-Almudena Grandes", "Madrid-Atocha Cercanías"]));
-    // The Cercanías station's LD and CER stops (one register code) are one candidate.
-    const cer = r.candidates.find((c) => c.name === "Madrid-Atocha Cercanías")!;
-    expect(cer.operatorStops.map((o) => o.stopId).sort()).toEqual(["CER_18000", "LD_18000"]);
+    // The Cercanías station is one stop, whichever Renfe file serves it.
+    const cer = r.candidates.filter((c) => c.name === "Madrid-Atocha Cercanías");
+    expect(cer).toHaveLength(1);
+    expect(new Set(cer[0]!.operatorStops.map((o) => o.stopId))).toEqual(new Set(["ROD_18000"]));
   });
 
   it("a town with several stations: the town list and Renfe's commercial group (with its caveat)", async () => {
@@ -83,12 +84,13 @@ describe("national stations", () => {
     expect(r.searchedAs).toBeUndefined();
   });
 
-  it("samePole: the LD and Cercanías stops of one register code are the same station", async () => {
+  it("one station is one stop: no twin to merge, and two different stations are never one pole", async () => {
     const { store } = await spainRailTrains();
     const pole = (id: string) => samePole(spainRail, store, store.getStop(id)!).map((s) => s.stopId).sort();
-    expect(pole("LD_18000")).toEqual(["CER_18000"]);
-    expect(pole("CER_18000")).toEqual(["LD_18000"]);
-    expect(pole("LD_60000")).not.toContain("LD_18000");
+    expect(store.getStop("LD_18000")).toBeUndefined();
+    expect(store.getStop("CER_18000")).toBeUndefined();
+    expect(pole("ROD_18000")).toEqual([]);
+    expect(pole("ROD_60000")).not.toContain("ROD_18000");
   });
 });
 

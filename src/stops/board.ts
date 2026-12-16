@@ -380,16 +380,54 @@ export async function boardCore(
     return null;
   };
   const rows: Array<BoardRow & { sortKey: number }> = [];
+  // When live data was seen: at this stop (a prediction here), at the stop a carried delay came from, else never.
+  const observedAt = (c: Classified, dd: ScheduledDeparture): number =>
+    c.status === "live"
+      ? dd.departureSeconds
+      : c.status === "live-propagated"
+        ? c.propagatedFrom?.stopSequence != null
+          ? (store.tripStopTimes(dd.tripId).find((st) => st.stopSequence === c.propagatedFrom!.stopSequence)?.arrivalSeconds ?? -Infinity)
+          : Number.MIN_SAFE_INTEGER // a trip-level delay: live data, position on the run unknown
+        : -Infinity;
   for (const { d, epoch } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
-    if (wantLine !== undefined && (route?.shortName ?? "").trim().toUpperCase() !== wantLine) continue;
+    // The same train in another timetable (train twins): its line, destination and live data count for this row.
+    const aliases = (d.alsoRunsAs ?? []).map((a) => ({
+      d: { ...d, tripId: a.tripId, routeId: a.routeId, stopSequence: a.stopSequence, headsign: a.headsign, alsoRunsAs: undefined },
+      route: routes.get(a.routeId) ?? store.getRoute(a.routeId),
+    }));
+    const lineOk = (r: typeof route) => (r?.shortName ?? "").trim().toUpperCase() === wantLine;
+    if (wantLine !== undefined && !lineOk(route) && !aliases.some((a) => lineOk(a.route))) continue;
     const op = operatorOf(region, d.routeId, store) ?? operatorOf(region, d.stopId, store);
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
-    const c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
+    let c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
+    let cd = d; // the departure (own or a twin's) whose live data c is
+    // A twin's live data replaces the row's own when it was observed further along the run (a tie keeps the row's,
+    // the preferred copy). A cancellation in the row's own feed stands; a twin's cancellation counts only when the
+    // row has no live data of its own.
+    if (aliases.length && c.status !== "canceled" && c.status !== "canceled-at-this-stop") {
+      for (const a of aliases) {
+        const aop = operatorOf(region, a.d.routeId, store);
+        const aol = aop ? operators.get(aop.id) ?? (await operatorLive(ctx, aop, family, [...routes.values(), ...(a.route ? [a.route] : [])]).then((x) => (operators.set(aop.id, x), x))) : undefined;
+        const ac = classify(ctx, aol, a.d, epoch, a.route?.routeType ?? -1, a.route?.shortName ?? null, now);
+        const ownLive = observedAt(c, cd) > -Infinity;
+        const aCanceled = ac.status === "canceled" || ac.status === "canceled-at-this-stop";
+        if ((aCanceled && !ownLive) || (!aCanceled && observedAt(ac, a.d) > observedAt(c, cd))) {
+          c = ac;
+          cd = a.d;
+        }
+      }
+      // Stop sequences in the row are the row's trip's: translate where the carried delay came from.
+      if (cd !== d && c.propagatedFrom?.stopSequence != null) {
+        const at = store.tripStopTimes(cd.tripId).find((st) => st.stopSequence === c.propagatedFrom!.stopSequence);
+        const own = at ? store.tripStopTimes(d.tripId).find((st) => st.stopId === at.stopId) : undefined;
+        c = { ...c, propagatedFrom: { stopId: at?.stopId ?? c.propagatedFrom.stopId, stopSequence: own?.stopSequence ?? null } };
+      }
+    }
     const effective = c.liveEpoch ?? epoch;
     if (effective < now) continue;
-    const via = wantPlace !== null ? viaOf(d) : undefined;
+    const via = wantPlace !== null ? (viaOf(d) ?? aliases.map((a) => viaOf(a.d)).find((v) => v) ?? null) : undefined;
     if (via === null) continue;
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);
     const s = localTime(epoch, tz);
@@ -433,6 +471,9 @@ export async function boardCore(
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
+      ...(aliases.length
+        ? { alsoRunsAs: aliases.map((a) => ({ tripId: a.d.tripId, routeShortName: a.route?.shortName ?? null, destination: a.d.headsign ?? ctx.lastStopName(a.d.tripId) })) }
+        : {}),
       sortKey: effective,
     });
   }
@@ -584,13 +625,16 @@ export function boardSummary(
     const late = r.delaySeconds !== null && Math.abs(r.delaySeconds) >= 60 ? (r.delaySeconds > 0 ? P.late(delayMin) : P.early(delayMin)) : null;
     const detail = !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
     const platform = r.platformChanged ? P.platformChanged(r.livePlatformStopId ?? "") : "";
+    // The same train under another line or to another destination (train twins), e.g. a regional past the terminus.
+    const other = (r.alsoRunsAs ?? []).filter((a) => a.destination !== r.destination || a.routeShortName !== r.routeShortName);
+    const also = other.length ? P.alsoRunsAs(other.map((a) => `${a.routeShortName ?? ""}${a.destination ? ` → ${a.destination}` : ""}`.trim()).join(", ")) : "";
     items.push({
       epoch: Date.parse(r.liveTime ?? r.scheduledTime) / 1000,
       opKey: r.operatorId ?? UNCONFIGURED,
       line: r.routeShortName ?? r.routeId,
       text: canceled
         ? `${line} · ${r.scheduledLocal} · ${r.status === "canceled" ? P.canceled : P.notHere}`
-        : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
+        : `${line}${also}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
       row: r,
     });
   }

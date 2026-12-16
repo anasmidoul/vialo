@@ -155,6 +155,12 @@ export class SqliteStore implements StaticStore {
   private readonly prefixRangeCache = new Map<string, { firstServiceDate: string | null; lastServiceDate: string | null } | null>();
   /** Largest window seen so far: initial column capacity for the next one (avoids regrowth). */
   private connectionsHint = 4096;
+  /** trip_twins by trip index (loaded on first use; empty when no feed declares a trainIdentity). */
+  private twinsByTrip: Map<number, Array<{ idx: number; preferred: boolean; shared: number }>> | null = null;
+  /** Trip id → index of every trip that has a twin (loaded on first trainTwins call). */
+  private twinIds: { byId: Map<string, number>; byIdx: Map<number, string> } | null = null;
+  /** 1 at trip indexes that have a preferred twin (null: none in this store). */
+  private aliasTrips: Uint8Array | null = null;
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -394,6 +400,40 @@ export class SqliteStore implements StaticStore {
     return set;
   }
 
+  private twins(): Map<number, Array<{ idx: number; preferred: boolean; shared: number }>> {
+    if (!this.twinsByTrip) {
+      this.twinsByTrip = new Map();
+      const rows = this.db.prepare("SELECT trip_idx, twin_idx, preferred, shared FROM trip_twins ORDER BY trip_idx, preferred DESC, shared DESC, twin_idx").raw().all() as Array<[number, number, number, number]>;
+      for (const [t, w, p, n] of rows) {
+        let list = this.twinsByTrip.get(t);
+        if (!list) this.twinsByTrip.set(t, (list = []));
+        list.push({ idx: w, preferred: p === 1, shared: n });
+        if (p === 1) {
+          if (!this.aliasTrips || this.aliasTrips.length <= t) {
+            const grown = new Uint8Array(Math.max(t + 1, (this.aliasTrips?.length ?? 0) * 2));
+            if (this.aliasTrips) grown.set(this.aliasTrips);
+            this.aliasTrips = grown;
+          }
+          this.aliasTrips[t] = 1;
+        }
+      }
+    }
+    return this.twinsByTrip;
+  }
+
+  /** Preferred twins first, then by stop events in common: a deterministic order for overlapping twins. */
+  trainTwins(tripId: string): Array<{ tripId: string; preferred: boolean; shared: number }> {
+    const twins = this.twins();
+    if (twins.size === 0) return [];
+    if (!this.twinIds) {
+      const rows = this.db.prepare("SELECT DISTINCT t.trip_idx, t.trip_id FROM trip_twins w JOIN trips t ON t.trip_idx = w.trip_idx").raw().all() as Array<[number, string]>;
+      this.twinIds = { byId: new Map(rows.map(([i, id]) => [id, i])), byIdx: new Map(rows) };
+    }
+    const idx = this.twinIds.byId.get(tripId);
+    if (idx === undefined) return [];
+    return (twins.get(idx) ?? []).map((w) => ({ tripId: this.twinIds!.byIdx.get(w.idx)!, preferred: w.preferred, shared: w.shared }));
+  }
+
   departuresAtStops(stopIds: string[], date: string, fromSeconds: number, toSeconds: number, limit: number): ScheduledDeparture[] {
     if (limit <= 0 || toSeconds < fromSeconds) return [];
     const prevDate = addDays(date, -1);
@@ -402,6 +442,7 @@ export class SqliteStore implements StaticStore {
       { serviceDate: prevDate, shift: 86_400, active: this.activeServices(prevDate) },
     ];
     const out: ScheduledDeparture[] = [];
+    const tripIdxOf = new Map<ScheduledDeparture, number>();
     for (const stopId of new Set(stopIds)) {
       const idx = this.stopIndex.get(stopId);
       if (idx === undefined) continue;
@@ -412,7 +453,7 @@ export class SqliteStore implements StaticStore {
         }>;
         for (const r of rows) {
           if (!d.active.has(r.service_idx)) continue;
-          out.push({
+          const row: ScheduledDeparture = {
             tripId: r.trip_id,
             routeId: r.route_id,
             stopId,
@@ -423,12 +464,43 @@ export class SqliteStore implements StaticStore {
             headsign: r.headsign,
             isLastStop: r.last_seq === r.stop_seq,
             timeInterpolated: r.interp === 1,
-          });
+          };
+          out.push(row);
+          tripIdxOf.set(row, r.trip_idx);
         }
       }
     }
+    this.mergeTwinDepartures(out, tripIdxOf);
     out.sort((a, b) => a.departureSeconds - b.departureSeconds || (a.tripId < b.tripId ? -1 : a.tripId > b.tripId ? 1 : 0));
     return out.slice(0, limit);
+  }
+
+  /**
+   * One row per physical train: a row whose trip has a preferred twin departing from the same stop at the
+   * same time on the same day is dropped, and named on the twin's row (alsoRunsAs). Never behind a row
+   * that ends there while this one goes on.
+   */
+  private mergeTwinDepartures(out: ScheduledDeparture[], tripIdxOf: Map<ScheduledDeparture, number>): void {
+    const twins = this.twins();
+    if (twins.size === 0) return;
+    const at = new Map<string, ScheduledDeparture[]>();
+    const key = (r: ScheduledDeparture) => `${r.serviceDate}|${r.stopId}|${r.departureSeconds}`;
+    for (const r of out) if (twins.has(tripIdxOf.get(r)!)) at.set(key(r), [...(at.get(key(r)) ?? []), r]);
+    const drop = new Set<ScheduledDeparture>();
+    for (const rows of at.values()) {
+      if (rows.length < 2) continue;
+      for (const r of rows) {
+        const preferred = new Set((twins.get(tripIdxOf.get(r)!) ?? []).filter((w) => w.preferred).map((w) => w.idx));
+        const keep = rows.find((q) => q !== r && !drop.has(q) && preferred.has(tripIdxOf.get(q)!) && (!q.isLastStop || r.isLastStop));
+        if (!keep) continue;
+        drop.add(r);
+        (keep.alsoRunsAs ??= []).push({ tripId: r.tripId, routeId: r.routeId, headsign: r.headsign, stopSequence: r.stopSequence });
+      }
+    }
+    if (drop.size === 0) return;
+    const kept = out.filter((r) => !drop.has(r));
+    out.length = 0;
+    out.push(...kept);
   }
 
   // --- routing graph ---
@@ -499,6 +571,23 @@ export class SqliteStore implements StaticStore {
     } else {
       const tmp = Array.from({ length: n }, (_, i) => i).sort((a, b) => dep[a]! - dep[b]! || a - b);
       order.set(tmp);
+    }
+    // Same departure time: a trip with a preferred twin goes after the others, so where both representations of
+    // one train offer the same ride the scan (first strict improvement wins) takes the preferred one.
+    this.twins();
+    const flags = this.aliasTrips;
+    if (flags) {
+      const alias = (i: number) => (flags[tr[i]!] ?? 0) === 1;
+      for (let k = 0; k < n; k++) {
+        if (!alias(order[k]!)) continue;
+        let s = k;
+        while (s > 0 && dep[order[s - 1]!] === dep[order[k]!]) s--;
+        let e = k + 1;
+        while (e < n && dep[order[e]!] === dep[order[k]!]) e++;
+        const run = Array.from(order.subarray(s, e));
+        order.set([...run.filter((i) => !alias(i)), ...run.filter(alias)], s);
+        k = e - 1;
+      }
     }
     const batch: ConnectionBatch = {
       length: n,

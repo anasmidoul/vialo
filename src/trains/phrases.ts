@@ -28,6 +28,10 @@ export interface TrainPhrases {
   notFound: (n: string, date: string) => string;
   cancelled: string;
   sources: string;
+  /** The same train under another number in another timetable, e.g. "Cercanías C2 84910, Lorca-Sutullena → Murcia del Carmen". */
+  alsoRunsAs: (names: string) => string;
+  /** Said of the other number when this one is cancelled and that feed does not report it cancelled. */
+  notCancelledThere: string;
   notes: Record<TrainNoteCode, (n: number) => string>;
 }
 
@@ -50,6 +54,8 @@ const EN: Omit<TrainPhrases, "label"> = {
   notFound: (n, d) => `No train ${n} in the timetable on ${iso(d)}.`,
   cancelled: "cancelled",
   sources: "Sources",
+  alsoRunsAs: (s) => `also runs as ${s}`,
+  notCancelledThere: "not reported cancelled in that feed",
   notes: {
     "position-old": (n) => `The last reported position is ${n} s old: not a current position.`,
     "position-after-arrival": () => "A position is still reported after the scheduled arrival: not a current position.",
@@ -58,6 +64,7 @@ const EN: Omit<TrainPhrases, "label"> = {
     variants: (n) => `Runs as ${n} timetable trips that day (segments of one run).`,
     leftover: () => "The feed still lists this train after its scheduled arrival: leftover entry, not live information.",
     estimates: () => "Arrival estimates = timetable + current delay (LIVE ESTIMATE), not per-station predictions.",
+    "twin-live": () => "Live data from the same train under its other number.",
   },
 };
 
@@ -78,6 +85,8 @@ const ES: Omit<TrainPhrases, "label"> = {
   notFound: (n, d) => `No hay tren ${n} en el horario del ${iso(d)}.`,
   cancelled: "cancelado",
   sources: "Fuentes",
+  alsoRunsAs: (s) => `también circula como ${s}`,
+  notCancelledThere: "sin cancelación en esos datos",
   notes: {
     "position-old": (n) => `La última posición comunicada tiene ${n} s: no es la posición actual.`,
     "position-after-arrival": () => "Se sigue comunicando una posición después de la llegada prevista: no es la posición actual.",
@@ -86,6 +95,7 @@ const ES: Omit<TrainPhrases, "label"> = {
     variants: (n) => `Circula como ${n} viajes del horario ese día (tramos de un mismo recorrido).`,
     leftover: () => "El feed sigue listando este tren después de su llegada prevista: entrada residual, no es información en tiempo real.",
     estimates: () => "Llegadas estimadas = horario + retraso actual (ESTIMACIÓN EN VIVO), no predicciones por estación.",
+    "twin-live": () => "Datos en tiempo real del mismo tren con su otro número.",
   },
 };
 
@@ -106,6 +116,8 @@ const CA: Omit<TrainPhrases, "label"> = {
   notFound: (n, d) => `No hi ha cap tren ${n} a l'horari del ${iso(d)}.`,
   cancelled: "cancel·lat",
   sources: "Fonts",
+  alsoRunsAs: (s) => `també circula com ${s}`,
+  notCancelledThere: "sense cancel·lació en aquelles dades",
   notes: {
     "position-old": (n) => `L'última posició comunicada té ${n} s: no és la posició actual.`,
     "position-after-arrival": () => "Encara es comunica una posició després de l'arribada prevista: no és la posició actual.",
@@ -114,6 +126,7 @@ const CA: Omit<TrainPhrases, "label"> = {
     variants: (n) => `Circula com ${n} viatges de l'horari aquell dia (trams d'un mateix recorregut).`,
     leftover: () => "El feed encara llista aquest tren després de l'arribada prevista: entrada residual, no és informació en temps real.",
     estimates: () => "Arribades estimades = horari + retard actual (ESTIMACIÓ EN DIRECTE), no prediccions per estació.",
+    "twin-live": () => "Dades en temps real del mateix tren sota el seu altre número.",
   },
 };
 

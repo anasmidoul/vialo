@@ -26,6 +26,8 @@ without the owner's explicit approval.
   `CER_` (spain-rail, every núcleo). Its live feeds were fetched once per operator that read them.
 - **The same train in several files.** On 2026-12-16, 194 train numbers were the same physical train in both Renfe
   files (same number, same time at a shared station), mostly Catalan regionals; 13 were live in both feeds at once.
+  Matching on shared stop events instead of numbers finds more (stage 4): about 450 pairs a day, some under two
+  numbers, and 17 trains live in both feeds in the recorded snapshot.
 - **ATM's copies of Renfe trains.** ATM's GTFS (in Catalonia today) carries Renfe regionals (`REG_`, R11–R17 and RL4:
   604 trips) and AVE (`AVE_`, 405 trips) besides the Rodalies copy that Catalonia already excludes. Nearly every
   `REG_` trip has a Rodalies twin (same first station and minute: R11 382/382, R15 99/99); departure boards already
@@ -39,7 +41,7 @@ without the owner's explicit approval.
 | 1 | Madrid (PR #12) on `main` | merged by the owner; production healthy |
 | 2 | National rail (`spain-rail`) on top of Madrid, schema `ws-a.7` | golden answers identical for Catalonia and Madrid; all tests; maintainer suite |
 | 3 | Network modules and `composeRegion` (behaviour-preserving) | golden answers identical |
-| 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL | Catalonia identical except listed coverage changes; dedupe tests on recorded feeds |
+| 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL, schema `ws-a.9` | golden answers identical for Catalonia and Madrid (their configs do not change until stage 6); dedupe tests on recorded feeds |
 | 5 | Planning areas and the two-phase long-distance search | planner CPU per local query within +10 % of today; Barcelona–Madrid found |
 | 6 | The `spain` region: merged vocabulary, per-operator fares and languages, coverage by network | golden diff: only listed intentional changes |
 | 7 | The national map: shared snapshot, measured cost | billed CPU per refresh measured on a Preview |
@@ -85,3 +87,19 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
 - The three regions are now compositions; each composed config is deep-equal to the hand-written one it
   replaces (checked field by field, list order included). Golden answers identical for Catalonia and
   Madrid in both modes; tests (784) and the maintainer suite (347) pass.
+
+### Stage 4 (2026-12-16)
+
+- National Renfe module: both Renfe files share the `ROD_` station namespace (`StaticFeedConfig.stopIdPrefix`), and the
+  Cercanías file is read by three núcleo operators with their own live-data scope. `RealtimeService` fetches each
+  live URL once per TTL however many operators read it.
+- Train identity (D2): `StaticFeedConfig.trainIdentity` and the `trip_twins` table (schema `ws-a.9`); boards, the
+  planner, the live overlay and `train_status` show each physical train once (details in
+  [spain-rail.md](spain-rail.md#one-station-one-train)). Catalonia's ATM `REG_`/`AVE_` copies join the same group in
+  stage 6, where their golden differences are listed.
+- Gates: golden answers identical for Catalonia (120) and Madrid (67), offline and with live Renfe data; tests (817)
+  and the maintainer suite (347) pass. Twin lookups run only in regions that declare `trainIdentity`, so other
+  regions make no new store calls.
+- Measured on the national Renfe store (2026-12-16 files): ingest 20 s, 333 MB RSS, 158 MB store (pairing: about
+  1 s, 10,693 pairs once false matches are filtered out); planner CPU +3 % with twins (median of 10 interleaved
+  runs of 4 plans, measured before the filter, which only removes pairs).

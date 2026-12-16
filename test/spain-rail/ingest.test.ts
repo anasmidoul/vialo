@@ -45,10 +45,12 @@ describe("spain-rail ingest (Renfe fixture)", () => {
     const cat = ingest.meta.placeCatalogue!;
     expect(cat.rows).toBeGreaterThan(800);
     expect(cat.unmatchedCodes).toBe(0);
-    expect(cat.matchedStops).toBeGreaterThan(cat.rows); // LD_ and CER_ twins share one code
-    const atocha = store.stopPlaces!().filter((p) => p.catalogueCode === "18000").map((p) => p.stopId).sort();
-    expect(atocha).toEqual(["CER_18000", "LD_18000"]);
-    const zaragoza = store.stopPlaces!().find((p) => p.stopId === "LD_04040")!;
+    // One Renfe station namespace: a station served by both files is one stop with one register row.
+    const atocha = store.stopPlaces!().filter((p) => p.catalogueCode === "18000").map((p) => p.stopId);
+    expect(atocha).toEqual(["ROD_18000"]);
+    const lines = store.routesServingStops(["ROD_18000"]).map((r) => r.routeId.split("_")[0]);
+    expect(new Set(lines)).toEqual(new Set(["LD", "ROD"])); // long-distance and Cercanías trains call there
+    const zaragoza = store.stopPlaces!().find((p) => p.stopId === "ROD_04040")!;
     expect(zaragoza).toMatchObject({ municipality: "ZARAGOZA", province: "ZARAGOZA", commercialGroup: "ZARAG" });
   });
 
@@ -62,8 +64,8 @@ describe("spain-rail ingest (Renfe fixture)", () => {
 
   it("Cercanías train numbers come from the trip id pattern; LD from trip_short_name", async () => {
     const { store } = await buildSpainRailStore();
-    expect(store.getTrip("CER_3049X23566C1")?.shortName).toBe("23566");
-    expect(store.tripsByShortName!("23566").map((t) => t.tripId)).toContain("CER_3049X23566C1");
+    expect(store.getTrip("ROD_3049X23566C1")?.shortName).toBe("23566");
+    expect(store.tripsByShortName!("23566").map((t) => t.tripId)).toContain("ROD_3049X23566C1");
     expect(store.getTrip("LD_0043712026-12-16")?.shortName).toBe("00437");
   });
 

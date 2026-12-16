@@ -7,6 +7,8 @@
  * through operators().
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
+import type { RegionConfig } from "../config/types.js";
+import type { StaticStore } from "../store/types.js";
 import type { RtSnapshot, RtTripUpdate } from "./types.js";
 
 /**
@@ -114,4 +116,112 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
     operators: () => ops.map((o) => ({ operatorId: o.operatorId, coverage: o.coverage, reason: o.reason })),
     inputs: () => ops.map((o) => ({ ...o })),
   };
+}
+
+/** (additive) The twin (same physical train) whose live data this state holds at the stops both serve. */
+interface TwinSource {
+  derivedFromTripId: string;
+}
+
+/**
+ * Overlay that reads live data across twins (StaticFeedConfig.trainIdentity: the same physical train in another
+ * feed), in both directions, at the stops both serve at the same scheduled time: the delay in force there, and skipped
+ * stops. One train, one delay: the newest observation (furthest along the run) wins on the shared stops, whichever
+ * feed it came from; Renfe's Cercanías feed, for one, often repeats "on time at stop 2" long after. Beyond the shared
+ * stops the trip keeps its own data, and a twin's delay carries on downstream as any delay does (it is the same train).
+ * A cancelled twin marks only the shared stops skipped, and only for a trip with no live data of its own.
+ */
+export function withTrainTwins<O extends RealtimeOverlay>(base: O, store: Pick<StaticStore, "trainTwins" | "tripStopTimes">, region: Pick<RegionConfig, "staticFeeds">): O {
+  if (!store.trainTwins || !region.staticFeeds.some((f) => f.trainIdentity)) return base;
+  const memo = new Map<string, TripRealtimeState | undefined>();
+  const reached = (st: TripRealtimeState): number => {
+    const stops = store.tripStopTimes(st.tripId);
+    return Math.max(-Infinity, ...st.delays.map((d) => stops.find((x) => x.stopSequence === d.stopSequence)?.arrivalSeconds ?? -Infinity));
+  };
+  const get = (tripId: string, serviceDate: string): TripRealtimeState | undefined => {
+    const key = `${tripId}|${serviceDate}`;
+    if (memo.has(key)) return memo.get(key);
+    const own = base.get(tripId, serviceDate);
+    let found = own;
+    // A trip's own cancellation stands. Otherwise the twin observed furthest along the run wins over the trip's own
+    // data (a tie goes to a preferred twin, then to the trip's own); twins come preferred first, then by stop events
+    // in common, so overlapping twins are chosen deterministically. A twin's cancellation counts only when the trip
+    // has no live data of its own and no twin reports it running.
+    if (!own?.canceled) {
+      const ownAt = own ? reached(own) : -Infinity;
+      const running: Array<{ src: TripRealtimeState; at: number }> = [];
+      const canceled: TripRealtimeState[] = [];
+      for (const w of store.trainTwins!(tripId)) {
+        const src = base.get(w.tripId, serviceDate);
+        if (!src) continue;
+        if (src.canceled) canceled.push(src);
+        else {
+          const at = reached(src);
+          if (!own || at > ownAt || (at === ownAt && w.preferred)) running.push({ src, at });
+        }
+      }
+      // Newest first (stable: preferred, then most stops in common); the first with data on the shared stops wins.
+      running.sort((a, b) => b.at - a.at);
+      const tries = [...running.map((r) => r.src), ...(own ? [] : canceled)];
+      for (const src of tries) {
+        const m = mapTwinState(store, src, tripId, own);
+        if (m) {
+          found = m;
+          break;
+        }
+      }
+    }
+    memo.set(key, found);
+    return found;
+  };
+  return Object.assign(Object.create(base) as O, { get });
+}
+
+function mapTwinState(store: Pick<StaticStore, "tripStopTimes">, src: TripRealtimeState, tripId: string, own: TripRealtimeState | undefined): TripRealtimeState | undefined {
+  const srcStops = store.tripStopTimes(src.tripId);
+  const shared: Array<[number, number]> = [];
+  for (const t of store.tripStopTimes(tripId)) {
+    const s = srcStops.find((x) => x.stopId === t.stopId && (x.departureSeconds === t.departureSeconds || x.arrivalSeconds === t.arrivalSeconds));
+    if (s) shared.push([s.stopSequence, t.stopSequence]);
+  }
+  if (shared.length === 0) return undefined;
+  const delays: TripRealtimeState["delays"] = [];
+  let prev: string | null = null;
+  for (const [s, t] of shared) {
+    const eff = [...src.delays].reverse().find((d) => d.stopSequence <= s);
+    if (!eff) continue;
+    const sig = `${eff.arrivalDelay}|${eff.departureDelay}`;
+    if (sig === prev) continue;
+    prev = sig;
+    delays.push({ stopSequence: t, arrivalDelay: eff.arrivalDelay, departureDelay: eff.departureDelay });
+  }
+  const skipped = shared.filter(([s]) => src.canceled || src.skippedStopSequences.includes(s)).map(([, t]) => t);
+  if (delays.length === 0 && skipped.length === 0) return undefined;
+  if (own) {
+    // The newer copy's data on the whole shared stretch, the trip's own before and after it. The trip's own entries
+    // inside the stretch are the older opinion (Renfe's Cercanías feed repeats "on time at stop 2" for trains long
+    // past it), so they are not kept even before the twin's first entry: the train has passed those stops.
+    const lo = shared[0]![1];
+    const hi = shared[shared.length - 1]![1];
+    const outside = own.delays.filter((d) => d.stopSequence < lo || d.stopSequence > hi);
+    const state: TripRealtimeState & TwinSource = {
+      ...own,
+      delays: [...outside, ...delays].sort((a, b) => a.stopSequence - b.stopSequence),
+      skippedStopSequences: [...new Set([...own.skippedStopSequences.filter((s) => s < lo || s > hi), ...skipped])].sort((a, b) => a - b),
+      derivedFromTripId: src.tripId,
+    };
+    return state;
+  }
+  const state: TripRealtimeState & TwinSource = {
+    tripId,
+    serviceDate: src.serviceDate,
+    canceled: false,
+    delays,
+    skippedStopSequences: skipped,
+    operatorId: src.operatorId,
+    feedId: src.feedId,
+    feedTimestamp: src.feedTimestamp,
+    derivedFromTripId: src.tripId,
+  };
+  return state;
 }

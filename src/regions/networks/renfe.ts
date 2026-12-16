@@ -3,17 +3,19 @@
  * unified spain region (docs/spain.md); the spain-rail region serves it alone, for development and tests.
  *
  * Sources and every quirk handled here are documented in docs/spain-rail.md (measured 2026-12-16):
- *  - Renfe AV/LD/MD GTFS (open, daily) under the LD_ namespace: AVE, Avlo, Avant, Alvia, Euromed,
- *    Intercity, Media Distancia, Regional, Regional Exprés, ex-FEVE MD (VRFV).
- *  - Renfe Cercanías GTFS (open, every núcleo) under CER_. Same Adif station codes as LD_, so a
- *    station served by both appears twice; the station register (estaciones.csv) joins them.
+ *  - One Renfe station namespace: every Renfe stop is ROD_ + its Adif station code, the ids Catalonia
+ *    has always used (and that carry ATM's fare zones). A station served by several files is one stop.
+ *  - Renfe AV/LD/MD GTFS (open, daily): trips and routes under LD_ (AVE, Avlo, Avant, Alvia, Euromed,
+ *    Intercity, Media Distancia, Regional, Regional Exprés, ex-FEVE MD (VRFV)); stops under ROD_.
+ *  - Renfe Cercanías GTFS (open, every núcleo) under ROD_, attributed by núcleo to Rodalies de
+ *    Catalunya (51), Cercanías Madrid (10) and Renfe Cercanías (the others).
  *  - Renfe GTFS-RT: long-distance trip updates + vehicle positions through the `renfe-ld` adapter
  *    (clock offset, unreliable stop times, repeated ids); Cercanías trip updates, positions, alerts.
  *  - OUIGO and ALSA (NAP files 1766 and 1133): only with NAP_API_KEY (or a local copy); skipped
  *    when absent, and skipped when the bundle's calendar has expired. Scheduled only.
  *  - iryo: no official open feed. Not covered (an unofficial community GTFS exists; not used).
  */
-import type { StaticFeedConfig } from "../../config/types.js";
+import type { OperatorConfig, RealtimeFeedConfig, StaticFeedConfig, TrainOperatorConfig } from "../../config/types.js";
 import type { NetworkModule } from "../compose.js";
 
 const NAP_DOWNLOAD = "https://nap.transportes.gob.es/api/Fichero/download/";
@@ -42,6 +44,98 @@ function napFeed(id: string, fileId: number, description: string, idPrefix: stri
 
 const RENFE_PLATFORM = "PLATF\\.\\(([^()]{1,8})\\)";
 
+const RENFE_RT = "https://gtfsrt.renfe.com/";
+
+/** Renfe's national Cercanías GTFS-RT (trip updates, alerts, positions), as read by one network operator. */
+function cercaniasFeeds(operatorId: string, feedIdPrefix: string): RealtimeFeedConfig[] {
+  return [
+    {
+      id: `${feedIdPrefix}-trip-updates`,
+      operatorId,
+      kind: "trip-updates",
+      adapter: "gtfs-rt",
+      transport: { kind: "gtfs-rt-url", url: `${RENFE_RT}trip_updates.pb` },
+      auth: { kind: "none" },
+      ttlSeconds: 15,
+      staleAfterSeconds: 180,
+      sourceLabel: "Renfe GTFS-RT TripUpdates (gtfsrt.renfe.com)",
+      // Renfe vehicle labels embed an informal platform, e.g. "R2N-23574-PLATF.(6)" (non-standard).
+      vehicleLabelPlatformPattern: RENFE_PLATFORM,
+      replayFilePrefix: "renfe_trip_updates_",
+    },
+    {
+      id: `${feedIdPrefix}-alerts`,
+      operatorId,
+      kind: "alerts",
+      adapter: "gtfs-rt",
+      transport: { kind: "gtfs-rt-url", url: `${RENFE_RT}alerts.pb` },
+      auth: { kind: "none" },
+      ttlSeconds: 60,
+      staleAfterSeconds: 600,
+      sourceLabel: "Renfe GTFS-RT ServiceAlerts (gtfsrt.renfe.com)",
+      replayFilePrefix: "renfe_alerts_",
+    },
+    {
+      id: `${feedIdPrefix}-vehicle-positions`,
+      operatorId,
+      kind: "vehicle-positions",
+      adapter: "gtfs-rt",
+      transport: { kind: "gtfs-rt-url", url: `${RENFE_RT}vehicle_positions.pb` },
+      auth: { kind: "none" },
+      ttlSeconds: 15,
+      staleAfterSeconds: 180,
+      sourceLabel: "Renfe GTFS-RT VehiclePositions (gtfsrt.renfe.com)",
+      vehicleLabelPlatformPattern: RENFE_PLATFORM,
+      replayFilePrefix: "renfe_vehicle_positions_",
+    },
+  ];
+}
+
+/**
+ * A Cercanías network operator: the trips of its núcleo (trip ids start with the núcleo code, route ids
+ * with code + "T"; verified on the 2026-12-16 national file) in the shared ROD_ namespace.
+ */
+function cercaniasOperator(o: {
+  id: string;
+  name: string;
+  feedIdPrefix: string;
+  tripIdPattern: string;
+  routeIdPattern: string;
+  staticIdPrefixes: string[];
+  purchaseChannel: { label: string; url: string };
+}): OperatorConfig {
+  return {
+    id: o.id,
+    name: o.name,
+    staticIdPrefixes: o.staticIdPrefixes,
+    realtimeFeedIds: [`${o.feedIdPrefix}-trip-updates`, `${o.feedIdPrefix}-alerts`, `${o.feedIdPrefix}-vehicle-positions`],
+    resolution: {
+      tripIdPrefix: "ROD_",
+      stopIdPrefix: "ROD_",
+      stopMatchByCode: false,
+      delaySemantics: "delay-field",
+      strategy: `Direct id join: static trip/stop id = 'ROD_' + RT id, within this network's scope of the national feed (trip ids matching ${o.tripIdPattern}).`,
+      routeIdPrefix: "ROD_",
+      rtScope: { tripIdPattern: o.tripIdPattern, routeIdPattern: o.routeIdPattern, stopOnlyOutsideStoreIsOutOfScope: true },
+      minResolutionRate: 0.9,
+    },
+    purchaseChannel: o.purchaseChannel,
+    noRealtimeReason: null,
+  };
+}
+
+function cercaniasTrains(operatorId: string, routeIdPattern: string, product: string): TrainOperatorConfig {
+  return {
+    operatorId,
+    delayFromTripLevel: true,
+    vehicleLabelIsTrainNumber: false,
+    positionSourceLabel: "Reported position by Renfe",
+    positionSourceLabels: { es: "Posición comunicada por Renfe", ca: "Posició comunicada per Renfe" },
+    products: [{ routeIdPattern, product, category: "commuter" }],
+    defaultCategory: "commuter",
+  };
+}
+
 export const renfeNetwork: NetworkModule = {
   id: "renfe",
 
@@ -65,12 +159,16 @@ export const renfeNetwork: NetworkModule = {
         { kind: "url", url: "https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip", auth: { kind: "none" } },
       ],
       idPrefix: "LD_",
+      // One Renfe station namespace: the Cercanías file and Catalonia's ATM fare zones use ROD_ + station code.
+      stopIdPrefix: "ROD_",
       trimFields: true,
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
       filterRationale: null,
       tripShortNameIsNumber: true,
+      // A regional can also run as a Cercanías line on part of its route: one train, the Cercanías trip preferred there.
+      trainIdentity: { group: "renfe", rank: 2 },
     },
     {
       id: "renfe-cercanias",
@@ -79,7 +177,7 @@ export const renfeNetwork: NetworkModule = {
         { kind: "local-env", envVar: "TRANSIT_MCP_RENFE_GTFS_PATH" },
         { kind: "url", url: "https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip", auth: { kind: "none" } },
       ],
-      idPrefix: "CER_",
+      idPrefix: "ROD_",
       trimFields: true,
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
@@ -88,6 +186,7 @@ export const renfeNetwork: NetworkModule = {
       // trips.txt has no trip_short_name; the id is service (5 chars) + train number (5 digits) + line,
       // e.g. 3049X23566C1 → 23566, the number GTFS-RT vehicle ids carry (verified on all 133,466 trips).
       tripShortNamePattern: "^.{5}(\\d{5})",
+      trainIdentity: { group: "renfe", rank: 1 },
     },
     // OUIGO's trip_short_name is the train number; ALSA's is not documented as one.
     napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH", true),
@@ -103,7 +202,8 @@ export const renfeNetwork: NetworkModule = {
     ],
     delimiter: ";",
     columns: { code: "CODIGO", name: "DESCRIPCION", municipality: "POBLACION", province: "PROVINCIA", group: "COMUN" },
-    stopIdPrefixes: ["LD_", "CER_"],
+    // ROD_: every Renfe station. REG_/AVE_: ATM's copies of Renfe stations, where ATM's GTFS is loaded.
+    stopIdPrefixes: ["ROD_", "REG_", "AVE_"],
     codeWidth: 5,
     groupMeaning:
       "Renfe sells these stations as one destination (COMUN group in its station list); they are not necessarily the same place — some are in different towns.",
@@ -149,44 +249,10 @@ export const renfeNetwork: NetworkModule = {
       sourceLabel: "Renfe GTFS-RT VehiclePositions, long distance (gtfsrt.renfe.com)",
       replayFilePrefix: "renfe_ld_vehicle_positions_",
     },
-    {
-      id: "renfe-cer-trip-updates",
-      operatorId: "renfe-cercanias",
-      kind: "trip-updates",
-      adapter: "gtfs-rt",
-      transport: { kind: "gtfs-rt-url", url: "https://gtfsrt.renfe.com/trip_updates.pb" },
-      auth: { kind: "none" },
-      ttlSeconds: 15,
-      staleAfterSeconds: 180,
-      sourceLabel: "Renfe GTFS-RT TripUpdates, Cercanías (gtfsrt.renfe.com)",
-      vehicleLabelPlatformPattern: RENFE_PLATFORM,
-      replayFilePrefix: "renfe_trip_updates_",
-    },
-    {
-      id: "renfe-cer-alerts",
-      operatorId: "renfe-cercanias",
-      kind: "alerts",
-      adapter: "gtfs-rt",
-      transport: { kind: "gtfs-rt-url", url: "https://gtfsrt.renfe.com/alerts.pb" },
-      auth: { kind: "none" },
-      ttlSeconds: 60,
-      staleAfterSeconds: 600,
-      sourceLabel: "Renfe GTFS-RT ServiceAlerts, Cercanías (gtfsrt.renfe.com)",
-      replayFilePrefix: "renfe_alerts_",
-    },
-    {
-      id: "renfe-cer-vehicle-positions",
-      operatorId: "renfe-cercanias",
-      kind: "vehicle-positions",
-      adapter: "gtfs-rt",
-      transport: { kind: "gtfs-rt-url", url: "https://gtfsrt.renfe.com/vehicle_positions.pb" },
-      auth: { kind: "none" },
-      ttlSeconds: 15,
-      staleAfterSeconds: 180,
-      sourceLabel: "Renfe GTFS-RT VehiclePositions, Cercanías (gtfsrt.renfe.com)",
-      vehicleLabelPlatformPattern: RENFE_PLATFORM,
-      replayFilePrefix: "renfe_vehicle_positions_",
-    },
+    // Cercanías: one national feed per kind, read by each network operator within its scope (fetched once).
+    ...cercaniasFeeds("renfe-rodalies", "renfe"),
+    ...cercaniasFeeds("renfe-cercanias-madrid", "renfe-madrid"),
+    ...cercaniasFeeds("renfe-cercanias", "renfe-cer"),
   ],
 
   operators: [
@@ -198,11 +264,12 @@ export const renfeNetwork: NetworkModule = {
       realtimeFeedIds: ["renfe-ld-trip-updates", "renfe-ld-vehicle-positions"],
       resolution: {
         tripIdPrefix: "LD_",
-        stopIdPrefix: "LD_",
+        // Stations are shared with Cercanías (one Renfe station namespace, ROD_ + station code).
+        stopIdPrefix: "ROD_",
         stopMatchByCode: false,
         delaySemantics: "delay-field",
         strategy:
-          "Direct id join: static trip/stop id = 'LD_' + RT id. Trip ids carry the calendar period's start date, not the service day: the day is inferred from the active service closest to now.",
+          "Direct id join: static trip id = 'LD_' + RT id, stop id = 'ROD_' + RT id. Trip ids carry the calendar period's start date, not the service day: the day is inferred from the active service closest to now.",
         routeIdPrefix: "LD_",
         minResolutionRate: 0.9,
         // The feed copies one train's update to every segment variant of that train, so about 10% of
@@ -213,24 +280,35 @@ export const renfeNetwork: NetworkModule = {
       purchaseChannel: { label: "renfe.com", url: "https://www.renfe.com" },
       noRealtimeReason: null,
     },
-    {
+    // Cercanías by network: each núcleo keeps its own live-data gates (a Madrid outage never marks
+    // Rodalies unreliable) on the one national feed, scoped by the núcleo code that starts trip ids.
+    cercaniasOperator({
+      id: "renfe-rodalies",
+      name: "Rodalies de Catalunya (Renfe)",
+      feedIdPrefix: "renfe",
+      tripIdPattern: "^51",
+      routeIdPattern: "^51T",
+      staticIdPrefixes: ["ROD_51"],
+      purchaseChannel: { label: "T-mobilitat / Rodalies ticket machines", url: "https://t-mobilitat.cat" },
+    }),
+    cercaniasOperator({
+      id: "renfe-cercanias-madrid",
+      name: "Cercanías Madrid (Renfe)",
+      feedIdPrefix: "renfe-madrid",
+      tripIdPattern: "^10",
+      routeIdPattern: "^10T",
+      staticIdPrefixes: ["ROD_10"],
+      purchaseChannel: { label: "Renfe Cercanías / tarjeta transporte público", url: "https://www.renfe.com/es/es/cercanias/cercanias-madrid" },
+    }),
+    cercaniasOperator({
       id: "renfe-cercanias",
-      name: "Renfe Cercanías / Rodalies",
-      staticIdPrefixes: ["CER_"],
-      agencyIds: ["CER_1071VC"],
-      realtimeFeedIds: ["renfe-cer-trip-updates", "renfe-cer-alerts", "renfe-cer-vehicle-positions"],
-      resolution: {
-        tripIdPrefix: "CER_",
-        stopIdPrefix: "CER_",
-        stopMatchByCode: false,
-        delaySemantics: "delay-field",
-        strategy: "Direct id join: static trip/stop id = 'CER_' + RT id (national feed, every núcleo).",
-        routeIdPrefix: "CER_",
-        minResolutionRate: 0.9,
-      },
+      name: "Renfe Cercanías",
+      feedIdPrefix: "renfe-cer",
+      tripIdPattern: "^(?!51|10)",
+      routeIdPattern: "^(?!51T|10T)",
+      staticIdPrefixes: ["ROD_"],
       purchaseChannel: { label: "renfe.com / Cercanías ticket machines", url: "https://www.renfe.com/es/es/cercanias" },
-      noRealtimeReason: null,
-    },
+    }),
     {
       id: "ouigo",
       name: "OUIGO España",
@@ -295,15 +373,9 @@ export const renfeNetwork: NetworkModule = {
         ],
         defaultCategory: "regional",
       },
-      {
-        operatorId: "renfe-cercanias",
-        delayFromTripLevel: true,
-        vehicleLabelIsTrainNumber: false,
-        positionSourceLabel: "Reported position by Renfe",
-        positionSourceLabels: { es: "Posición comunicada por Renfe", ca: "Posició comunicada per Renfe" },
-        products: [{ routeIdPattern: "^CER_", product: "Cercanías", category: "commuter" }],
-        defaultCategory: "commuter",
-      },
+      cercaniasTrains("renfe-rodalies", "^ROD_51T", "Rodalies"),
+      cercaniasTrains("renfe-cercanias-madrid", "^ROD_10T", "Cercanías"),
+      cercaniasTrains("renfe-cercanias", "^ROD_", "Cercanías"),
     ],
     positionStaleAfterSeconds: 300,
     finishedGraceSeconds: 1800,
@@ -325,7 +397,7 @@ export const renfeNetwork: NetworkModule = {
       text: "Origen de los datos: Renfe Operadora (CC BY 4.0).",
       url: "https://data.renfe.com/legal",
       staticFeedIds: ["renfe-ld", "renfe-cercanias"],
-      realtimeOperatorIds: ["renfe-ld", "renfe-cercanias"],
+      realtimeOperatorIds: ["renfe-ld", "renfe-rodalies", "renfe-cercanias-madrid", "renfe-cercanias"],
     },
     {
       id: "mitrams",

@@ -67,7 +67,7 @@ describe("public JSON API (spain-rail)", () => {
     expect(stations.length).toBeGreaterThan(500);
     expect(Object.keys(segments).sort()).toEqual(["renfe-cercanias", "renfe-ld"]);
     for (const segs of Object.values(segments) as number[][][]) for (const [a, b] of segs) expect(a! < stations.length && b! < stations.length && a !== b).toBe(true);
-    // LD_ and CER_ twins of one register code are one dot.
+    // One Renfe station namespace: one station, one dot.
     expect(stations.filter((s: { name: string }) => s.name === "Madrid-Atocha Cercanías")).toHaveLength(1);
   });
 

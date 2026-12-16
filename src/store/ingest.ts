@@ -35,6 +35,8 @@ const BATCH_ROWS = 25_000;
  * Larger backward jumps are left out of planning, counted.
  */
 export const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
+/** Two timetables' times for one train at one station agree within this (dwell rounding, terminus padding aside). */
+const TWIN_TIME_TOLERANCE_S = 120;
 export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
 /** Cap on concrete trips generated from frequencies.txt across one whole feed (untrusted input). */
 export const MAX_FREQUENCY_TRIPS_PER_FEED = 200_000;
@@ -401,6 +403,11 @@ class StoreBuilder {
     const prefix = feed.idPrefix ?? "";
     const P = (v: string | null): string | null => (v === null || v === "" ? null : prefix + v);
     const PP = (v: string): string => prefix + v;
+    // Stop ids may live in another namespace than the feed's trips and routes (stopIdPrefix): one
+    // station published by several feeds is then one stop.
+    const stopPrefix = feed.stopIdPrefix ?? prefix;
+    const S = (v: string | null): string | null => (v === null || v === "" ? null : stopPrefix + v);
+    const SS = (v: string): string => stopPrefix + v;
     const db = this.db;
     const opts = { trimFields: feed.trimFields };
     const rows = async function* (name: string): AsyncGenerator<CsvRow> {
@@ -656,7 +663,7 @@ class StoreBuilder {
         continue;
       }
       const seq = toInt(r.opt("stop_sequence"));
-      const stopId = P(r.opt("stop_id"));
+      const stopId = S(r.opt("stop_id"));
       if (seq === null || stopId === null) {
         c.stopTimesDropped++;
         continue;
@@ -700,7 +707,7 @@ class StoreBuilder {
     const neededParents = new Set<string>();
     const stopsPass = async (only: Set<string> | null): Promise<void> => {
       for await (const r of rows("stops.txt")) {
-        const id = PP(r.get("stop_id"));
+        const id = SS(r.get("stop_id"));
         if (only && !only.has(id)) continue;
         const e = this.stops.get(id);
         const keep = !filteredStops || referenced.has(id) || neededParents.has(id);
@@ -717,7 +724,7 @@ class StoreBuilder {
         const lat = toFloat(r.opt("stop_lat"));
         const lon = toFloat(r.opt("stop_lon"));
         const name = r.get("stop_name") || id;
-        const parent = P(r.opt("parent_station"));
+        const parent = S(r.opt("parent_station"));
         const wb = toInt(r.opt("wheelchair_boarding"));
         insStop.run(idx, id, r.opt("stop_code"), name, lat, lon, toInt(r.opt("location_type")) ?? 0, parent, feed.id, wb === 0 || wb === 1 || wb === 2 ? wb : null);
         if (lat !== null && lon !== null) insRtree.run(idx, lat, lat, lon, lon);
@@ -749,8 +756,8 @@ class StoreBuilder {
     const upsertEstimated = this.footpathUpsert(false);
     const childrenOf = db.prepare("SELECT stop_idx FROM stops WHERE parent_station = ?").pluck();
     for await (const r of rows("transfers.txt")) {
-      const from = this.stops.get(PP(r.get("from_stop_id")));
-      const to = this.stops.get(PP(r.get("to_stop_id")));
+      const from = this.stops.get(SS(r.get("from_stop_id")));
+      const to = this.stops.get(SS(r.get("to_stop_id")));
       const type = toInt(r.opt("transfer_type")) ?? 0;
       const routeSpecific = r.opt("from_route_id") || r.opt("to_route_id") || r.opt("from_trip_id") || r.opt("to_trip_id");
       if (!from?.hasRow || !to?.hasRow || from.idx === to.idx || type === 3 || type >= 4 || routeSpecific) {
@@ -772,8 +779,8 @@ class StoreBuilder {
       // platform pair (else a platform-level walking estimate undercuts it). shortcut: a more specific
       // child-level rule would not override a station rule (the longer one is kept); none exists in the feeds.
       const ends = (id: string, idx: number) => (upsertFoot === upsertPublished ? [idx, ...(childrenOf.all(id) as number[])] : [idx]);
-      for (const a of ends(PP(r.get("from_stop_id")), from.idx)) {
-        for (const b of ends(PP(r.get("to_stop_id")), to.idx)) {
+      for (const a of ends(SS(r.get("from_stop_id")), from.idx)) {
+        for (const b of ends(SS(r.get("to_stop_id")), to.idx)) {
           if (a === b) continue;
           upsertFoot.run(a, b, seconds);
           upsertFoot.run(b, a, seconds);
@@ -791,7 +798,7 @@ class StoreBuilder {
     if (faresV1) {
       warnings.push(`${FARES_V1_WARNING_PREFIX}: feed has fare_attributes.txt (GTFS-Fares v1), which is not supported; only Fares v2 is evaluated.`);
     }
-    if (feed.hasFares) await this.ingestFares(rows, P, c, warnings);
+    if (feed.hasFares) await this.ingestFares(rows, P, c, warnings, S);
     this.commit();
     const range = serviceDateRange(db, feed.id);
     return {
@@ -827,6 +834,7 @@ class StoreBuilder {
     P: (v: string | null) => string | null,
     c: FeedCounts,
     warnings: string[],
+    S: (v: string | null) => string | null = P,
   ): Promise<void> {
     const db = this.db;
     const load = async (file: string, sql: string, map: (r: CsvRow) => unknown[] | null): Promise<void> => {
@@ -848,7 +856,7 @@ class StoreBuilder {
       r.opt("area_id") ? [P(r.opt("area_id")), r.opt("area_name")] : null,
     );
     await load("stop_areas.txt", "INSERT OR IGNORE INTO stop_areas (area_id, stop_id) VALUES (?, ?)", (r) =>
-      r.opt("area_id") && r.opt("stop_id") ? [P(r.opt("area_id")), P(r.opt("stop_id"))] : null,
+      r.opt("area_id") && r.opt("stop_id") ? [P(r.opt("area_id")), S(r.opt("stop_id"))] : null,
     );
     await load("networks.txt", "INSERT OR IGNORE INTO networks VALUES (?, ?)", (r) =>
       r.opt("network_id") ? [P(r.opt("network_id")), r.opt("network_name")] : null,
@@ -899,7 +907,7 @@ class StoreBuilder {
     );
     await load("fare_leg_join_rules.txt", "INSERT INTO fare_leg_join_rules VALUES (?, ?, ?, ?)", (r) =>
       r.opt("from_network_id") && r.opt("to_network_id")
-        ? [P(r.opt("from_network_id")), P(r.opt("to_network_id")), P(r.opt("from_stop_id")), P(r.opt("to_stop_id"))]
+        ? [P(r.opt("from_network_id")), P(r.opt("to_network_id")), S(r.opt("from_stop_id")), S(r.opt("to_stop_id"))]
         : null,
     );
     await load("fare_transfer_rules.txt", "INSERT INTO fare_transfer_rules VALUES (?, ?, ?, ?, ?, ?, ?)", (r) => {
@@ -1019,7 +1027,125 @@ class StoreBuilder {
 
     this.log("building secondary indexes");
     db.exec(POST_LOAD_DDL);
+    this.deriveTrainTwins();
     return { connectionsDropped: dropped, hopQuality };
+  }
+
+  /**
+   * One physical train in two feeds of a trainIdentity group ("twins"). Candidates share ≥ 2 stop events (same stop,
+   * same published departure; interpolated times never count). Train numbers need not match: a regional can run under
+   * another number where it is sold as a Cercanías line. A candidate is kept only when (measured on Renfe's 2026-12-16
+   * files, where these drop exactly the wrong pairs and keep segment chains, skipped halts and terminus padding):
+   *  - both trips run on a common day;
+   *  - the shared events come in the same order in both trips, and between two consecutive ones the stops of one trip
+   *    are a subset of the other's (not two paths between the same stations), with common stops within 2 min;
+   *  - a station both serve outside the shared stretch, on the same side, agrees within 2 min (except at either
+   *    trip's final stop): otherwise it is a through-ticketed stretch, not the same train.
+   */
+  private deriveTrainTwins(): void {
+    const feeds = this.region.staticFeeds.filter((f) => f.trainIdentity);
+    const pairs: Array<[string, string]> = [];
+    for (const a of feeds) for (const b of feeds) if (a.trainIdentity!.group === b.trainIdentity!.group && a.trainIdentity!.rank < b.trainIdentity!.rank) pairs.push([a.id, b.id]);
+    if (pairs.length === 0) return;
+    this.log("pairing train twins across feeds");
+    const db = this.db;
+    const candidates = db.prepare(
+      `SELECT a.trip_idx AS alias, b.trip_idx AS pref, ta.service_idx AS sa, tb.service_idx AS sb
+       FROM stop_times a JOIN trips ta ON ta.trip_idx = a.trip_idx AND ta.feed_id = @worse
+       JOIN stop_times b ON b.stop_idx = a.stop_idx AND b.dep = a.dep AND b.interp = 0
+       JOIN trips tb ON tb.trip_idx = b.trip_idx AND tb.feed_id = @better
+       WHERE a.interp = 0 GROUP BY a.trip_idx, b.trip_idx HAVING count(*) >= 2`,
+    );
+    const stopsOf = db.prepare("SELECT stop_idx AS s, arr, dep, interp FROM stop_times WHERE trip_idx = ? ORDER BY stop_seq");
+    const cal = db.prepare("SELECT days, start_date AS s, end_date AS e FROM calendar WHERE service_idx = ?");
+    const exc = db.prepare("SELECT date, exception_type AS t FROM calendar_dates WHERE service_idx = ?");
+    const daysCache = new Map<number, Set<number>>();
+    const daysOf = (svc: number): Set<number> => {
+      let set = daysCache.get(svc);
+      if (set) return set;
+      set = new Set();
+      const c = cal.get(svc) as { days: number; s: number; e: number } | undefined;
+      if (c) {
+        const d = new Date(Date.UTC(Math.floor(c.s / 10000), (Math.floor(c.s / 100) % 100) - 1, c.s % 100));
+        // shortcut: only the first 800 days of a calendar are compared; Renfe's run ~1 year (longest ends 20270929).
+        for (let n = 0; n < 800; n++, d.setUTCDate(d.getUTCDate() + 1)) {
+          const ymd = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+          if (ymd > c.e) break;
+          if (c.days & (1 << ((d.getUTCDay() + 6) % 7))) set.add(ymd);
+        }
+      }
+      for (const x of exc.all(svc) as Array<{ date: number; t: number }>) {
+        if (x.t === 1) set.add(x.date);
+        else set.delete(x.date);
+      }
+      daysCache.set(svc, set);
+      return set;
+    };
+    type St = { s: number; arr: number; dep: number; interp: number };
+    const tripCache = new Map<number, St[]>();
+    const trip = (t: number): St[] => {
+      let v = tripCache.get(t);
+      if (!v) tripCache.set(t, (v = stopsOf.all(t) as St[]));
+      if (tripCache.size > 20_000) tripCache.clear();
+      return v;
+    };
+    // Interpolated times are estimates, not the timetable: they never contradict.
+    const near = (x: St, y: St) => x.interp === 1 || y.interp === 1 || Math.min(Math.abs(x.arr - y.arr), Math.abs(x.dep - y.dep)) <= TWIN_TIME_TOLERANCE_S;
+    const sameTrain = (A: St[], B: St[]): number => {
+      // Shared events in A's order; they must also be increasing in B.
+      const shared: Array<[number, number]> = [];
+      for (let i = 0; i < A.length; i++) {
+        if (A[i]!.interp) continue;
+        const j = B.findIndex((y) => y.s === A[i]!.s && y.dep === A[i]!.dep && !y.interp);
+        if (j >= 0) shared.push([i, j]);
+      }
+      if (shared.length < 2) return 0;
+      for (let k = 1; k < shared.length; k++) if (shared[k]![1] <= shared[k - 1]![1]) return 0;
+      for (let k = 1; k < shared.length; k++) {
+        const a = A.slice(shared[k - 1]![0] + 1, shared[k]![0]);
+        const b = B.slice(shared[k - 1]![1] + 1, shared[k]![1]);
+        const sa = new Set(a.map((x) => x.s));
+        const sb = new Set(b.map((x) => x.s));
+        if (![...sa].every((x) => sb.has(x)) && ![...sb].every((x) => sa.has(x))) return 0;
+        for (const x of a) {
+          const y = b.find((z) => z.s === x.s);
+          if (y && !near(x, y)) return 0;
+        }
+      }
+      const [fa, fb] = shared[0]!;
+      const [la, lb] = shared[shared.length - 1]!;
+      // Only a final stop is excused (arrival padding); a trip starting there at another time is another train.
+      const terminus = (T: St[], i: number) => i === T.length - 1;
+      const sideAgrees = (ia: number[], ib: number[]) =>
+        ia.every((i) => {
+          const j = ib.find((k) => B[k]!.s === A[i]!.s);
+          return j === undefined || terminus(A, i) || terminus(B, j) || near(A[i]!, B[j]!);
+        });
+      const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
+      if (!sideAgrees(range(0, fa), range(0, fb)) || !sideAgrees(range(la + 1, A.length), range(lb + 1, B.length))) return 0;
+      return shared.length;
+    };
+    const ins = db.prepare("INSERT OR IGNORE INTO trip_twins (trip_idx, twin_idx, preferred, shared) VALUES (?, ?, ?, ?)");
+    let kept = 0;
+    let dropped = 0;
+    this.begin();
+    for (const [better, worse] of pairs) {
+      for (const c of candidates.all({ better, worse }) as Array<{ alias: number; pref: number; sa: number; sb: number }>) {
+        const da = daysOf(c.sa);
+        const db2 = daysOf(c.sb);
+        const common = [...(da.size < db2.size ? da : db2)].some((d) => (da.size < db2.size ? db2 : da).has(d));
+        const n = common ? sameTrain(trip(c.alias), trip(c.pref)) : 0;
+        if (n === 0) {
+          dropped++;
+          continue;
+        }
+        ins.run(c.alias, c.pref, 1, n);
+        ins.run(c.pref, c.alias, 0, n);
+        kept++;
+      }
+    }
+    this.commit();
+    this.log(`train twins: ${kept} pairs kept, ${dropped} candidates dropped (no common day or not the same train)`);
   }
 
   private flushPairs(pairs: Array<[number, number, number]>, upsert: Database.Statement): void {
@@ -1086,7 +1212,9 @@ function computeStoreVersion(
       fares: feed.hasFares,
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
       shortName: feed.tripShortNamePattern ?? null,
+      ...(feed.stopIdPrefix !== undefined ? { stopPrefix: feed.stopIdPrefix } : {}),
       ...(feed.tripShortNameIsNumber ? { shortNameIsNumber: true } : {}),
+      ...(feed.trainIdentity ? { trainIdentity: feed.trainIdentity } : {}),
     })),
     skipped: extra.skipped.map((f) => [f.feedId, f.reason]),
     catalogue: extra.catalogueHash,
