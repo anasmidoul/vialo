@@ -92,7 +92,7 @@ export function samePole(region: RegionConfig, store: StaticStore, stop: StopRow
   // One station of the region's station register, published by several feeds (same register code).
   const registered = stop.parentStation
     ? []
-    : sameStationIds(store, stop.stopId)
+    : sameStationIds(region, store, stop.stopId)
         .map((id) => store.getStop(id))
         .filter((s): s is StopRow => !!s && !s.parentStation);
   if (!stop.stopCode || stop.parentStation || stop.locationType !== 0) return registered;

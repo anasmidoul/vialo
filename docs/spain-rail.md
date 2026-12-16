@@ -2,10 +2,12 @@
 
 The `spain-rail` region (`TRANSIT_MCP_REGION=spain-rail`) serves Renfe's national network:
 AVE/AV, long distance and regional (AV/LD/MD), and every Cercanías/Rodalies núcleo. It provides
-timetables, live running data and a public live map. It runs in its own process and deployment,
-so Catalonia's region and deployment are unchanged.
+timetables, live running data and a public live map.
 
-Research behind it: [`research/spain-national-rail-coach-integration.md`](research/spain-national-rail-coach-integration.md).
+It is a building block, not a product of its own: Vialo serves one unified `spain` region
+(Catalonia, Madrid and national Renfe as modules, one endpoint, one store), and this region's
+feeds, adapters, train model and map become its national Renfe layer. See [spain.md](spain.md).
+It stays selectable for development and tests; it is never deployed on its own.
 
 ## What it serves
 
@@ -170,21 +172,11 @@ npx tsx scripts/call-tools.ts spain-rail '[["train_status",{"train_number":"0306
 npx vitest run test/spain-rail                              # spain-rail tests (fixture: test/fixtures/spain-rail)
 ```
 
-## Deployment (prepared, not executed)
+## Deployment
 
-1. Create a **separate** Vercel project for spain-rail. Never reuse Catalonia's project or its
-   production variables.
-2. Set its project variable `TRANSIT_MCP_REGION=spain-rail`; optionally `NAP_API_KEY`, and
-   `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` for a custom domain. `api/mcp.js` applies the Catalan FGC
-   default only when the region is catalonia.
-3. Deploy with `vercel deploy --local-config vercel.spain-rail.json` (build: ingest
-   `--region spain-rail`; rewrites for `/mcp`, `/health`, `/trains/*.json`, `/stations.json`).
-   Check a preview first: `/health`, `/trains/live.json` headers, and `cpuMs` in the logs.
-4. Website: set `<meta name="vialo-rail-api">` in `website/trenes.html` to the spain-rail
-   deployment origin (or add a same-origin rewrite in `website/vercel.json`), then deploy the site
-   as usual. The page is not linked from `index.html` yet.
-5. Schedule a daily re-ingest (as for Catalonia), and a monitor on `/health` and on
-   `live.json` freshness.
+None of its own. The national Renfe layer is deployed as part of the unified `spain` region, on the
+existing project behind `mcp.vialoo.es` (see [spain.md](spain.md)). The separate-project plan
+(`vercel.spain-rail.json`) was dropped when the one-instance architecture was chosen.
 
 ## Limits
 

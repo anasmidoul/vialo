@@ -764,7 +764,7 @@ export class CsaPlanner implements JourneyPlanner {
       routeId: trip.routeId,
       operatorId,
       routeShortName: route?.shortName ?? null,
-      tripShortName: trip.shortName ?? null,
+      ...(trip.shortName ? { tripShortName: trip.shortName } : {}),
       headsign: trip.headsign,
       fromStopId,
       toStopId: this.store.stopIdOf(conns.arrStop[exit]!),

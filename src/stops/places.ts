@@ -5,57 +5,27 @@
  * suggestions. Nothing here picks a stop: it only groups and suggests.
  */
 import type { RegionConfig } from "../config/types.js";
+import { placeIndexOf, type PlaceIndex } from "../store/place-catalogue.js";
 import type { StaticStore, StopPlaceRow } from "../store/types.js";
 import { compileVocabulary, nameTokens, normalizeName } from "../store/text.js";
 
-interface PlaceIndex {
-  byStop: Map<string, StopPlaceRow>;
-  byCode: Map<string, string[]>;
-  byMunicipality: Map<string, { municipality: string; province: string | null; stopIds: string[] }[]>;
-  byGroup: Map<string, string[]>;
-}
-
-const indexes = new WeakMap<object, PlaceIndex>();
-
 const fold = (s: string) => normalizeName(s);
 
-function placeIndex(store: StaticStore): PlaceIndex | null {
-  if (!store.stopPlaces) return null;
-  const cached = indexes.get(store);
-  if (cached) return cached;
-  const rows = store.stopPlaces();
-  const idx: PlaceIndex = { byStop: new Map(), byCode: new Map(), byMunicipality: new Map(), byGroup: new Map() };
-  for (const r of rows) {
-    idx.byStop.set(r.stopId, r);
-    idx.byCode.set(r.catalogueCode, [...(idx.byCode.get(r.catalogueCode) ?? []), r.stopId]);
-    if (r.commercialGroup) idx.byGroup.set(r.commercialGroup, [...(idx.byGroup.get(r.commercialGroup) ?? []), r.stopId]);
-    if (r.municipality) {
-      // "ALICANTE/ALACANT" answers to either name.
-      for (const name of [r.municipality, ...r.municipality.split("/")]) {
-        const key = fold(name);
-        if (!key) continue;
-        const list = idx.byMunicipality.get(key) ?? [];
-        let entry = list.find((e) => e.municipality === r.municipality && e.province === r.province);
-        if (!entry) list.push((entry = { municipality: r.municipality, province: r.province, stopIds: [] }));
-        if (!entry.stopIds.includes(r.stopId)) entry.stopIds.push(r.stopId);
-        idx.byMunicipality.set(key, list);
-      }
-    }
-  }
-  indexes.set(store, idx);
-  return idx;
+/** The station register's index, only in a region that joins one (no store call otherwise). */
+function placeIndex(region: RegionConfig, store: StaticStore): PlaceIndex | null {
+  return region.placeCatalogue ? placeIndexOf(store) : null;
 }
 
 /** Other stop ids with the same register code (the same station as published by another feed). */
-export function sameStationIds(store: StaticStore, stopId: string): string[] {
-  const idx = placeIndex(store);
+export function sameStationIds(region: RegionConfig, store: StaticStore, stopId: string): string[] {
+  const idx = placeIndex(region, store);
   const row = idx?.byStop.get(stopId);
   if (!row) return [];
   return (idx!.byCode.get(row.catalogueCode) ?? []).filter((id) => id !== stopId);
 }
 
-export function placeOf(store: StaticStore, stopId: string): StopPlaceRow | null {
-  return placeIndex(store)?.byStop.get(stopId) ?? null;
+export function placeOf(region: RegionConfig, store: StaticStore, stopId: string): StopPlaceRow | null {
+  return placeIndex(region, store)?.byStop.get(stopId) ?? null;
 }
 
 /** Title case for register values written in capitals ("SAN SEBASTIAN" → "San Sebastian"). */
@@ -81,8 +51,8 @@ export interface PlaceGroup {
 
 /** The register's municipality (or municipalities, one per province) named exactly by the query. */
 export function placeGroupsFor(region: RegionConfig, store: StaticStore, query: string): PlaceGroup[] {
-  const idx = placeIndex(store);
-  if (!idx || !region.placeCatalogue) return [];
+  const idx = placeIndex(region, store);
+  if (!idx) return [];
   // The register spells towns one way (Lleida); the region's folds catch the others (Lérida).
   const entries = idx.byMunicipality.get(fold(query)) ?? idx.byMunicipality.get(normalizeName(query, compileVocabulary(region.stopNameVocabulary))) ?? [];
   const byCode = (ids: string[]) => {
@@ -166,15 +136,18 @@ export function respell(region: RegionConfig, store: StaticStore, query: string)
     const max = t.length >= 7 ? 2 : 1;
     let best: string | null = null;
     let bestD = max + 1;
+    let tied = false;
     for (const v of vocab) {
       if (v.length < 3) continue;
       const d = boundedLevenshtein(t, v, Math.min(max, bestD));
-      if (d < bestD || (d === bestD && best !== null && v < best)) {
+      if (d < bestD) {
         best = v;
         bestD = d;
-      }
+        tied = false;
+      } else if (d === bestD && best !== null && v !== best) tied = true;
     }
-    if (best === null || bestD > max) return null;
+    // Two words equally close ("gerona": girona, garona) is a guess, not a spelling: suggest nothing.
+    if (best === null || bestD > max || tied) return null;
     out.push(best);
     changed = true;
   }

@@ -72,6 +72,11 @@ export interface StaticFeedConfig {
    */
   tripShortNamePattern?: string | null;
   /**
+   * trips.txt trip_short_name is the public trip number (e.g. a train number) and is stored as such.
+   * Default: not read (many feeds put a destination or a line label there, not a number).
+   */
+  tripShortNameIsNumber?: boolean;
+  /**
    * The feed may be missing (e.g. its only source needs a credential this deployment lacks): when no
    * source is usable, ingestion skips it and records why in the store meta instead of failing.
    */

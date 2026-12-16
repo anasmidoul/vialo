@@ -1,7 +1,7 @@
 /**
  * Renfe long-distance GTFS-RT (gtfsrt.renfe.com/*_LD.pb): the standard decoder plus corrections for
- * the feed's observed defects (docs/research/spain-national-rail-coach-integration.md §5, fixtures in
- * test/fixtures/rt/renfe-ld/). Every correction is reported in `corrections`, never applied silently.
+ * the feed's observed defects (docs/spain-rail.md, "Renfe feed quirks"; recorded snapshots in
+ * test/fixtures/spain-rail/rt/). Every correction is reported in `corrections`, never applied silently.
  *
  *  - Header clock: the vehicle-positions header runs a whole number of hours (seen: 1 h) behind the
  *    fetch time while the trip-updates header of the same moment is current. When NO entity carries

@@ -1,8 +1,7 @@
 /**
  * Spain national rail (and NAP coach/rail feeds when a key is configured).
  *
- * Sources and every quirk handled here are documented in docs/spain-rail.md and
- * docs/research/spain-national-rail-coach-integration.md (2026-12-16):
+ * Sources and every quirk handled here are documented in docs/spain-rail.md (measured 2026-12-16):
  *  - Renfe AV/LD/MD GTFS (open, daily) under the LD_ namespace: AVE, Avlo, Avant, Alvia, Euromed,
  *    Intercity, Media Distancia, Regional, Regional Exprés, ex-FEVE MD (VRFV).
  *  - Renfe Cercanías GTFS (open, every núcleo) under CER_. Same Adif station codes as LD_, so a
@@ -19,7 +18,7 @@ const NAP_DOWNLOAD = "https://nap.transportes.gob.es/api/Fichero/download/";
 /** NAP API v2 needs this header on every call, downloads included (verified: 401 without it, 2026-12-16). */
 const NAP_AUTH = { kind: "header" as const, header: "ApiKey", envVar: "NAP_API_KEY" };
 
-function napFeed(id: string, fileId: number, description: string, idPrefix: string, localEnv: string): StaticFeedConfig {
+function napFeed(id: string, fileId: number, description: string, idPrefix: string, localEnv: string, tripNumbers = false): StaticFeedConfig {
   return {
     id,
     description,
@@ -35,6 +34,7 @@ function napFeed(id: string, fileId: number, description: string, idPrefix: stri
     filterRationale: null,
     optional: true,
     skipIfExpired: true,
+    ...(tripNumbers ? { tripShortNameIsNumber: true } : {}),
   };
 }
 
@@ -73,6 +73,7 @@ export const spainRail: RegionConfig = {
       excludeAgencyIds: [],
       hasFares: false,
       filterRationale: null,
+      tripShortNameIsNumber: true,
     },
     {
       id: "renfe-cercanias",
@@ -91,7 +92,8 @@ export const spainRail: RegionConfig = {
       // e.g. 3049X23566C1 → 23566, the number GTFS-RT vehicle ids carry (verified on all 133,466 trips).
       tripShortNamePattern: "^.{5}(\\d{5})",
     },
-    napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH"),
+    // OUIGO's trip_short_name is the train number; ALSA's is not documented as one.
+    napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH", true),
     napFeed("alsa", 1133, "ALSA coach GTFS (NAP file 1133) — needs NAP_API_KEY", "ALSA_", "TRANSIT_MCP_ALSA_GTFS_PATH"),
   ],
 

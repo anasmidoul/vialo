@@ -4,8 +4,10 @@
  * typo suggestions. Never a silent choice.
  */
 import { describe, expect, it } from "vitest";
+import { catalonia } from "../../src/regions/catalonia.js";
 import { spainRail } from "../../src/regions/spain-rail.js";
-import { boundedLevenshtein } from "../../src/stops/places.js";
+import { boundedLevenshtein, respell } from "../../src/stops/places.js";
+import type { StaticStore } from "../../src/store/types.js";
 import { resolveStop } from "../../src/stops/resolve.js";
 import { samePole } from "../../src/stops/util.js";
 import { spainRailTrains } from "../helpers/spain-rail-fixture.js";
@@ -66,6 +68,12 @@ describe("national stations", () => {
     expect(r.searchedAs).toEqual({ query: "zaragoza", reason: "spelling" });
     expect(r.suggestions.length).toBeGreaterThan(0);
     expect(r.message).toMatch(/zaragoza/i);
+  });
+
+  it("two words equally close is a guess, never a spelling ('gerona': girona or garona)", () => {
+    const vocab = (words: string[]) => ({ nameTokenVocabulary: () => words }) as unknown as StaticStore;
+    expect(respell(catalonia, vocab(["girona", "garona"]), "Gerona")).toBeNull();
+    expect(respell(catalonia, vocab(["girona", "lleida"]), "Gerona")).toBe("girona");
   });
 
   it("nonsense finds nothing and suggests nothing", async () => {

@@ -473,7 +473,9 @@ class StoreBuilder {
     );
     const tripExists = db.prepare("SELECT 1 FROM trips WHERE trip_id = ?").pluck();
     const shortNameRe = feed.tripShortNamePattern ? new RegExp(feed.tripShortNamePattern) : null;
-    const shortNameOf = (r: CsvRow): string | null => r.opt("trip_short_name") ?? (shortNameRe?.exec(r.get("trip_id"))?.[1] ?? null);
+    const readsNumbers = feed.tripShortNameIsNumber === true || shortNameRe !== null;
+    const shortNameOf = (r: CsvRow): string | null =>
+      readsNumbers ? ((feed.tripShortNameIsNumber ? r.opt("trip_short_name") : null) ?? shortNameRe?.exec(r.get("trip_id"))?.[1] ?? null) : null;
     for await (const r of rows("trips.txt")) {
       const rIdx = routeIdx.get(PP(r.get("route_id")));
       if (rIdx === undefined) {
@@ -1084,6 +1086,7 @@ function computeStoreVersion(
       fares: feed.hasFares,
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
       shortName: feed.tripShortNamePattern ?? null,
+      ...(feed.tripShortNameIsNumber ? { shortNameIsNumber: true } : {}),
     })),
     skipped: extra.skipped.map((f) => [f.feedId, f.reason]),
     catalogue: extra.catalogueHash,

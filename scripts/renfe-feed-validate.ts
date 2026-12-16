@@ -25,7 +25,7 @@ const arg = (name: string, dflt: string) => {
 const samples = Math.max(1, Number(arg("samples", "10")));
 const intervalS = Math.max(20, Number(arg("interval", "30")));
 const out = arg("out", "");
-const store = openCurrentStore(spainRail.id, arg("data-dir", "data"));
+const store = openCurrentStore(spainRail.id, arg("data-dir", "data"), { stopNameVocabulary: spainRail.stopNameVocabulary ?? null });
 const prefixOf = (opId: string) => spainRail.operators.find((o) => o.id === opId)!.staticIdPrefixes[0] ?? "";
 
 type FeedSample = Record<string, number | string | null>;

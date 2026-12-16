@@ -9,6 +9,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
 import type Database from "better-sqlite3";
 import type { PlaceCatalogueConfig } from "../config/types.js";
+import { normalizeName } from "./text.js";
+import type { StaticStore, StopPlaceRow } from "./types.js";
 
 /** A station register is a few hundred KB; anything far larger is not one. */
 export const MAX_CATALOGUE_BYTES = 16 * 1024 ** 2;
@@ -153,4 +155,43 @@ export function joinCatalogue(db: Database.Database, cfg: PlaceCatalogueConfig, 
     }
   })();
   return { catalogueId: cfg.id, source, rows: rows.length, matchedStops: matched, unmatchedCodes: unmatched, groups: groups.size, skipped: null };
+}
+
+/** A store's station register, indexed for place lookups (stop, register code, municipality, commercial group). */
+export interface PlaceIndex {
+  byStop: Map<string, StopPlaceRow>;
+  byCode: Map<string, string[]>;
+  byMunicipality: Map<string, { municipality: string; province: string | null; stopIds: string[] }[]>;
+  byGroup: Map<string, string[]>;
+}
+
+// Derived from the immutable store alone (never from a request); dropped with the store.
+const indexes = new WeakMap<object, PlaceIndex>();
+
+/** The store's register index, built once per store; null when the store has no register table. */
+export function placeIndexOf(store: StaticStore): PlaceIndex | null {
+  if (!store.stopPlaces) return null;
+  const cached = indexes.get(store);
+  if (cached) return cached;
+  const fold = (s: string) => normalizeName(s);
+  const idx: PlaceIndex = { byStop: new Map(), byCode: new Map(), byMunicipality: new Map(), byGroup: new Map() };
+  for (const r of store.stopPlaces()) {
+    idx.byStop.set(r.stopId, r);
+    idx.byCode.set(r.catalogueCode, [...(idx.byCode.get(r.catalogueCode) ?? []), r.stopId]);
+    if (r.commercialGroup) idx.byGroup.set(r.commercialGroup, [...(idx.byGroup.get(r.commercialGroup) ?? []), r.stopId]);
+    if (r.municipality) {
+      // "ALICANTE/ALACANT" answers to either name.
+      for (const name of [r.municipality, ...r.municipality.split("/")]) {
+        const key = fold(name);
+        if (!key) continue;
+        const list = idx.byMunicipality.get(key) ?? [];
+        let entry = list.find((e) => e.municipality === r.municipality && e.province === r.province);
+        if (!entry) list.push((entry = { municipality: r.municipality, province: r.province, stopIds: [] }));
+        if (!entry.stopIds.includes(r.stopId)) entry.stopIds.push(r.stopId);
+        idx.byMunicipality.set(key, list);
+      }
+    }
+  }
+  indexes.set(store, idx);
+  return idx;
 }

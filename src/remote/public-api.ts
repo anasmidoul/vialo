@@ -11,6 +11,7 @@
  *   GET /stations.json?q=                  station search (resolve_stop)
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { RegionConfig } from "../config/types.js";
 import type { AppContext } from "../mcp/context.js";
 import { resolveStop } from "../stops/resolve.js";
 import { sameStationIds } from "../stops/places.js";
@@ -88,7 +89,7 @@ export function livePayload(snap: TrainSnapshot, credits: Array<{ text: string; 
 const networks = new WeakMap<object, unknown>();
 
 /** Stations (one per register code where known) and distinct timetable segments, per feed; memoized per store. */
-export function networkPayload(store: StaticStore, credits: Array<{ text: string; url: string | null }>) {
+export function networkPayload(region: RegionConfig, store: StaticStore, credits: Array<{ text: string; url: string | null }>) {
   const hit = networks.get(store);
   if (hit) return hit;
   const segs = store.distinctSegments?.() ?? [];
@@ -100,7 +101,7 @@ export function networkPayload(store: StaticStore, credits: Array<{ text: string
     if (canonical.has(id)) continue;
     const s = store.getStop(id);
     if (!s || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) continue;
-    for (const twin of sameStationIds(store, id)) canonical.set(twin, id);
+    for (const twin of sameStationIds(region, store, id)) canonical.set(twin, id);
     canonical.set(id, id);
     index.set(id, stations.length);
     stations.push({ id, name: s.name, lat: Math.round(s.lat * 1e5) / 1e5, lon: Math.round(s.lon * 1e5) / 1e5 });
@@ -147,7 +148,7 @@ export async function handlePublic(ctx: AppContext, req: IncomingMessage, res: S
     const credits = (s.region.attribution ?? []).map((a) => ({ text: a.text, url: a.url }));
     const svc = new TrainService(s.region, s.store, s.realtime, s.now);
     if (url.pathname === "/trains/live.json") return json(res, 200, livePayload(await svc.snapshot(), credits), LIVE_MAX_AGE_S);
-    if (url.pathname === "/trains/network.json") return json(res, 200, networkPayload(s.store, credits), 6 * 3600);
+    if (url.pathname === "/trains/network.json") return json(res, 200, networkPayload(s.region, s.store, credits), 6 * 3600);
     if (url.pathname === "/trains/status.json") {
       const number = (url.searchParams.get("number") ?? "").trim();
       const date = (url.searchParams.get("date") ?? "").replace(/-/g, "");
