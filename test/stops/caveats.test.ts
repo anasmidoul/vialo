@@ -41,7 +41,7 @@ describe("alerts from a non-live alert snapshot are not presented as current", (
     expect(b.alerts.length).toBeGreaterThan(0);
     expect(b.alerts.every((a) => a.snapshotCoverage !== "live")).toBe(true);
     expect(b.summary).not.toContain("alert(s) affect this stop");
-    expect(b.summary).toMatch(/\d+ alert\(s\) from a snapshot that is not current \(not verified\): /);
+    expect(b.summary).toMatch(/\d+ alert\(s\) from a snapshot that is not current \(not verified\), e\.g\. "/);
   });
 
   it("alertsNear says '(snapshot not reliable as current)' for a stale alert feed", async () => {
@@ -74,7 +74,9 @@ describe("replayed real-time data is labelled in the text", () => {
   it("stop_board, nearby and alerts summaries carry the REPLAY label", async () => {
     const d = makeDeps(store, { region: replayRegion });
     const b = await stopBoard(d, { stopId: "ROD_71802", now: NOW });
-    expect(b.summary).toMatch(/EN TIEMPO REAL \((?:[^)]*, )?from arrival prediction, timetable \d\d:\d\d\)/);
+    // A time from the arrival prediction is still the operator's live time: labelled live; the detail stays in the row.
+    expect(b.departures.some((r) => r.reasonCode === "arrival-prediction-applied" && r.dataStatus === "EN TIEMPO REAL")).toBe(true);
+    expect(b.summary).toMatch(/ · \d+ min \(\d\d:\d\d\) · EN TIEMPO REAL/);
     expect(b.summary).toMatch(/Live feed: Renfe [^\n]*\[REPLAY of recorded snapshot — not current data\]/);
     expect(b.summary).toContain(`alert(s) affect this stop or its lines ${LABEL}`);
     const n = (await nearby(d, { lat: 41.387, lon: 2.17, consent: true, now: NOW })) as NearbyResult;
@@ -110,12 +112,18 @@ describe("alert descriptions reach stop_board and service_alerts text", () => {
     expect(alertsSummary(sliceRegion, "Disruptions:", [op], NOW)).toContain('TMB: 1 alert(s), e.g. "Línia R2 tallada — Servei alternatiu per carretera entre Sant Andreu i Mollet."');
   });
 
-  it("stop_board and service_alerts quote a real Renfe description-only alert in full (314 characters, once)", async () => {
+  it("stop_board quotes a real Renfe description-only alert (314 characters) shortened, saying so; alerts[] and service_alerts keep it whole", async () => {
     const tail = "con servicios directos y con parada en las estaciones intermedias.";
     const b = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW });
+    const d = b.alerts[0]!.description!;
     expect(b.alerts[0]!.header).toBeNull();
-    expect(b.summary).toContain(`"${b.alerts[0]!.description}"`);
-    expect(b.summary.split(tail)).toHaveLength(2);
+    expect(d.length).toBe(314);
+    expect(d.endsWith(tail)).toBe(true);
+    expect(b.summary).not.toContain(tail);
+    expect(b.summary).toMatch(/"Por las obras de Adif[^"]{80,140}…" \(shortened; full text available\)/);
+    const es = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, language: "es" });
+    expect(es.summary).toContain("…\" (resumido; texto completo disponible)");
+    expect(es.alerts).toEqual(b.alerts);
     const r = (await alertsNear(makeDeps(store), { ...PDG, consent: true, now: NOW })) as AlertsResult;
     expect(r.summary).toContain(tail);
     expect(r.summary).not.toContain("shortened here");

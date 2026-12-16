@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { RegionConfig } from "../../src/config/types.js";
-import { creditsFor, sourcesUsed } from "../../src/mcp/attribution.js";
+import { creditsFor, creditsShown, feedsShown, sourcesUsed } from "../../src/mcp/attribution.js";
 import { AppContext } from "../../src/mcp/context.js";
 import { createServer } from "../../src/mcp/server.js";
 import { catalonia } from "../../src/regions/catalonia.js";
@@ -116,5 +116,29 @@ describe("attribution config is validated with the region", () => {
     expect(bad([{ id: "x", text: "Font: X.", url: null, staticFeedIds: [], realtimeOperatorIds: ["nope"] }])).toThrow(/unknown operator 'nope'/);
     expect(bad([{ id: "x", text: "Font: X." }])).toThrow(/needs a text, staticFeedIds and realtimeOperatorIds/);
     expect(() => new AppContext({ region: catalonia, dataDir: tmpdir() })).not.toThrow();
+  });
+});
+
+describe("the text's Sources line: credits for the datasets the answer shows", () => {
+  // A store with an ATM stop and route and a Renfe stop; a fetched AMB feed shows as realtimeProvenance.
+  const store = {
+    getStop: (id: string) => ({ ATM_S: { feedId: "atm" }, ROD_S: { feedId: "renfe-cercanias" } })[id] as never,
+    getRoute: (id: string) => ({ ATM_R: { feedId: "atm" } })[id] as never,
+  };
+  const ids = (c: Array<{ id: string }>) => c.map((x) => x.id);
+  const amb = { realtimeProvenance: [{ operatorId: "amb", fetchedAt: "2027-01-13T21:30:00Z" }] };
+
+  it("an ATM bus board fetched with AMB live data credits MITRAMS, ATM and AMB, not Renfe", () => {
+    const data = { stop: { stopId: "ATM_S", operatorStopIds: ["ATM_S"] }, departures: [{ routeId: "ATM_R" }], ...amb };
+    const feeds = feedsShown(store, data);
+    expect([...feeds]).toEqual(["atm"]);
+    expect(ids(creditsShown(catalonia, data, feeds))).toEqual(["mitrams", "atm", "amb"]);
+  });
+
+  it("a Renfe stop in the answer brings the Renfe credit; an echoed input id does not", () => {
+    expect(ids(creditsShown(catalonia, {}, feedsShown(store, { stop: { stopId: "ROD_S" } })))).toEqual(["renfe"]);
+    expect([...feedsShown(store, { original: { stopId: "ROD_S" }, filter: { towards: "ROD_S" } })]).toEqual([]);
+    // Unknown ids identify nothing: the caller falls back to the whole attribution.
+    expect(feedsShown(store, { stop: { stopId: "NOPE" } }).size).toBe(0);
   });
 });

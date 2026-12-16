@@ -6,20 +6,20 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { UserFacingError } from "../core/types.js";
 
-/** Picks what the text block carries after the summary (brief.ts); structuredContent is never reduced. */
-export type TextView = (structured: Record<string, unknown>) => Record<string, unknown>;
+/** What the text block carries after the summary instead of the JSON (brief.ts); structuredContent is never reduced. */
+export type TextView = (structured: Record<string, unknown>) => string;
 
 /**
  * The text block, for clients that read only text: the summary as prose, then every other field of the
  * structured result as compact JSON (the summary is not repeated inside it; structuredContent keeps it),
- * or only the fields a brief view keeps when that is shorter.
+ * or, with a brief view, the summary and the view's line (e.g. the credits) and no JSON.
  */
 export function textOf(structured: Record<string, unknown>, view?: TextView): string {
   const { summary, ...rest } = structured;
-  const full = JSON.stringify(rest);
-  const brief = view ? JSON.stringify(view(structured)) : full;
-  // A small answer (e.g. an unknown stop) is cheaper in full than with the brief view's pointer.
-  return `${typeof summary === "string" ? summary : ""}\n\n${brief.length < full.length ? brief : full}`;
+  const text = typeof summary === "string" ? summary : "";
+  if (!view) return `${text}\n\n${JSON.stringify(rest)}`;
+  const tail = view(structured);
+  return tail ? `${text}\n\n${tail}` : text;
 }
 
 export function ok(summary: string, data: Record<string, unknown>): CallToolResult {
