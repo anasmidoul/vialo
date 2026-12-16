@@ -352,6 +352,13 @@ function dayDiff(from: string, to: string): number {
   return Math.round((d(to) - d(from)) / 86400000);
 }
 
+/**
+ * Per store, per trip index: its change buffer after alighting, -1 = not looked up yet (two store lookups per trip).
+ * Kept on the store, not the planner: a planner is built per request, the store lives until it is replaced. A store
+ * serves one region, so the region's buffer rules are fixed for it.
+ */
+const bufferMemos = new WeakMap<StaticStore, Int32Array>();
+
 export class CsaPlanner implements JourneyPlanner {
   readonly name = "csa";
 
@@ -361,20 +368,17 @@ export class CsaPlanner implements JourneyPlanner {
     private readonly fetchConnections: FetchConnections = (date, from, to, opts) => store.connectionsInWindow(date, from, to, opts),
   ) {}
 
-  /** Per trip index: its change buffer, -1 = not looked up yet. Kept across plans (two store lookups per trip). */
-  private bufferMemo = new Int32Array(0);
-
   /** Change buffer after alighting trip index `t` (PlannerConfig.transferBuffers, memoized per trip). */
   private transferBufferFn(tripCount: number): number | ((t: number) => number) {
     const cfg = this.region.planner;
     const rules = (cfg.transferBuffers ?? []).map((r) => ({ re: new RegExp(r.routeIdPattern), seconds: r.seconds }));
     if (rules.length === 0) return cfg.minTransferSeconds;
-    if (this.bufferMemo.length < tripCount) {
+    let memo = bufferMemos.get(this.store);
+    if (!memo || memo.length < tripCount) {
       const grown = new Int32Array(tripCount).fill(-1);
-      grown.set(this.bufferMemo);
-      this.bufferMemo = grown;
+      if (memo) grown.set(memo);
+      bufferMemos.set(this.store, (memo = grown));
     }
-    const memo = this.bufferMemo;
     return (t: number) => {
       let v = memo[t]!;
       if (v === -1) {
