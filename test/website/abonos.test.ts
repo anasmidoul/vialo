@@ -15,7 +15,12 @@ describe("website: Abonos page", () => {
   it("says plainly that account integration is not available and depends on official integration", () => {
     expect(text).toContain("Todavía no está disponible");
     expect(text).toContain("La conexión con cuentas de T-mobilitat no está disponible y depende de una integración oficial que todavía no existe");
-    expect(abonos.match(/Pendiente de integración oficial/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(abonos.match(/Sin acceso oficial hoy/g)?.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("does not imply an integration or a partnership is underway", () => {
+    expect(text).toContain("No hay ningún acuerdo ni conversación en curso con la ATM, TMB ni ningún operador");
+    expect(text).not.toMatch(/pendiente de integración|integración en curso|en negociación|Cómo lo haremos|Así funcionará/i);
   });
 
   it("claims no endorsement or partnership", () => {
