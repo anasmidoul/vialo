@@ -13,7 +13,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.ts", "test/maintainer/record-review-evidence.ts"],
+    files: ["scripts/**/*.ts", "scripts/**/*.mts", "test/maintainer/record-review-evidence.ts"],
     rules: { "no-console": "off" },
   },
 );
