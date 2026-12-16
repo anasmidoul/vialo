@@ -47,7 +47,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t vialo:ci .
+      # The hosted runner ships Docker Hub credentials of its own; when they are rejected (401, then 429 "too many
+      # failed login attempts"), every pull fails although the base image is public. Build with an empty client
+      # config so the base image is pulled anonymously; print which registries the runner config names (no secrets).
+      - name: Build the image (anonymous base-image pull)
+        run: |
+          if [ -f "$HOME/.docker/config.json" ]; then jq -r '(.auths // {}) | keys[]' "$HOME/.docker/config.json" | sed 's/^/runner docker config names: /' || true; fi
+          mkdir -p "$RUNNER_TEMP/docker-anon"
+          DOCKER_CONFIG="$RUNNER_TEMP/docker-anon" docker build -t vialo:ci .
       - name: Unsafe config is refused (public bind without a host allowlist → exit 2)
         run: |
           set +e; docker run --rm vialo:ci; code=$?; set -e
