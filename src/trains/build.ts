@@ -166,6 +166,9 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
     // Positions from a feed that is live, or only stale (kept and marked stale); never from one in doubt.
     const vpUsable = live.vp && (live.vp.coverage === "live" || live.vp.note.reason === "stale-feed");
     if (vpUsable) {
+      // A position names the same run as the trip update for that trip id (whose day may have been corrected, see
+      // normalize.ts dayShift): one train, not two.
+      const runDay = new Map((live.tu?.coverage === "live" ? live.tu.items : []).flatMap((u) => (u.tripId && u.startDate ? [[u.tripId, u.startDate] as const] : [])));
       for (const v of live.vp!.items) {
         if (v.lat === null || v.lon === null) continue;
         const trip = v.tripId ? store.getTrip(v.tripId) : undefined;
@@ -173,7 +176,7 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
           um.vp++;
           continue;
         }
-        const a = acc(live, trip.shortName, v.startDate);
+        const a = acc(live, trip.shortName, runDay.get(trip.tripId) ?? v.startDate);
         a.tripIds.add(trip.tripId);
         a.vps.push(v);
       }

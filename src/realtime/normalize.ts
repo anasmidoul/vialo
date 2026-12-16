@@ -3,6 +3,7 @@
  * Delays: from the feed's delay field, or derived (predicted − scheduled) from a MATCHED static
  * stop_time on the resolved start date; otherwise null. Never 0 by default.
  */
+import { addDays } from "../core/time.js";
 import type { RawStopArrival, RawStructuredAlert } from "./adapters/types.js";
 import {
   parsePlatformHint,
@@ -39,6 +40,13 @@ export interface Normalized<T> {
 
 /** A derived delay beyond this is not a delay but a date/day mismatch (e.g. post-midnight trips). */
 export const MAX_PLAUSIBLE_DERIVED_DELAY_S = 6 * 3600;
+/**
+ * A published delay within 6 h of minus (or plus) one whole day is a service-day mix-up, not a delay: just after
+ * midnight Renfe Cercanías names the new day's trip for a train still on yesterday's run and publishes
+ * -86,100 s for a train 5 min late (2050J22132C1, 2026-12-17 00:04). Such updates are moved to the other day.
+ */
+const DAY_S = 86_400;
+const dayShift = (d: number | null): -1 | 0 | 1 => (d === null ? 0 : d <= -(DAY_S - MAX_PLAUSIBLE_DERIVED_DELAY_S) ? -1 : d >= DAY_S - MAX_PLAUSIBLE_DERIVED_DELAY_S ? 1 : 0);
 
 export interface NormalizeOptions {
   /** Operator-specific regex (one capture group) extracting an informal platform from vehicle labels. */
@@ -158,16 +166,20 @@ export function normalizeTripUpdates(
     }
     const res = resolver.resolveTrip(tu.trip.tripId, tu.trip.startDate, tu.timestamp ?? ref, hintsFrom(tu.stopTimeUpdates, resolver));
     stats.trip(res.ok, res.ok ? undefined : res.reason);
+    const shift = dayShift(tu.delay ?? tu.stopTimeUpdates.find((x) => x.arrival?.delay != null)?.arrival?.delay ?? null);
+    const fix = (d: number | null) => (d === null || shift === 0 ? d : d - shift * DAY_S);
+    if (shift !== 0) stats.unresolved("delay-day-shifted");
+    const stus = tu.stopTimeUpdates.map((s) => normalizeStu(s, res, resolver, stats));
     items.push({
       entityId: tu.entityId,
       rtTripId: tu.trip.tripId,
       tripId: res.ok ? res.trip.tripId : null,
       routeId: res.ok ? res.trip.routeId : null,
-      startDate: res.ok ? res.startDate : tu.trip.startDate,
+      startDate: res.ok ? (shift ? addDays(res.startDate, shift) : res.startDate) : tu.trip.startDate,
       startDateSource: res.ok ? res.startDateSource : tu.trip.startDate !== null ? "feed" : null,
       scheduleRelationship: tripSr(tu.trip.scheduleRelationship),
-      tripDelay: tu.delay,
-      stopTimeUpdates: tu.stopTimeUpdates.map((s) => normalizeStu(s, res, resolver, stats)),
+      tripDelay: fix(tu.delay),
+      stopTimeUpdates: shift ? stus.map((x) => (x.delaySource === "feed" ? { ...x, arrivalDelay: fix(x.arrivalDelay), departureDelay: fix(x.departureDelay) } : x)) : stus,
       vehicleLabel: tu.vehicleLabel,
       platformHint: parsePlatformHint(tu.vehicleLabel, opts.platformPattern ?? null),
       timestamp: tu.timestamp,

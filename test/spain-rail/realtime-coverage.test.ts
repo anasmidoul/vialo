@@ -203,3 +203,23 @@ describe("train_status on the recording: skipped stops, contradicting data, canc
     expect(rodalies.trains.every((t) => t.product === "Rodalies")).toBe(true);
   });
 });
+describe("a published delay of about minus one day is a service-day mix-up (SYNTHETIC, the 2026-12-17 00:04 pattern)", () => {
+  it("the update moves to the previous day with the delay that remains; ordinary delays are untouched", async () => {
+    const URL = "https://gtfsrt.renfe.com/trip_updates.pb";
+    const ts = SPAIN_RAIL_FETCHED_AT / 1000 - 5;
+    const bytes = {
+      [URL]: encode(
+        [
+          { id: "A", tripUpdate: { trip: { tripId: "5149X25448R2" }, delay: -86100, stopTimeUpdate: [{ stopId: "71801", arrival: { delay: -86100 } }] } },
+          { id: "B", tripUpdate: { trip: { tripId: "5149X25450R2" }, delay: 10200 } },
+        ],
+        ts,
+      ),
+    };
+    const s = await (await service(bytes, { ms: SPAIN_RAIL_FETCHED_AT })).tripUpdates("renfe-rodalies");
+    const [a, b] = s.items;
+    expect([a!.startDate, a!.tripDelay, a!.stopTimeUpdates[0]!.arrivalDelay]).toEqual(["20261215", 300, 300]);
+    expect([b!.startDate, b!.tripDelay]).toEqual(["20261216", 10200]);
+    expect(s.resolution!.unresolvedReasons["delay-day-shifted"]).toBe(1);
+  });
+});
