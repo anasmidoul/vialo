@@ -72,7 +72,9 @@ regions with `trains` config. There are no operator-specific tools.
     stops and the variants.
   - **list mode:** the trains running now, with the filters `delayed_only` (5 min or more),
     `min_delay_minutes`, `product` (product, category or line, exact), `near_stop_id` +
-    `radius_km`, and `limit` (≤ 100).
+    `radius_km`, and `limit` (≤ 100). `cancelled_only` lists instead the trains the live feeds
+    report cancelled (with their departure time; combine with `product`, not with delay or
+    position filters). Every list gives the age of its oldest live feed (`feedAgeSeconds`).
   - `language` is `es`, `ca` or `en`.
 - `resolve_stop` (national list):
   - accent-insensitive matching, aliases (Donostia, Bilbo, Lérida…), and "did you mean" for typos
@@ -108,7 +110,14 @@ Each quirk below is covered by a test on recorded snapshots (`test/spain-rail/`)
 | Stale updates after a train has finished | Shown as `finished` with a `leftover` note; the position is `stale`, never current. |
 | A Cercanías train reports a position before departure (waiting at its origin) | State `not-started`, position `reported`, note "before the scheduled departure". |
 | Cercanías train numbers repeat across one-day service ids | Only the active service of the day matches. Train numbers come from the trip id (`tripShortNamePattern`). |
-| No LD alerts feed | Only Cercanías alerts are attached. |
+| No LD alerts feed (`alerts_LD.pb` answers 404) | Only Cercanías alerts are attached. |
+| LD trip ids carry no service day; at night, bare cancellations of this morning's trains are as close to tomorrow's run (20 of 81 entries at 22:28Z) | Those entries are left out (`start-date-ambiguous`) and not counted against the 90 % match gate, which used to turn every LD delay off at night. Unknown trip ids still count. |
+| The national Cercanías file sometimes leaves a núcleo out for a minute (Madrid: 141, 82, 81, 73, 125, 127, 126, 71 entities, one sample a minute, 22:30–22:37Z) | An empty answer right after one with entries keeps the earlier snapshot, with its own timestamp, until it is `staleAfterSeconds` old (`gap:` in `corrections`). |
+| A stalled LD positions file would look like the 1 h header offset | The header is not moved when it has not advanced for longer than `staleAfterSeconds`, or disagrees with the LD trip-updates header fetched within 2 min. |
+| One trip as both a bare cancellation and an update with delay + skipped stops (AV/LD: 18035, 71852) | The update wins, in either order (overlay, boards, `train_status`). |
+| Just after midnight a Cercanías train still on yesterday's run is named by the new day's trip and published with a delay of about −1 day (−86,100 s for a train 5 min late, 2050J22132C1, 00:04 on 2026-12-17) | A delay within 6 h of ±1 day moves the update to the other service day and keeps the remainder (`delay-day-shifted`); the position of that trip id goes to the same run. |
+| Stop-level cancellations (`SKIPPED` stop updates: 15 at 22:28Z, both feeds) | `train_status` flags the stops (`skipped`), gives them no estimate and never names one as the next stop. |
+| An update still predicting a stop long passed, or a fresh position behind timetable + delay ("on time at stop 2" repeated) | Past 15 min the delay is not used (`delayConflict`, NO LIVE DATA, no estimate); with a fresh position, "at least N min late if the position is right". A position behind a delay observed further along (twin) is marked stale instead. 9 of 656 trains at 17:40Z, 4 of ~170 at 22:28Z. |
 
 Position classes in the tools:
 - **reported:** "Reported position by Renfe", never "GPS".
@@ -116,6 +125,90 @@ Position classes in the tools:
 - **stale:** old, or reported after arrival.
 
 Labels keep the usual semantics: LIVE / LIVE ESTIMATE / SCHEDULED / NO LIVE DATA, in es/ca/en.
+
+## Real-time coverage
+
+Measured on Renfe's public feeds (`gtfsrt.renfe.com`, no key) on 2026-12-16: the recorded snapshot
+(17:40:13Z, `test/fixtures/spain-rail/rt`) and live samples from 22:28Z to 23:04Z (one a minute
+22:28–22:37Z, then every few minutes; 23:04Z is 00:04 in Madrid), matched against the national store built from Renfe's
+2026-12-16 files. Counts are entities in one snapshot (17:40Z / 22:28Z).
+
+### What each feed carries
+
+| | AV/LD/MD (`*_LD.pb`) | Cercanías, every núcleo (`trip_updates.pb`, `vehicle_positions.pb`) |
+|---|---|---|
+| Header age at fetch | trip updates 4–15 s; positions 3,604–3,616 s (the known 1 h offset, corrected) | 6–17 s |
+| Trip updates | one per train: `delay` (trip level) + exactly one stop update (`arrival.delay`, `arrival.time`, `stop_id`; no `stop_sequence`, no `start_date`, no timestamp). `arrival.time` is unreliable and dropped. 264 / 82 entities | one per train: `delay` + one stop update (`arrival.delay`, `arrival.time`, `stop_id`) + `vehicle.wheelchair_accessible`; no `start_date`. 508 / 153 |
+| Delays | trip level, applied to every stop (estimates = timetable + delay, LIVE ESTIMATE) | same |
+| Cancellations | trip: bare `CANCELED` entities, 36 of 82 at 22:28Z (many from earlier that day); stop: `SKIPPED` updates (5 trains at 17:40Z) | trip: `CANCELED` (24 / 3); stop: `SKIPPED` (6 / 2 trains; 15 stop updates at 22:28Z) |
+| Vehicle positions | 217 / 44; `vehicle.id` = `label` = train number; `stop_id` on most; `current_status`; **no per-vehicle timestamp** | 490 / 151; `vehicle.id` = train number, `label` = `<line>-<number>[-PLATF.(n)]`; per-vehicle `timestamp` (within 3 s of the header); `stop_id` always |
+| Platforms | none | no standard field; an informal `PLATF.(n)` in the position label (265 of 490 / 77 of 151) |
+| Alerts | none (`alerts_LD.pb`: 404) | `alerts.pb`: 67 / 54 alerts, header 2–19 s old at every fetch (rewritten about once a minute). Spanish description only (some include Basque in the same text), no header text, cause and effect always UNKNOWN, every alert has an `active_period` start and no end (oldest start 2025-06-09). Selectors: route (338) and stop (26) at 22:28Z; one trip selector (a replacement bus) at 17:40Z. The content is maintained: 12 alerts about that day's incidents were removed between 17:40Z and 22:28Z; none changed between consecutive minutes. Every route selector resolves on the full store. |
+
+### Freshness rules (what is called live)
+
+- **Trip updates and positions:** live while the header is at most `staleAfterSeconds` old (180 s;
+  the files are rewritten every 15–60 s) and at least 90 % of trips match the timetable (entries
+  whose service day cannot be told are left out of that count). Positions older than 300 s are
+  `stale`. LD positions: header corrected by the whole-hour offset, never when it has stalled.
+- **Alerts:** live while the header is at most 600 s old (about ten times the observed rewrite
+  interval) and at least 90 % of selectors resolve. On the recorded snapshot the header was 19 s
+  old and every selector resolves (the fixture now holds the routes the alerts name), so its alerts
+  are live at the fetch time and stale 10 min later (`test/spain-rail/realtime-coverage.test.ts`).
+  Earlier answers called them "from a snapshot that is not current": the snapshot was current; the
+  fixture lacked the routes, so the reason was `low-resolution-rate`, not `stale-feed`.
+- **Never live:** OUIGO, ALSA, iryo (no open feed); AV/LD alerts (no feed).
+
+### Matrix
+
+Trains in one snapshot that join the timetable, 17:40Z / 22:28Z. Every matched trip update carried
+a delay, so "live departures" (boards, `train_status` estimates = timetable + delay) and "delays"
+have the same coverage. Freshness: the rules above for every row.
+
+| Operator · product / núcleo | Trains with a live delay | Cancellations | Positions | Platforms | Alerts |
+|---|---|---|---|---|---|
+| renfe-ld · AVE (incl. AVE Internacional) | 59 / 7 | trip 2 / 2 | 55 / 5 | – | – |
+| renfe-ld · Avlo | 7 / 4 | – | 7 / 4 | – | – |
+| renfe-ld · Avant | 15 / 2 | trip 2 / 3 | 14 / 2 | – | – |
+| renfe-ld · Alvia | 30 / 9 | – | 30 / 9 | – | – |
+| renfe-ld · Euromed | 6 / 2 | – | 6 / 2 | – | – |
+| renfe-ld · Intercity | 12 / 0 | trip 1 / 1 | 12 / 0 | – | – |
+| renfe-ld · Media Distancia | 56 / 12 | trip 14 / 8; skipped stops 4 / 0 trains | 56 / 12 | – | – |
+| renfe-ld · Media Distancia (ancho métrico) | 6 / 0 | trip 6 / 6; skipped 1 / 0 | 6 / 0 | – | – |
+| renfe-ld · Regional (incl. VRM/VRN routes) | 17 / 5 | trip 9 / 12 | 17 / 5 | – | – |
+| renfe-ld · Regional Exprés | 21 / 5 | trip 4 / 4 | 21 / 5 | – | – |
+| renfe-rodalies · 51 Rodalies de Catalunya | 132 / 33 | trip 16 / 2; skipped 5 / 1 | 148 / 34 | 30 / 9 (label) | yes (169 route selectors) |
+| renfe-cercanias-madrid · 10 Madrid | 131 / 60 (missing in some minutes) | trip 4 / 1; skipped 0 / 1 | 131 / 60 | 107 / 45 (label) | yes |
+| renfe-cercanias · 20 Asturias | 37 / 12 | – | 37 / 12 | 33 / 8 (label) | none seen |
+| renfe-cercanias · 30 Sevilla | 14 / 9 | trip 1 / 0 | 15 / 9 | 5 / 5 (label) | yes |
+| renfe-cercanias · 31 Cádiz | 12 / 3 | – | 12 / 3 | 12 / 3 (label) | none seen |
+| renfe-cercanias · 32 Málaga | 8 / 4 | – | 8 / 4 | 4 / 2 (label) | yes |
+| renfe-cercanias · 40 València | 37 / 7 | trip 1 / 0 | 38 / 7 | 14 / 1 (label) | yes |
+| renfe-cercanias · 41 Murcia/Alicante | 7 / 3 | trip 2 / 0 | 7 / 3 | 6 / 1 (label) | yes |
+| renfe-cercanias · 45 Cartagena, 46 Ferrol, 47 León | 13 / 0 | – | 13 / 0 | 8 / 0 (label) | none seen |
+| renfe-cercanias · 60 Bilbao | 38 / 12 | – | 38 / 12 | 24 / 2 (label) | yes |
+| renfe-cercanias · 61 San Sebastián | 11 / 2 | – | 11 / 2 | 4 / 1 (label) | yes |
+| renfe-cercanias · 62 Santander | 28 / 5 | – | 28 / 5 | 15 / 0 (label) | none seen |
+| renfe-cercanias · 70 Zaragoza | 3 / 0 | skipped 1 / 0 | 3 / 0 | 3 / 0 (label) | none seen |
+
+"none seen": no route selector for that núcleo in either snapshot (stop-only alerts may still name
+its stations). Last observed header timestamps (fetch at 23:04:06Z): AV/LD trip updates 23:03:56Z, LD positions
+22:03:56Z raw (the 1 h offset), Cercanías trip updates and positions 23:03:51Z, alerts 23:03:53Z. At that
+fetch (00:04 in Madrid) the Cercanías file held only 2 trains (Asturias), the LD file 33 entries.
+
+### Limitations
+
+- A delay is one number per train, applied to all its stops: no per-stop predictions, and LD
+  `arrival.time` values are not used. An update that has not followed the train, or a fresh
+  position contradicting it by more than 15 min, is not used at all.
+- The LD feed gives no service day: at night, entries for trains that also run tomorrow cannot be
+  placed and are left out (mostly cancellations of trains that ran that morning).
+- Platforms: only the informal Cercanías label (not shown by `train_status`); nothing for AV/LD/MD.
+- Alerts: Cercanías only, untyped, Spanish, no end times; they are valid as long as Renfe keeps
+  them in the feed.
+- A núcleo missing from one snapshot is bridged for at most 180 s; longer, it reads as no live data.
+- One day of measurements (one daytime snapshot, about an hour of night samples): the counts are
+  observations, not guarantees.
 
 ## No map, no public JSON
 
