@@ -43,7 +43,14 @@ export interface StopCandidate {
    * (additive) One entry per publisher of this pole, first the matched one: Catalan operators share
    * stop codes, so one physical stop can have several stop ids (e.g. AMB_000286 + TMB_2.286.693860).
    */
-  operatorStops: Array<{ stopId: string; operatorId: string | null; operatorName: string | null; lines: string[] }>;
+  operatorStops: Array<{
+    stopId: string;
+    operatorId: string | null;
+    operatorName: string | null;
+    lines: string[];
+    /** (additive) Only when this stop id's lines belong to several operators (e.g. Renfe AV/LD/MD and Rodalies at one ROD_ station): each operator's lines. */
+    lineGroups?: Array<{ operatorName: string | null; lines: string[] }>;
+  }>;
   matchedBy: "stop-id" | "stop-code" | "name";
   /** For ambiguous results: how far this candidate is from the first one (helps a human pick). */
   distanceHint: string | null;

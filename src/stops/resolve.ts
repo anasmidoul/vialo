@@ -77,7 +77,18 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
     // Last resort, only for stations listed by an access-data feed (stopAccess "expose"): the operator of their entrances.
     const viaEntrances = () => entranceOperator(region, store, s.stopId);
     const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, s.stopId, store) ?? (routes.length === 0 ? viaEntrances() : null);
-    return { stopId: s.stopId, operatorId: op?.id ?? null, operatorName: op?.name ?? agencyLabel(routes), lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))] };
+    const operatorName = op?.name ?? agencyLabel(routes);
+    const lines = [...new Set(routes.map((r) => r.shortName ?? r.routeId))];
+    // One station id can carry several operators' lines (national Renfe files: AV/LD/MD and Cercanías under ROD_).
+    const groups = new Map<string, { operatorName: string | null; lines: Set<string> }>();
+    for (const r of routes) {
+      const o = operatorOf(region, r.routeId, store);
+      const key = o?.id ?? "";
+      if (!groups.has(key)) groups.set(key, { operatorName: o?.name ?? operatorName, lines: new Set() });
+      groups.get(key)!.lines.add(r.shortName ?? r.routeId);
+    }
+    const lineGroups = groups.size > 1 ? [...groups.values()].map((g) => ({ operatorName: g.operatorName, lines: [...g.lines] })) : undefined;
+    return { stopId: s.stopId, operatorId: op?.id ?? null, operatorName, lines, ...(lineGroups ? { lineGroups } : {}) };
   };
   const out = [...groups.values()].map(({ station, matched, poles }): StopCandidate => {
     const platformIds = stopFamily(region, store, station);
@@ -139,10 +150,13 @@ const accessText = (a: StopAccess) => {
 };
 
 const ids = (c: StopCandidate) => c.operatorStops.map((o) => o.stopId).join(" + ");
-const describe = (c: StopCandidate) =>
-  `${c.name} [${ids(c)}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${c.operatorStops
-    .map((o) => `${o.operatorName ?? "unknown operator"}${o.lines.length ? `: ${o.lines.join(", ")}` : ": no lines in the timetable"}`)
-    .join("; ")}${c.access ? accessText(c.access) : ""}`;
+const opLines = (name: string | null, lines: string[]) => `${name ?? "unknown operator"}${lines.length ? `: ${lines.join(", ")}` : ": no lines in the timetable"}`;
+const describe = (c: StopCandidate) => {
+  // A copy without lines and without an operator (e.g. ATM's AVE_ station once its trains are read from Renfe's file) says nothing.
+  const shown = c.operatorStops.filter((o, _, all) => o.lines.length || o.operatorName || !all.some((x) => x.lines.length));
+  const parts = shown.flatMap((o) => (o.lineGroups ?? [o]).map((g) => opLines(g.operatorName, g.lines)));
+  return `${c.name} [${ids(c)}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${parts.join("; ")}${c.access ? accessText(c.access) : ""}`;
+};
 
 function result(
   status: ResolveStopResult["status"],
