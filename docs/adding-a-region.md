@@ -97,6 +97,9 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
     there is no live data).
 - **`realtimeFeeds`:**
   - adapter name, transport, auth (secrets only from env vars), TTL and staleness.
+  - auth kinds: `none`, `query` (values as query parameters), `header` (one header), and `login`
+    (credential sets the adapter exchanges for a session token, as EMT MobilityLabs needs; any one
+    complete set is enough, `optional` values are added when present). `login` is real-time only.
   - `vehicleLabelPlatformPattern` (optional): a regex with one capture group that pulls an
     informal platform hint out of vehicle labels. It is operator-specific and non-standard.
     Absent = no hint.

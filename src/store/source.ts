@@ -149,6 +149,8 @@ function applyAuth(url: string, auth: AuthConfig): { url: string; headers: Recor
     }
     return { url: u.toString(), headers };
   }
+  // A session-token login is an adapter's job (real-time); no static source uses one.
+  if (auth.kind === "login") return null;
   const v = process.env[auth.envVar];
   if (!v) return null;
   headers[auth.header] = `${auth.prefix ?? ""}${v}`;

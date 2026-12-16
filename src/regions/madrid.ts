@@ -190,6 +190,32 @@ export const madrid: RegionConfig = {
       sourceLabel: "EMT Madrid GTFS-RT ServiceAlerts (openapi.emtmadrid.es)",
       replayFilePrefix: "emt_alerts_",
     },
+    {
+      id: "emt-arrivals",
+      operatorId: "emt-madrid",
+      kind: "stop-arrivals",
+      // UNVERIFIED (no real keyed response yet): its answers are never shown as live. See docs/emt-credentials.md.
+      adapter: "emt-arrivals",
+      transport: { kind: "rest", baseUrl: "https://openapi.emtmadrid.es" },
+      auth: {
+        kind: "login",
+        sets: [
+          [
+            { name: "email", envVar: "EMT_EMAIL" },
+            { name: "password", envVar: "EMT_PASSWORD" },
+          ],
+          [
+            { name: "XClientId", envVar: "EMT_CLIENT_ID" },
+            { name: "passKey", envVar: "EMT_PASS_KEY" },
+          ],
+        ],
+        optional: [{ name: "XApiKey", envVar: "EMT_API_KEY" }],
+      },
+      ttlSeconds: 20,
+      staleAfterSeconds: 120,
+      sourceLabel: "EMT Madrid MobilityLabs bus arrivals (openapi.emtmadrid.es; source: EMT)",
+      stopIdPrefixes: ["EMT_"],
+    },
   ],
 
   operators: [
@@ -218,22 +244,23 @@ export const madrid: RegionConfig = {
       id: "emt-madrid",
       name: "EMT Madrid buses (EMT)",
       staticIdPrefixes: ["EMT_"],
-      realtimeFeedIds: ["emt-alerts"],
+      realtimeFeedIds: ["emt-alerts", "emt-arrivals"],
       resolution: {
-        // Alerts name lines (route_id) only; their stop ids are empty.
+        // Alerts name lines (route_id) only; their stop ids are empty. Arrivals are keyed by stop code, which equals
+        // stop_id for all 4,943 EMT stops (2026-12-15 GTFS); the match is limited to EMT's own stops (feed stopIdPrefixes).
         tripIdPrefix: null,
         stopIdPrefix: "EMT_",
-        stopMatchByCode: false,
+        stopMatchByCode: true,
         delaySemantics: "delay-field",
         strategy:
-          "Alerts: route join, static route id = 'EMT_' + RT route_id (EMT's own GTFS ingested under EMT_); EMT alerts name lines only (empty stop ids are ignored). No trip-level real-time: EMT publishes no open GTFS-RT TripUpdates.",
+          "Alerts: route join, static route id = 'EMT_' + RT route_id (EMT's own GTFS ingested under EMT_); EMT alerts name lines only (empty stop ids are ignored). Arrivals (MobilityLabs, keyed): stop-level only, by stop code (= EMT stop_id) among EMT stops, lines by short name; the response format is unverified, so they are never shown as live. No trip-level real-time: EMT publishes no open GTFS-RT TripUpdates.",
         routeIdPrefix: "EMT_",
         rtScope: null,
         minResolutionRate: 0.9,
       },
       purchaseChannel: { label: "EMT Madrid / tarjeta transporte público", url: "https://www.emtmadrid.es" },
       noRealtimeReason:
-        "EMT Madrid: timetable times are nominal (EMT runs by frequency). Live service alerts come from EMT's open feed. Live bus arrival predictions need an EMT MobilityLabs key on the server and are not enabled, so departures are scheduled-only.",
+        "EMT Madrid: timetable times are nominal (EMT runs by frequency). Live service alerts come from EMT's open feed. Live bus arrival predictions need EMT MobilityLabs credentials on the server, and their format has not yet been verified against real responses, so they are never shown as live: departures are scheduled-only.",
     },
     {
       id: "crtm-interurbanos",

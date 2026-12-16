@@ -35,10 +35,12 @@ export interface ResolvedAuth {
   missing: string[];
   /** All env var names this auth uses. */
   envVars: string[];
+  /** kind "login": the first complete credential set (name → value), plus optional values present; else null. */
+  login?: Record<string, string> | null;
 }
 
 export function resolveAuth(auth: AuthConfig, env: Record<string, string | undefined>): ResolvedAuth {
-  const out: ResolvedAuth = { query: [], headers: {}, missing: [], envVars: [] };
+  const out: ResolvedAuth = { query: [], headers: {}, missing: [], envVars: [], login: null };
   if (auth.kind === "query") {
     for (const p of auth.params) {
       out.envVars.push(p.envVar);
@@ -51,6 +53,16 @@ export function resolveAuth(auth: AuthConfig, env: Record<string, string | undef
     const v = env[auth.envVar];
     if (v === undefined || v.trim() === "") out.missing.push(auth.envVar);
     else out.headers[auth.header] = `${auth.prefix ?? ""}${v.trim()}`;
+  } else if (auth.kind === "login") {
+    const val = (envVar: string) => env[envVar]?.trim() || null;
+    for (const p of [...auth.sets.flat(), ...(auth.optional ?? [])]) if (!out.envVars.includes(p.envVar)) out.envVars.push(p.envVar);
+    const set = auth.sets.find((s) => s.length > 0 && s.every((p) => val(p.envVar) !== null));
+    if (set) {
+      out.login = Object.fromEntries([...set, ...(auth.optional ?? [])].flatMap((p) => (val(p.envVar) !== null ? [[p.name, val(p.envVar)!]] : [])));
+    } else {
+      // Reported as missing: the first set's unset variables (names only).
+      out.missing = (auth.sets[0] ?? []).filter((p) => val(p.envVar) === null).map((p) => p.envVar);
+    }
   }
   return out;
 }
@@ -83,10 +95,14 @@ export interface FetchBytesOptions {
   headers?: Record<string, string>;
   /** The URL or headers carry credentials: redirects are refused, so a key is never sent to another URL. */
   credentialed?: boolean;
+  /** Default GET. */
+  method?: "GET" | "POST";
+  /** Request body (POST). */
+  body?: string;
 }
 
 /** True if the resolved auth puts anything (query parameters or headers) on the request. */
-export const carriesCredentials = (auth: ResolvedAuth): boolean => auth.query.length > 0 || Object.keys(auth.headers).length > 0;
+export const carriesCredentials = (auth: ResolvedAuth): boolean => auth.query.length > 0 || Object.keys(auth.headers).length > 0 || (auth.login ?? null) !== null;
 
 /** GET a URL into memory, aborting on timeout or once maxBytes is exceeded. */
 export async function fetchBytes(fetchImpl: FetchLike, url: string, opts: FetchBytesOptions = {}): Promise<Uint8Array> {
@@ -112,7 +128,13 @@ export async function fetchBytes(fetchImpl: FetchLike, url: string, opts: FetchB
   try {
     let res: Response;
     try {
-      res = await fetchImpl(url, { signal: controller.signal, headers: opts.headers, redirect: opts.credentialed || headerAuth ? "error" : "follow" });
+      res = await fetchImpl(url, {
+        signal: controller.signal,
+        headers: opts.headers,
+        redirect: opts.credentialed || headerAuth ? "error" : "follow",
+        ...(opts.method ? { method: opts.method } : {}),
+        ...(opts.body !== undefined ? { body: opts.body } : {}),
+      });
     } catch (e) {
       throw failed(e);
     }

@@ -12,7 +12,13 @@ export type AuthConfig =
   /** Values appended as query parameters, e.g. TMB `app_id`/`app_key`. */
   | { kind: "query"; params: Array<{ name: string; envVar: string }> }
   /** Value sent as an HTTP header. */
-  | { kind: "header"; header: string; envVar: string; prefix?: string };
+  | { kind: "header"; header: string; envVar: string; prefix?: string }
+  /**
+   * Credentials the feed's adapter exchanges for a session token (e.g. a login endpoint), never sent to data
+   * endpoints as such. Any one complete set is enough (first complete set wins); `optional` values are added
+   * when present. Real-time feeds only: a static source with this kind is not fetched.
+   */
+  | { kind: "login"; sets: Array<Array<{ name: string; envVar: string }>>; optional?: Array<{ name: string; envVar: string }> };
 
 /** Where a static GTFS bundle comes from. */
 export type StaticSource =

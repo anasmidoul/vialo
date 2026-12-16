@@ -41,6 +41,7 @@
     "release:check": "tsx scripts/release-check.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",
     "coverage:geo": "tsx scripts/geo-coverage.ts",
+    "verify:emt": "tsx --env-file-if-exists=.env scripts/verify-emt.ts",
     "verify:tmb": "tsx --env-file-if-exists=.env scripts/verify-tmb.ts",
     "verify:tram": "tsx --env-file-if-exists=.env scripts/verify-tram.ts",
     "ingest": "tsx --env-file-if-exists=.env scripts/ingest.ts",
