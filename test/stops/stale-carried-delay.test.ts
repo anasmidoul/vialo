@@ -61,8 +61,12 @@ function deps(updates: Update[], now = NOW) {
   return makeDeps(store, { now, fetch });
 }
 
-async function row(updates: Update[], tripId: string, now = NOW) {
-  const b = await stopBoard(deps(updates, now), { stopId: BOARD, now, limit: 100 });
+async function board(updates: Update[], now = NOW, extra: { prefer?: "live" | "next"; language?: string } = {}) {
+  return stopBoard(deps(updates, now), { stopId: BOARD, now, limit: 100, ...extra });
+}
+
+async function row(updates: Update[], tripId: string, now = NOW, extra: { prefer?: "live" | "next"; language?: string } = {}) {
+  const b = await board(updates, now, extra);
   const r = b.departures.find((d) => d.tripId === tripId);
   expect(r, `${tripId} on the board`).toBeDefined();
   return { r: r!, summary: b.summary };
@@ -88,7 +92,7 @@ describe("a carried-forward update whose stop time is long past is not a live es
     const { r, summary } = await row([{ ...STALE, withTime }, AHEAD, RECENT], "ROD_5144V28552R2");
     expect(r).toMatchObject({ status: "scheduled-only", reasonCode: "carried-update-outdated", dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null, delaySeconds: null, propagatedFrom: null });
     expect(r.statusReason).toMatch(/earlier stop \(sequence 2\) .*14 min ago/);
-    expect(summary).toMatch(/^- R2 → Barcelona Sant Andreu · 9 min \(21:55\) · SIN DATOS EN TIEMPO REAL$/m);
+    expect(summary).toMatch(/^- R2 → Barcelona Sant Andreu · 9 min \(21:55\) · SIN DATOS EN TIEMPO REAL \(last live update is outdated\)$/m);
     expect(summary).toContain("Not live: Renfe R2 (the feed's update for the trip names a stop it passed long ago)");
   });
 });
@@ -125,3 +129,62 @@ describe("valid carried-forward updates are unchanged (regression)", () => {
     expect(r).toMatchObject({ status: "live-propagated", delaySeconds: 0 });
   });
 });
+
+/**
+ * A late train whose last update is outdated stays listed until its timetable time plus that last reported delay
+ * (the old delay decides only how long it is listed), always as SIN DATOS EN TIEMPO REAL, never as a time or a delay.
+ * ROD_5144V28552R2 reported 8 min late at stop 2 (21:31 + 8 = 21:39, outdated from 21:44); this board's stop at 21:55.
+ */
+describe("an outdated late train stays listed until timetable + last delay, without live data", () => {
+  const LATE: Update = { ...STALE, delay: 8 * 60 };
+  const t = (hhmm: string) => at(hhmm);
+
+  it("genuinely delayed train, stale update, timetable time passed: listed as SIN DATOS with the reason on the row", async () => {
+    const { r, summary } = await row([LATE, AHEAD, RECENT], "ROD_5144V28552R2", t("22:00"));
+    expect(r).toMatchObject({ status: "scheduled-only", reasonCode: "carried-update-outdated", dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null, liveLocal: null, delaySeconds: null, delaySource: null, propagatedFrom: null });
+    expect(r.statusReason).toContain("Its timetable time has passed; it stays listed while it may still be running late.");
+    expect(summary).toMatch(/^- R2 → Barcelona Sant Andreu · scheduled 21:55 \(passed\) · SIN DATOS EN TIEMPO REAL \(last live update is outdated; it may still be running late\)$/m);
+  });
+
+  it("the same row in Spanish and Catalan", async () => {
+    expect((await board([LATE, AHEAD, RECENT], t("22:00"), { language: "es" })).summary).toMatch(
+      /^- R2 → Barcelona Sant Andreu · hora programada 21:55 \(ya pasó\) · SIN DATOS EN TIEMPO REAL \(la última actualización en tiempo real está desfasada; puede que aún pase con retraso\)$/m,
+    );
+    expect((await board([LATE, AHEAD, RECENT], t("22:00"), { language: "ca" })).summary).toMatch(
+      /^- R2 → Barcelona Sant Andreu · hora programada 21:55 \(ja ha passat\) · SENSE DADES EN TEMPS REAL \(l'última actualització en temps real està desfasada; potser encara arriba tard\)$/m,
+    );
+  });
+
+  it("still within its timetable time: listed at its timetable time, SIN DATOS, never at timetable + delay", async () => {
+    const { r, summary } = await row([LATE, AHEAD, RECENT], "ROD_5144V28552R2", t("21:50"));
+    expect(r).toMatchObject({ reasonCode: "carried-update-outdated", dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null, delaySeconds: null, minutes: 5 });
+    expect(summary).toMatch(/^- R2 → Barcelona Sant Andreu · 5 min \(21:55\) · SIN DATOS EN TIEMPO REAL \(last live update is outdated\)$/m);
+    expect(summary).not.toMatch(/22:03|8 min late/);
+  });
+
+  it("timetable + last delay passed: no longer listed", async () => {
+    const b = await board([LATE, AHEAD, RECENT], t("22:03") + 1);
+    expect(b.departures.find((d) => d.tripId === "ROD_5144V28552R2")).toBeUndefined();
+    // Up to that second it is listed.
+    expect((await board([LATE, AHEAD, RECENT], t("22:03"))).departures.some((d) => d.tripId === "ROD_5144V28552R2")).toBe(true);
+  });
+
+  it("an outdated 'on time' update keeps nothing listed after the timetable time", async () => {
+    const b = await board([STALE, AHEAD, RECENT], t("21:55") + 60);
+    expect(b.departures.find((d) => d.tripId === "ROD_5144V28552R2")).toBeUndefined();
+  });
+
+  it("the stale update is never a live arrival estimate: not the 'next live' answer, no predicted time, no delay text", async () => {
+    // ROD_5144V25478R2 has a fresh prediction at this very stop (seq 12, 22:41 + 1 min): the real next live train.
+    const FRESH: Update = { trip: "5144V25478R2", stopId: "71802", scheduled: "22:41", delay: 60 };
+    const b = await board([LATE, AHEAD, RECENT, FRESH], t("22:00"), { prefer: "live" });
+    const r = b.departures.find((d) => d.tripId === "ROD_5144V28552R2")!;
+    expect(r).toMatchObject({ liveTime: null, delaySeconds: null, dataStatus: "SIN DATOS EN TIEMPO REAL" });
+    const next = b.summary.split("\n").find((l) => l.startsWith("Next live: "));
+    expect(next).toMatch(/^Next live: R2 → .* · 42 min \(22:42\) · EN TIEMPO REAL/);
+    expect(b.summary).toMatch(/^Earlier, no live prediction: .*scheduled 21:55 \(passed\) · SIN DATOS EN TIEMPO REAL/m);
+    expect(b.summary).not.toMatch(/22:03|8 min late|ESTIMACIÓN EN VIVO \(8 min/);
+    expect(b.perOperator.find((o) => o.operatorId === "renfe-rodalies")!.counts["scheduled-only"]).toBeGreaterThan(0);
+  });
+});
+

@@ -24,7 +24,10 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
   Rodalies trains 6–21 min after that stop's time (2026-12-16), while none of 1,479 Madrid Cercanías updates named a stop
   more than 5 min past. Only trip updates without their own `timestamp` are checked (Renfe and AMB send none); a
   timestamped one has passed the per-trip `trip-update-stale` check. An update whose time cannot be worked out is
-  carried forward as before.
+  carried forward as before. Such a row says "last live update is outdated" on its own line. When the outdated update
+  reported a delay, the row stays listed after its timetable time until timetable + that delay, shown as "scheduled HH:MM
+  (passed)" with "it may still be running late"; the old delay decides only how long the row is listed and is never shown
+  as a time or a delay (`liveTime` and `delaySeconds` stay null, and it is never the "Next live" answer).
 - `canceled` (trip CANCELED/DELETED), `canceled-at-this-stop` (stop SKIPPED).
 - `scheduled-only` + `reasonCode`: `no-update-for-trip` (cites the measured live share for the route type), `update-for-later-stops-only`, `carried-update-outdated`,
   the snapshot's reason when the feed is not live (`stale-feed`, `low-resolution-rate`, `fetch-failed`, `offline`…), `missing-credentials`,

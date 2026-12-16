@@ -22,13 +22,13 @@ beforeAll(async () => {
   store = (await buildMadridFixtureStore()).store;
 }, 120_000);
 
-const deps = (fetch: typeof globalThis.fetch): StopsDeps => ({ store, region: madrid, realtime: new RealtimeService(madrid, store, { fetch, env: {}, now: () => NOW * 1000 }) });
+const deps = (fetch: typeof globalThis.fetch, now = NOW): StopsDeps => ({ store, region: madrid, realtime: new RealtimeService(madrid, store, { fetch, env: {}, now: () => now * 1000 }) });
 
 /** SYNTHETIC Renfe-shaped feed: one arrival update per trip at its 2nd stop, plus the trip-level delay. */
-function feed(updates: Array<{ trip: string; stopId: string; scheduled: string; delay: number }>): typeof globalThis.fetch {
+function feed(updates: Array<{ trip: string; stopId: string; scheduled: string; delay: number }>, now = NOW): typeof globalThis.fetch {
   const body = T.FeedMessage.encode(
     T.FeedMessage.fromObject({
-      header: { gtfsRealtimeVersion: "2.0", timestamp: NOW - 20 },
+      header: { gtfsRealtimeVersion: "2.0", timestamp: now - 20 },
       entity: updates.map((u) => ({
         id: `TUUPDATE_${u.trip}`,
         tripUpdate: { trip: { tripId: u.trip, scheduleRelationship: 0 }, stopTimeUpdate: [{ stopId: u.stopId, arrival: { delay: u.delay, time: at(u.scheduled) + u.delay } }], delay: u.delay },
@@ -65,5 +65,17 @@ describe("Madrid Cercanías and the outdated carried-update guard", () => {
     const stale = (await stopBoard(d, { stopId: "REN_37001", now: NOW, limit: 100 })).departures.find((r) => r.tripId === "REN_1044V20523C4b");
     expect(recent).toMatchObject({ status: "live-propagated", dataStatus: "ESTIMACIÓN EN VIVO", delaySeconds: 0 });
     expect(stale).toMatchObject({ status: "scheduled-only", reasonCode: "carried-update-outdated", dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null });
+  });
+
+  it("synthetic: an outdated late Cercanías train stays listed until timetable + last delay, as SIN DATOS only", async () => {
+    // REN_1044V20523C4b reported 6 min late at stop 2 (21:37 + 6 = 21:43); board stop REN_37001 (seq 5) at 21:46.
+    const late = [{ trip: "1044V20523C4b", stopId: "37011", scheduled: "21:37", delay: 6 * 60 }];
+    const at2150 = at("21:50");
+    const b = await stopBoard(deps(feed(late, at2150), at2150), { stopId: "REN_37001", now: at2150, limit: 100 });
+    expect(b.departures.find((r) => r.tripId === "REN_1044V20523C4b")).toMatchObject({ reasonCode: "carried-update-outdated", dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null, delaySeconds: null });
+    expect(b.summary).toMatch(/ · scheduled 21:46 \(passed\) · SIN DATOS EN TIEMPO REAL \(last live update is outdated; it may still be running late\)$/m);
+    const after = at("21:52") + 1;
+    const gone = await stopBoard(deps(feed(late, after), after), { stopId: "REN_37001", now: after, limit: 100 });
+    expect(gone.departures.find((r) => r.tripId === "REN_1044V20523C4b")).toBeUndefined();
   });
 });

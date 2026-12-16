@@ -14,6 +14,11 @@ export interface BoardPhrases {
   late: (min: number) => string;
   early: (min: number) => string;
   atEarlierStop: (delay: string) => string;
+  /** A row whose last live update is outdated (carried-update-outdated): said on the row itself. */
+  outdatedUpdate: string;
+  /** Such a row kept after its timetable time (it may still be running late): "scheduled HH:MM (passed)". */
+  scheduledPassed: (hhmm: string) => string;
+  outdatedMayBeLate: string;
   via: (name: string, hhmm: string) => string;
   there: (hhmm: string) => string;
   platformChanged: (stopId: string) => string;
@@ -68,6 +73,9 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   late: (m) => `${m} min late`,
   early: (m) => `${m} min early`,
   atEarlierStop: (d) => `${d} at an earlier stop`,
+  outdatedUpdate: "last live update is outdated",
+  scheduledPassed: (t) => `scheduled ${t} (passed)`,
+  outdatedMayBeLate: "last live update is outdated; it may still be running late",
   via: (n, t) => ` (via ${n} ${t})`,
   there: (t) => ` (there ${t})`,
   platformChanged: (id) => ` — platform changed (now ${id})`,
@@ -161,6 +169,9 @@ const SPANISH: BoardPhrases = {
   late: (m) => `${m} min de retraso`,
   early: (m) => `${m} min de adelanto`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "la última actualización en tiempo real está desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ya pasó)`,
+  outdatedMayBeLate: "la última actualización en tiempo real está desfasada; puede que aún pase con retraso",
   via: (n, t) => ` (pasa por ${n} a las ${t})`,
   there: (t) => ` (allí a las ${t})`,
   platformChanged: (id) => ` — cambio de andén (ahora ${id})`,
@@ -244,6 +255,9 @@ const CATALAN: BoardPhrases = {
   late: (m) => `${m} min de retard`,
   early: (m) => `${m} min d'avançament`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "l'última actualització en temps real està desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ja ha passat)`,
+  outdatedMayBeLate: "l'última actualització en temps real està desfasada; potser encara arriba tard",
   via: (n, t) => ` (passa per ${n} a les ${t})`,
   there: (t) => ` (allà a les ${t})`,
   platformChanged: (id) => ` — canvi d'andana (ara ${id})`,

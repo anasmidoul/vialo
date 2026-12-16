@@ -193,6 +193,8 @@ type Classified = Pick<BoardRow, "status" | "reasonCode" | "statusReason" | "del
   liveEpoch: number | null;
   /** Predicted platform stop id when the feed moved the departure to another platform of the station. */
   newPlatform?: string | null;
+  /** carried-update-outdated only: listed until this time (timetable + last reported delay); never a predicted time. */
+  listedUntil?: number;
 };
 
 const serves = (u: RtStopTimeUpdate) => u.scheduleRelationship === "SCHEDULED" || u.scheduleRelationship === "UNSCHEDULED";
@@ -285,11 +287,14 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   // An outdated stop update is not replaced by the trip-level delay: Renfe sends both in the same report.
   const passedAgo = earlier && tu.timestamp === null ? now - (predictedAt(ctx, d, earlier) ?? now) : 0;
   if (passedAgo > CARRIED_UPDATE_MAX_AGE_SECONDS) {
+    // The old delay only keeps a late train listed past its timetable time; it is never shown as a time or a delay.
+    const lastDelay = delayOf(earlier!)!;
     return {
       ...none,
       status: "scheduled-only",
       reasonCode: "carried-update-outdated",
-      statusReason: `${ol.op.name}'s feed still reports this trip at an earlier stop (sequence ${earlier!.stopSequence}) whose predicted time was ${Math.round(passedAgo / 60)} min ago: an outdated update, not carried forward as live.`,
+      statusReason: `${ol.op.name}'s feed still reports this trip at an earlier stop (sequence ${earlier!.stopSequence}) whose predicted time was ${Math.round(passedAgo / 60)} min ago: an outdated update, not carried forward as live.${lastDelay > 0 && schedEpoch < now ? " Its timetable time has passed; it stays listed while it may still be running late." : ""}`,
+      ...(lastDelay > 0 ? { listedUntil: schedEpoch + lastDelay } : {}),
     };
   }
   const carried = earlier ? delayOf(earlier)! : tu.tripDelay;
@@ -418,7 +423,7 @@ export async function boardCore(
     if (epoch > end) continue;
     const c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
     const effective = c.liveEpoch ?? epoch;
-    if (effective < now) continue;
+    if (effective < now && !(c.listedUntil !== undefined && c.listedUntil >= now)) continue;
     const via = wantPlace !== null ? viaOf(d) : undefined;
     if (via === null) continue;
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);
@@ -612,7 +617,11 @@ export function boardSummary(
     // Timetable time, reason codes and exact seconds stay in the row.
     const delayMin = r.delaySeconds !== null ? Math.round(Math.abs(r.delaySeconds) / 60) : 0;
     const late = r.delaySeconds !== null && Math.abs(r.delaySeconds) >= 60 ? (r.delaySeconds > 0 ? P.late(delayMin) : P.early(delayMin)) : null;
-    const detail = !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
+    const outdated = r.reasonCode === "carried-update-outdated";
+    const passed = outdated && Date.parse(r.scheduledTime) / 1000 < now;
+    const detail = outdated
+      ? ` (${passed ? P.outdatedMayBeLate : P.outdatedUpdate})`
+      : !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
     const platform = r.platformChanged ? P.platformChanged(r.livePlatformStopId ?? "") : "";
     items.push({
       epoch: Date.parse(r.liveTime ?? r.scheduledTime) / 1000,
@@ -620,7 +629,9 @@ export function boardSummary(
       line: r.routeShortName ?? r.routeId,
       text: canceled
         ? `${line} · ${r.scheduledLocal} · ${r.status === "canceled" ? P.canceled : P.notHere}`
-        : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
+        : passed
+          ? `${line}${via} · ${P.scheduledPassed(r.scheduledLocal)} · ${L(r.dataStatus)}${detail}`
+          : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
       row: r,
     });
   }
