@@ -3,8 +3,9 @@
 Question: can Vialo, with the rider's consent, connect to their TMB Tickets account (`tickets.tmb.cat`, section "Soportes T-mobilitat") and read their real T-mobilitat data, read-only?
 
 Research date: 16 Dec 2026. Method:
-- the public page and its public JavaScript bundles (the code every visitor's browser downloads);
-- public help pages and TMB's published conditions.
+- the public page and all 95 public JavaScript files it loads (the main bundle and 94 lazy-loaded chunks: the code every visitor's browser downloads);
+- TMB's public developer portal pages;
+- public help pages, TMB's published conditions and privacy policy.
 
 What was not done:
 - no login;
@@ -12,7 +13,9 @@ What was not done:
 - no sign-in or registration request to TMB's identity server;
 - no transaction, and no contact with anyone.
 
-Field names below come from the frontend code. The responses themselves were not seen.
+Field names below come from the frontend code. The responses themselves were not seen. Section 3 separates what the frontend code shows from what TMB has documented: TMB has documented none of it.
+
+**Correction (16 Dec 2026).** The first version of this report said per-title expiry and remaining trips were "not found in the frontend code". That was wrong: it had read only the main bundle and four chunks. The lazy-loaded chunk that renders each title on the supports page (`782.*.js`) reads and shows a title's own expiry date, its remaining units or balance, and its recharges. Section 3 and the comparison in section 5 are corrected; the verdict does not change.
 
 Follows [the read-only connection research](t-mobilitat-read-only-connection.md), which found that TMB runs a Keycloak OIDC server but found no account API. **This route changes that part of the finding:** a TMB account API that returns a rider's T-mobilitat supports and titles does exist, behind TMB's OIDC tokens. What has not changed is that nothing authorises Vialo to use it.
 
@@ -67,8 +70,12 @@ Findings:
 | How does login work? | OpenID Connect through `keycloak-js`: authorization code flow with PKCE S256, silent SSO on load, token refresh | Bundle config `keycloak:{url:"https://auth.tmb.cat/auth",realm:"tmb",clientId:"tickets"}`; `onLoad:"check-sso"`, `silentCheckSsoRedirectUri`; keycloak-js defaults to `pkceMethod "S256"` |
 | Same identity provider as TMB? | Yes: realm `tmb` at `auth.tmb.cat`, the realm whose discovery document was read earlier | Same issuer |
 | Same account as TMB App? | Same TMB account (JoTMBé) per TMB's help pages. Same realm for the app: likely, not confirmed (app internals not examined) | [TMB App FAQ](https://www.tmb.cat/ca/barcelona/tmb-app-t-mobilitat/centre-ajuda-tmb-app/faq) |
-| OAuth for external applications? | No third-party client is offered: no documentation, developer programme or consent scope for account data. Keycloak's registration endpoint is advertised but its policy is unknown, and it was not tried | Discovery document; [developer tools page](https://tmb.cat/en/tmb-app-and-other-apps/tools-for-developers) offers transport data APIs |
+| OAuth for external applications? | No third-party client is offered: no documentation, developer programme or consent scope for account data. Keycloak's registration endpoint is advertised, as Keycloak does by default, but no document invites its use or states its policy, and it was not tried | Discovery document; [developer tools page](https://tmb.cat/en/tmb-app-and-other-apps/tools-for-developers) offers transport data APIs |
+| What does TMB's developer portal register? | Applications that get **app_id / app_key** pairs for the "TMB API". Its licence covers "static data of the public transport service in GTFS format and real-time data supplied through the TMB API" only, and its documentation lists "API v1" only. These are application keys for transport data, not delegation of a rider's account | [Portal terms](https://developer.tmb.cat/docs/terms-conditions) |
+| A user-facing way to authorize a third party? | None. "People I manage" (`customer/authorized`) covers dependants inside TMB's system, not applications | Bundle |
 | Account APIs after login? | Yes, for TMB's own frontend: `api.tmb.cat/v3/ecommerceresidents/v2/…` with the rider's bearer token | Bundle: interceptor adds `Authorization: Bearer` to every `api.tmb.cat/v3` call (`bearerExcludedUrls: ["^((?!://api.tmb.cat/v3).)*$", …]`) |
+
+Inference, labelled as such: the portal's FAQ names 3scale (Red Hat's API manager), which can secure an API with OpenID Connect through Keycloak and create a Keycloak client per developer application. If TMB ever offered the account API as a product in its portal, that would be the natural registration path. Nothing shows TMB has done or plans this.
 
 Other observations from the bundle:
 
@@ -85,43 +92,67 @@ All of these are **internal frontend (backend-for-frontend) endpoints of TMB's w
 | Endpoint (base `api.tmb.cat/v3/ecommerceresidents/v2/`) | Method | Used for | Access |
 |---|---|---|---|
 | `tmobilitat/mediums?equipmentCode=…&includeProfiles=true&includeUnderAge=true` | GET | The supports page: every support of the rider and their dependants | Rider's bearer token (client `tickets`) |
-| `tmobilitat/mediums/medium/{id}`, `…/searchByProduct/{code}`, `…/defaultMediumProductCode` | GET | One support; supports holding a given title | Same |
+| `tmobilitat/mediums/medium/{id}`, `…/searchByProduct/{code}`, `…/defaultMediumProductCode`, `…/mediumRequest/{id}` | GET | One support; supports holding a given title; status of a support request | Same |
 | `tmobilitat/mediums/medium/{id}/block`, `/unblock`, `/pin`, `/sendPin`, `/linkProfile`, `/unlinkProfile`, `…/product/{code}/block` | POST | Changes: block, unblock, PIN, link or unlink a fare profile | Same. **Write operations: out of scope** |
-| `tmobilitat/customer`, `tmobilitat/customer/{id}?includeProfilesIncludingExpired=…`, `customer/customers`, `customer/authorized`, `customer/profileHistory` | GET | T-mobilitat customer, fare profiles (current and expired), people the rider manages, profile history | Same |
+| `tmobilitat/customer`, `tmobilitat/customer/{id}?includeProfilesIncludingExpired=…`, `customer/customers`, `customer/authorized`, `customer/medium/{id}`, `customer/profileHistory` | GET | T-mobilitat customer, fare profiles (current and expired), people the rider manages, the customer behind a support, profile history | Same |
+| `atm/subsidizedRegister` | GET | ATM certification for subsidised profiles | Same |
 | `tmobilitat/customer/…PICA`, `linkCustomerAndTransferProfileToTMobilitat`, `verifyByMail`, `verifyByPin…`, `underAgeCustomer/unlink` | POST | Account creation, linking, identity checks, profiles | Same. **Write: out of scope** |
 | `tmobilitat/customerRequest/…`, `customerRequest/statusHistory/{id}` | GET / POST | The rider's requests (profiles, data changes) and their status | Same |
-| `sell-service/orders`, `sell-service/ordersPendingPayment` | GET | Shopping and recharge history; invoices are requested and downloaded from here | Same |
+| `sell-service/orders`, `sell-service/ordersPendingPayment`, `sell-service/order/{code}`, `…/existTMobilitatCompleteInvoice`, `sell-service/order/invoice/{id}/document/` | GET | Shopping and recharge history; one order; invoice status and PDF | Same |
 | `/v3/jotmbe/clients/v1/customer` (and `/billing-data`) | GET | TMB account profile, billing data | Same |
 | `/v1/ecommerceresidents/v2/business-parameters/…`, `technical-parameters/…`, `translation/…` | GET | Catalogue, prices, settings, UI text | Public gateway keys embedded in the site |
 
 ## 3. Account data the supports section shows
 
-The supports page makes one read, `GET tmobilitat/mediums` with profiles and minors included. It needs no transaction. From the code, a signed-in rider sees the following for each support:
+The supports page makes one read, `GET tmobilitat/mediums` with profiles and minors included. It needs no transaction.
 
-| Data | Field (frontend) | Shown |
+### What is observed and what is documented
+
+| Source | What it establishes | Status |
 |---|---|---|
-| Card or phone support, its serial number | `serialNumber`, `mobile`, `format` (e.g. PVC ATM T-16, AMB T-metropolitana) | Yes |
-| Support status | `applicationList[0].mediadataStatus`: NOT_ACTIVATED, ACTIVATED, CANCELED, BLOCKED, INSTANTIATED, UNKNOWN; `canceled` | Yes |
-| Blocked, by whom, blacklist date | `blocked`, `blockType` (system or customer), `blacklistDate` | Yes |
-| Support expiry | `endValidate` | Yes |
-| Titles loaded on the support | `applicationList[0].productInstanceList[].productCode`, named from the public catalogue | Yes |
-| The title currently in use | `titlePositionInUse` | Yes |
-| Fare profiles on the support, with validity | `profiles[]`: `profileCode`, `agencyId`, `startValidity`, `endValidity` | Yes |
-| Dependants' supports | `includeUnderAge=true` | Yes |
-| Language, accessibility setting | `locale`, `sensorialAidType` | Yes |
+| TMB Tickets frontend code (main bundle and chunks, including `782.*.js`) | The endpoints and field names below, and how the site interprets them | **Observed**: TMB's implementation, can change without notice |
+| A real API response | Date formats, time zone, which fields are present for which titles | **Not seen**: no call was made |
+| A published API contract or schema from TMB | Anything a third party could rely on | **None exists** |
+| TMB's public help pages | The rules only: each title's validity regime; a duplicate keeps "the number of trips and the validity left" ([guide](https://www.tmb.cat/ca/atencio-al-client/guia-usuari/com-fer-servir-t-mobilitat)) | Documented, no schema |
 
-Elsewhere in the signed-in area:
+Everything in the tables below is in the first row: observed frontend fields, not a contract.
 
-- **Orders** (purchases and recharges): order code, date, quantity, zone, price, refund status, and invoice request and download.
-- **T-mobilitat customer:** profiles, including expired ones, profile history, people managed, request status.
-- **TMB account profile.**
+### Fields the frontend reads
+
+| Object | Fields (frontend) |
+|---|---|
+| Support | `serialNumber`, `mobile`, `format` (e.g. PVC ATM T-16, AMB T-metropolitana), `canceled`, `endValidate` (support expiry), `profiles[]`. Under `applicationList[0]`: `mediadataStatus` (NOT_ACTIVATED, ACTIVATED, CANCELED, BLOCKED, INSTANTIATED, UNKNOWN), `blocked`, `blockType` (system or customer), `blacklistDate`, `locale`, `sensorialAidType`, `titlePositionInUse`, `productInstanceList[]` |
+| Title on a support (`productInstanceList[]`) | `productCode` (named from the public catalogue), `instanceStatus` (UNKNOWN, ACTIVE, AVAILABLE), `blockType`, `regularizedAmount` (restitution balance), `productContRechargeList[]` |
+| One load of a title (`productContRechargeList[]`) | `reloadDate`; `instanceProduct`: `startValidateDate`, `endValidateDate`, `remainingUnits`, `validationCounter`, `rechargeable` |
+| Fare profile | `profileCode`, `agencyId`, `startValidity`, `endValidity` |
+| Dependants | Their supports come in the same read (`includeUnderAge=true`) |
+| Order | `orderCode`, `orderDatetime`, `paymentStatus`, `productAmount`, `discountAmount`, `finalAmount`, `refunded`, `productsDescription`, `items[]` (`productDescription`, `productType`, `productZoneNumber`, `quantity`, `supportSerialNumber`, `refunded`), `customerInvoices[]` (`invoiceNumber`, `invoiceType`) |
+
+The T-mobilitat customer record (name, document, contact, birthday, profiles, manager) and the TMB account profile are also read elsewhere in the signed-in area. Abonos needs none of that personal data.
+
+### Three different expiry dates
+
+The frontend keeps these apart; none is derived from another, and Vialo must not derive one from another either.
+
+| Date | Field (frontend) | How the site uses it |
+|---|---|---|
+| Support (card) expiry | `endValidate` on the support | Support validity |
+| **Title expiry** | `instanceProduct.endValidateDate` of the latest entry in `productContRechargeList` by `reloadDate` | Shown as the title's expiration date (dd/MM/yyyy). The code treats the title as spent once `endValidateDate` plus one day has passed, so it is the **last valid day** |
+| Title start | `instanceProduct.startValidateDate` | Progress bar of a time-based title |
+| Fare profile validity | `startValidity` / `endValidity` on the profile | Profile list, "about to expire" warnings |
+
+Other title data the site shows:
+
+- **Remaining trips or balance:** `instanceProduct.remainingUnits`, with a progress bar for titles counted in units; `regularizedAmount` as a restitution balance.
+- **Title states:** in use, spent (no units left, or past its last valid day), pending initialization, pending charge, pending recharge, cancelled, empty.
+- **Pending initialization:** a time-based title loaded but not yet validated. Its validity starts at the first validation, so it has no expiry date yet. A reminder must not invent one.
 
 Not found in the frontend code:
 
-- **Remaining trips or balance per title, and an expiry date per title.** The code only lists titles by product code. TMB says a duplicate keeps "the number of trips and the validity left" ([guide](https://www.tmb.cat/ca/atencio-al-client/guia-usuari/com-fer-servir-t-mobilitat)), so the central system has these. The API response might carry them, but this website does not display them.
-- **Validation (trip) history.** No endpoint for it in this site.
+- **Validation (trip) history** beyond `validationCounter`. No endpoint for it in this site.
+- **Any export or "share with an app" feature.**
 
-This list is what TMB's frontend reads. The response may hold more fields; that cannot be known without calling the API, which was not done.
+Unconfirmed until a real response is seen under an authorised integration: date formats and time zone, whether every title carries `productContRechargeList`, and how trip-based titles without an end date appear.
 
 ## 4. Feasibility of each mechanism
 
@@ -133,7 +164,8 @@ This list is what TMB's frontend reads. The response may hold more fields; that 
 | Reusing TMB's client `tickets` or the keys in the bundle | RESTRICTED | Impersonates TMB's site. Keycloak only redirects to the client's registered URIs anyway |
 | Rider pastes a session token, or Vialo drives their browser | RESTRICTED | Handing session credentials to a third party; TMB's account terms forbid passing credentials to unauthorised third parties ([terms](https://www.tmb.cat/es/terminos-y-condiciones-cuenta-tmb)) |
 | Rider's password | RESTRICTED | Same terms, and never acceptable for Vialo |
-| Other read-only routes (invoice emails, files exported by the rider) | Possible, but not "without manual entry" | The rider could forward the order email TMB sends, or upload an invoice. Both are explicitly out of the goal |
+| GDPR right of access and portability (GDPR arts. 15 and 20) | Exists, manual | Per TMB's [privacy policy](https://www.tmb.cat/es/politica-de-privacidad), the rider writes to TMB's data protection officer, who answers within two months. A one-off copy, not a live feed |
+| Other read-only routes (invoice emails, files exported by the rider) | Possible, but not "without manual entry" | The rider could forward the order email TMB sends, or upload an invoice. An order carries the title, zone and support serial, but not the title's expiry or remaining trips. Both are out of the goal |
 
 ## 5. Comparison of channels
 
@@ -142,7 +174,7 @@ This list is what TMB's frontend reads. The response may hold more fields; that 
 | Supports and serial numbers | Yes | Yes | Yes | None |
 | Support status, blocks, support expiry | Yes | Yes (TMB help) | Yes | None |
 | Titles loaded, title in use | Yes | Yes | Yes | None |
-| Per-title validity and remaining trips | Not in the web code | Likely (the app reads the card by NFC); not confirmed | Yes (account and card) | None |
+| Per-title expiry and remaining trips | Yes: title expiry `endValidateDate`, `remainingUnits` (chunk `782`) | Likely (the app reads the card by NFC); not confirmed | Yes (account and card) | None |
 | Fare profiles and their validity | Yes | Yes | Yes | None |
 | Dependants | Yes | Yes | Yes ("people I manage") | None |
 | Purchase and recharge history, invoices | Yes, TMB channel purchases | Yes | Yes, invoices | None |
@@ -155,10 +187,10 @@ Compared with the previous investigation:
 | | Before | Now |
 |---|---|---|
 | Account API | NOT FOUND | Found: TMB exposes a rider's T-mobilitat supports, titles and profiles to its own website, through a standard OIDC-secured API. That API is TMB's internal one, not offered to third parties |
-| What a Vialo integration would need | Two parties to build something new: a consent scope and an API | Mainly authorization on parts that already exist: a client registration, a scope and gateway permission at TMB, plus ATM's consent to share. The fields Abonos needs most are already in the response: supports, titles, title in use, support expiry, profile validity, orders |
+| What a Vialo integration would need | Two parties to build something new: a consent scope and an API | Mainly authorization on parts that already exist: a client registration, a scope and gateway permission at TMB, plus ATM's consent to share. Every field Abonos needs is already read by TMB's frontend: supports, titles, title in use, support expiry, **title expiry and remaining trips**, profile validity, orders |
 | Verdict | NO today, CONDITIONAL | Still NO today. The condition is now specific and smaller |
 
-Per-title expiry and remaining trips, which reminders would want, were not seen in this API's frontend use. A future integration would have to confirm them with TMB.
+A future integration would still have to confirm the fields with TMB: they are observed, not documented.
 
 ## 6. The simplest architecture, if TMB grants the authorization
 
@@ -172,26 +204,29 @@ Shown only because the mechanism is clear. Nothing here may be built until a rea
           scope e.g. "tmobilitat.read" (consent screen shows exactly what is read)
                            │ code → tokens (server side; refresh token encrypted at rest)
                            ▼
-          TmbAccountProvider (read-only adapter): GET tmobilitat/mediums, GET tmobilitat/customer,
-          GET sell-service/orders — nothing else, enforced by the scope and by the adapter
-                           │
+          A provider implementing AccountProvider (src/abonos/account.ts), read-only:
+          GET tmobilitat/mediums (and the customer's profiles) — nothing else, enforced by
+          the scope and by the adapter; dates converted to the last valid local day
+                           │  AccountSnapshot: supports, titles, profiles, each date with its field
                            ▼
-          Abonos: supports and titles view; reminders created from real dates
-          with dateSource "verified-account" (e.g. support expiry endValidate, profile endValidity)
+          AccountReminderSync (src/reminders/sync.ts): reminders "verified-account" for the
+          support expiry (endValidate), the title expiry (endValidateDate of the latest recharge)
+          and the profile expiry (endValidity), moved on recharge, ended when gone
 ```
 
 What it needs:
 
 - a stateful deployment with a small database for linked accounts;
-- the AccountProvider port already designed in [the Abonos architecture](../abonos/architecture.md);
-- the existing reminders.
+- a provider behind the read-only `AccountProvider` port, which exists and is tested with fictional data only ([Abonos architecture](../abonos/architecture.md), [reminders](../abonos/reminders.md));
+- the existing reminders and their account sync, which already handle recharges, spent titles and titles pending initialization.
 
 Revoking happens at TMB, or through a Vialo "disconnect" that deletes the tokens. No password ever reaches Vialo.
 
 ## Sources
 
-- `https://tickets.tmb.cat/es/soportes-t-mobilitat` and its bundles (`main.*.js` and the lazy chunks for supports, shopping history and account), read 16 Dec 2026.
+- `https://tickets.tmb.cat/es/soportes-t-mobilitat` and all 95 of its JavaScript files (`main.*.js` and 94 lazy chunks; the title card is `782.8c3aabd31f88188f.js`), read 16 Dec 2026.
 - `https://auth.tmb.cat/auth/realms/tmb/.well-known/openid-configuration` (see the [previous report](t-mobilitat-read-only-connection.md)).
 - [TMB App FAQ](https://www.tmb.cat/ca/barcelona/tmb-app-t-mobilitat/centre-ajuda-tmb-app/faq); [How to use T-mobilitat](https://www.tmb.cat/ca/atencio-al-client/guia-usuari/com-fer-servir-t-mobilitat).
 - [TMB account terms](https://www.tmb.cat/es/terminos-y-condiciones-cuenta-tmb); [General purchase conditions](https://www.tmb.cat/es/condiciones-generales-compra) (order history and invoices in TMB Tickets and TMB App).
-- [Tools for developers](https://tmb.cat/en/tmb-app-and-other-apps/tools-for-developers) (TMB's public APIs: transport data).
+- [Tools for developers](https://tmb.cat/en/tmb-app-and-other-apps/tools-for-developers) (TMB's public APIs: transport data); [developer portal terms](https://developer.tmb.cat/docs/terms-conditions) and [FAQ](https://developer.tmb.cat/docs/faq).
+- [TMB privacy policy](https://www.tmb.cat/es/politica-de-privacidad) (GDPR rights, data protection officer).
