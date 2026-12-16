@@ -40,6 +40,10 @@ describe("stop_board on Renfe live data", () => {
     expect(ave).toHaveLength(1);
     expect(ave[0]).toMatchObject({ scheduledLocal: "18:55", liveLocal: "18:59", status: "live" });
     expect(r.text.match(/AVE → Madrid/g)).toHaveLength(1);
+    // R1 25666: only a trip-level delay in the feed, so no stop is named for it; R2 25450: +14 min at stop 2.
+    expect(rows(r.s, "ROD_5149X25666R1")[0]).toMatchObject({ delaySource: "feed-trip-delay", propagatedFrom: null });
+    expect(r.text).toContain("R1 → L'Hospitalet de Llobregat · <1 min (18:41) · ESTIMACIÓN EN VIVO (22 min late)\n");
+    expect(r.text).toContain("R2 → Sant Celoni · 4 min (18:45) · ESTIMACIÓN EN VIVO (14 min late at an earlier stop)");
   });
 
   it("a train the feed reports both CANCELED and running with skipped stops: running here, as train_status says", async () => {

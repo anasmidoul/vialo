@@ -647,7 +647,7 @@ export function boardSummary(
     // Timetable time, reason codes and exact seconds stay in the row.
     const delayMin = r.delaySeconds !== null ? Math.round(Math.abs(r.delaySeconds) / 60) : 0;
     const late = r.delaySeconds !== null && Math.abs(r.delaySeconds) >= 60 ? (r.delaySeconds > 0 ? P.late(delayMin) : P.early(delayMin)) : null;
-    const detail = !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
+    const detail = !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${r.propagatedFrom ? P.atEarlierStop(late) : late})` : ""; // a trip-level delay names no stop
     const platform = r.platformChanged ? P.platformChanged(r.livePlatformStopId ?? "") : "";
     // The same train under another line or to another destination (train twins), e.g. a regional past the terminus.
     const other = (r.alsoRunsAs ?? []).filter((a) => a.destination !== r.destination || a.routeShortName !== r.routeShortName);
