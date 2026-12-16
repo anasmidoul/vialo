@@ -1,0 +1,10 @@
+stop_id,stop_code,stop_name,stop_lat,stop_lon,location_type,parent_station,wheelchair_boarding
+est_4_9904,9904,PLAZA DE CASTILLA,40.4669,-3.6891,1,,0
+est_90_9914,,MONCLOA,40.435,-3.7195,1,,1
+est_90_9958,,SOL,40.4168,-3.7033,1,,0
+acc_4_9901_1,,Puerta del Sol (ascensor de prueba),40.417,-3.703,2,est_90_9958,1
+acc_4_9901_2,,Calle de prueba,40.4168,-3.7035,2,est_90_9958,2
+acc_4_9902_3,,Acceso de prueba A,40.4166,-3.7036,2,est_90_9958,1
+acc_4_9903_4,,Moncloa (acceso de prueba),40.4351,-3.7196,2,est_90_9914,2
+acc_4_9904_5,,Plaza de Castilla (acceso de prueba),40.467,-3.689,2,est_4_9904,0
+acc_4_9904_6,,Paseo de prueba,40.4668,-3.6893,2,est_4_9904,0

@@ -25,6 +25,8 @@ export interface BoardPhrases {
   noDeparture: (line: string | undefined, towards: string | undefined, window: number, timetableNote: boolean) => string;
   lineNotHere: (line: string, linesHere: string) => string;
   noLinesInTimetable: string;
+  /** A station listed for its access data only: the operator has no usable timetable here. */
+  noTimetable: (operators: string) => string;
   canceledLater: (list: string) => string;
   notLive: (list: string) => string;
   liveFeed: (list: string) => string;
@@ -76,6 +78,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
   noLinesInTimetable: "none in the timetable",
+  noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so no departures can be listed here (station and entrance information only).`,
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
   notLive: (list) => `Not live: ${list}.`,
   liveFeed: (list) => `Live feed: ${list}.`,
@@ -166,6 +169,7 @@ const SPANISH: BoardPhrases = {
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
   noLinesInTimetable: "ninguna en el horario",
+  noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que aquí no se pueden mostrar salidas (solo información de la estación y sus accesos).`,
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
   notLive: (list) => `Sin tiempo real: ${list}.`,
   liveFeed: (list) => `Datos en tiempo real: ${list}.`,
@@ -246,6 +250,7 @@ const CATALAN: BoardPhrases = {
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
   noLinesInTimetable: "cap a l'horari",
+  noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que aquí no es poden mostrar sortides (només informació de l'estació i els seus accessos).`,
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,
   notLive: (list) => `Sense temps real: ${list}.`,
   liveFeed: (list) => `Dades en temps real: ${list}.`,

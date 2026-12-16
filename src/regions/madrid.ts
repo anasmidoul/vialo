@@ -6,7 +6,8 @@ import coverageBaseline from "./madrid.coverage-baseline.json" with { type: "jso
  * Sources, licences and the measurements behind each choice: docs/madrid.md (re-validated 2026-12-16).
  *
  * Not here, on purpose:
- * - Metro de Madrid trips: CRTM's Metro GTFS expired on 2025-05-27 (Line 3 has no trips); never synthesized.
+ * - Metro de Madrid trips: CRTM's Metro GTFS (version 20250527) expired on 2026-05-27 (Line 3 has no trips); never
+ *   synthesized. Its stations and entrances come from CRTM's current ArcGIS layer instead (feed crtm-metro-stations).
  * - CRTM's copy of Cercanías: Renfe's own feed is used (it joins Renfe real-time).
  * - EMT Fuenlabrada: its licence is unresolved (docs/madrid.md).
  * - Fares: every CRTM fare file is empty and there is no GTFS-Fares v2.
@@ -107,6 +108,21 @@ export const madrid: RegionConfig = {
       excludeAgencyIds: [],
       hasFares: false,
       filterRationale: null,
+    },
+    {
+      // Stops only: stations and entrances generated from CRTM's open ArcGIS layer M4_Red by
+      // src/regions/madrid-metro-stations.ts (the Vercel build runs it before ingest). No trips: see the header.
+      id: "crtm-metro-stations",
+      description:
+        "Metro de Madrid stations and entrances, stops only (generated from CRTM ArcGIS M4_Red: run `npx tsx src/regions/madrid-metro-stations.ts <dir>` and set TRANSIT_MCP_MADRID_METRO_STATIONS_PATH)",
+      sources: [{ kind: "local-env", envVar: "TRANSIT_MCP_MADRID_METRO_STATIONS_PATH" }],
+      idPrefix: null,
+      trimFields: true,
+      includeRouteIdPattern: null,
+      excludeAgencyIds: [],
+      hasFares: false,
+      filterRationale: null,
+      stopAccess: "expose",
     },
     {
       id: "emt",
@@ -292,6 +308,17 @@ export const madrid: RegionConfig = {
       purchaseChannel: { label: "Tarjeta transporte público (CRTM)", url: "https://www.crtm.es" },
       noRealtimeReason: "Metro Ligero and Tranvía de Parla: timetable only. No open real-time source.",
     },
+    {
+      id: "metro-madrid",
+      name: "Metro de Madrid",
+      // Stations and entrances only (feed crtm-metro-stations); the prefixes of CRTM's Metro GTFS, so a valid one fits.
+      staticIdPrefixes: ["4__", "par_4_", "est_4_", "acc_4_"],
+      realtimeFeedIds: [],
+      resolution: null,
+      purchaseChannel: { label: "Tarjeta transporte público (CRTM)", url: "https://www.metromadrid.es" },
+      noRealtimeReason:
+        "Metro de Madrid: no valid timetable and no open real-time data. CRTM's Metro GTFS expired on 2026-05-27 and has not been republished, so Metro has no departures and no journey legs here; stations and entrances (with static step-free information) come from CRTM's open network data.",
+    },
   ],
 
   fares: null,
@@ -314,7 +341,7 @@ export const madrid: RegionConfig = {
       id: "crtm",
       text: "Powered by CRTM (www.crtm.es) — datos explotados (procesados).",
       url: CRTM_LICENCE,
-      staticFeedIds: ["crtm-interurbanos", "crtm-urbanos", "crtm-metro-ligero"],
+      staticFeedIds: ["crtm-interurbanos", "crtm-urbanos", "crtm-metro-ligero", "crtm-metro-stations"],
       realtimeOperatorIds: [],
     },
     {

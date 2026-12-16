@@ -554,7 +554,7 @@ export function boardSummary(
   notes: string[],
   unlocated: StopAlert[] = [],
   alertFeeds: Array<Pick<OperatorAlerts, "name" | "coverage" | "reason" | "provenance" | "alerts">> = [],
-  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage } = {},
+  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage; noTimetableOperators?: string[] } = {},
 ): string {
   const P = boardPhrases(opts.language);
   const L = (d: DataStatus) => P.labels[d];
@@ -670,7 +670,7 @@ export function boardSummary(
   ];
 
   const head: string[] = [];
-  if (shown.length === 0) {
+  if (shown.length === 0 && !opts.noTimetableOperators?.length) {
     const f = opts.filter ?? {};
     const linesHere = (): string => {
       const by = new Map<string, Set<string>>();
@@ -757,6 +757,7 @@ export function boardSummary(
   const closing = [...tail, ...status, ...parts].join(" ");
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
+    ...(opts.noTimetableOperators?.length ? [P.noTimetable(opts.noTimetableOperators.join(", "))] : []),
     ...notes,
     ...head,
     ...answer,
@@ -803,7 +804,11 @@ export async function stopBoard(
   const cov = await ctx.coverages(perOperator);
   const ages = feedAges(core, cov.realtimeProvenance);
   const expired = expiredNote(deps.region, deps.store, stopOperatorIds(deps.region, deps.store, stop), args.now);
-  const notes = expired ? [expired] : [];
+  // A station known only from an access-data feed (no line serves it): say why there are no departures.
+  const accessOnly = core.routes.size === 0 ? accessOnlyOperators(deps.region, deps.store, family) : [];
+  const shownNotes = expired ? [expired] : [];
+  // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
+  const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
   return {
     status: "ok",
     ...cov,
@@ -815,13 +820,26 @@ export async function stopBoard(
     alerts,
     ...(unlocatedAlerts.length ? { unlocatedAlerts } : {}),
     notes,
-    summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, notes, unlocatedAlerts, opAlerts, {
+    summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, shownNotes, unlocatedAlerts, opAlerts, {
       // Three departures unless the caller asked for a number.
       shown: args.limit ?? 3,
       filter,
       windowMinutes,
       ...(args.prefer ? { prefer: args.prefer } : {}),
       ...(args.language ? { language: args.language } : {}),
+      ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name) } : {}),
     }),
   };
+}
+
+/** Operators (by stop id prefix) of a stop family that comes from a stopAccess "expose" feed; [] otherwise. */
+function accessOnlyOperators(region: StopsDeps["region"], store: StopsDeps["store"], family: StopRow[]): OperatorConfig[] {
+  const exposing = new Set((region.staticFeeds ?? []).filter((f) => f.stopAccess === "expose").map((f) => f.id));
+  if (!family.some((s) => exposing.has(s.feedId))) return [];
+  const ops = new Map<string, OperatorConfig>();
+  for (const s of family) {
+    const op = operatorOf(region, s.stopId, store);
+    if (op) ops.set(op.id, op);
+  }
+  return [...ops.values()];
 }

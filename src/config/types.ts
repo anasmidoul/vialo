@@ -60,6 +60,12 @@ export interface StaticFeedConfig {
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.
    */
   scheduleKind?: "exact" | "headway-band";
+  /**
+   * "expose": resolve_stop lists the entrances (location_type 2) this feed publishes under a station, and this feed's
+   * wheelchair_boarding values, as static data. Default: not shown (a feed's accessibility codes are shown only when
+   * the region has checked what they mean). Read when answering; no re-ingest.
+   */
+  stopAccess?: "expose";
 }
 
 export type RealtimeFeedKind = "trip-updates" | "alerts" | "vehicle-positions" | "stop-arrivals";

@@ -86,6 +86,7 @@ export const HOT_QUERIES = {
   stopByIdx: `SELECT ${STOP_COLS} FROM stops WHERE stop_idx = ?`,
   stopsByCode: `SELECT ${STOP_COLS} FROM stops WHERE stop_code = ? ORDER BY stop_id`,
   childStops: `SELECT ${STOP_COLS} FROM stops WHERE parent_station = ? ORDER BY stop_id`,
+  wheelchair: "SELECT wheelchair_boarding AS w FROM stops WHERE stop_id = ?",
   nearby: `SELECT s.stop_idx, s.stop_id, s.stop_code, s.name, s.lat, s.lon, s.location_type, s.parent_station, s.feed_id, s.n_routes
     FROM stops_rtree r JOIN stops s ON s.stop_idx = r.id
     WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ?`,
@@ -255,6 +256,15 @@ export class SqliteStore implements StaticStore {
 
   childStops(parentStopId: string): StopRow[] {
     return (this.stmts.childStops.all(parentStopId) as StopDbRow[]).map(toStop);
+  }
+
+  wheelchairBoarding(stopIds: string[]): Map<string, number | null> {
+    const out = new Map<string, number | null>();
+    for (const id of stopIds) {
+      const r = this.stmts.wheelchair.get(id) as { w: number | null } | undefined;
+      if (r) out.set(id, r.w);
+    }
+    return out;
   }
 
   // --- routes / trips ---

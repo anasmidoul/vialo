@@ -45,7 +45,7 @@ as published, and none of them is a stop repeated in a row.
 
 ### Interchanges
 
-Metro is not in the data (the Metro timetable expired on 2025-05-27). Interchanges therefore rest on walking links
+Metro has no timetable in the data (CRTM's Metro GTFS, version 20250527, expired on 2026-05-27). Interchanges therefore rest on walking links
 between the bus and Cercanías stops. The links below were measured between stops served by at least one line, within
 350 m of the hub; values are the shortest walking time between two operators' stops.
 
@@ -75,3 +75,74 @@ differ from straight-line distance.
 
   In GTFS, `2` means "not accessible". That is implausible for most of the network and is not confirmed by CRTM, so
   the value is stored as published but not presented as an accessibility fact. Renfe publishes `1` and `2`.
+
+## Metro de Madrid: stations and entrances only (decision of 2026-12-16)
+
+**No Metro timetable, no Metro departures, no Metro journey legs.** CRTM's Metro GTFS (version `20250527`) has a
+calendar that ended on 2026-05-27, and its Line 3 has no trips. It has not been republished, so it is not ingested.
+No Metro trip is ever generated from headways or station order.
+
+What riders get instead, chosen among the three options of the plan:
+
+- **A. Chosen.** A stops-only feed built from CRTM's current open ArcGIS layer `M4_Red`, edited 2026-12-14.
+- **B. Rejected.** Stops from the expired file would be stale.
+- **C. Not needed.** Deferring was unnecessary because A fits the existing architecture.
+
+| Part | Where |
+|---|---|
+| Generator (strict: unexpected data fails the run and the Vercel build) | `src/regions/madrid-metro-stations.ts` |
+| Feed | `crtm-metro-stations`, local source `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`. `scripts/vercel-build.sh` generates it before the Madrid ingest. |
+| Operator | `metro-madrid` (prefixes of CRTM's Metro GTFS: `4__`, `par_4_`, `est_4_`, `acc_4_`) |
+| Rider-facing | `resolve_stop` (`access` field and one summary line); `stop_board` says why there are no departures (es/en/ca) |
+
+Real output on 2026-12-16:
+- 277 stations, of which 13 are interchanges (`est_90_<code>`).
+- 802 entrances.
+- 2 placeholder records skipped (no name, no line, no entrance) and counted.
+- 9 interchange stations were already in the interurban feed. Ingest kept those rows, for example
+  "Intercambiador de Moncloa" with its bus lines.
+
+### Ids and accessibility
+
+Ids follow CRTM's GTFS scheme:
+
+| Element | Id |
+|---|---|
+| Station | `est_4_<n>` (`IDESTACION` "4_<n>") |
+| Member of interchange `<c>` (`MODOINTERCAMBIADOR` 90) | `est_90_<c>` |
+| Entrance | `acc_<IDACCESO>` |
+
+518 of the 520 entrances in the expired GTFS have the same parent under this rule. Platforms are left out, because no
+trip uses them.
+
+CRTM publishes no code list for the accessibility fields. They are read as follows, and shown only as static data:
+the text says it does not tell whether lifts or escalators work now.
+
+| Field | Code | Shown as |
+|---|---|---|
+| Station `GRADOACCESIBILIDAD` | T | accessible (1) |
+| | N | not accessible (2) |
+| | P | partial: no single answer (0) |
+| Entrance `ACCESOMINUSVALIDOS` | S | step-free (1) |
+| | N | not step-free (2) |
+| | A | step-free (1). Undocumented: read as a lift entrance, because 190 of the 191 A entrances are named "Ascensor …" by CRTM. |
+| | R, empty | no information (0). Undocumented, 3 + 1 entrances. |
+
+Totals: 211 entrances are listed as step-free, 587 as not, and 4 without information.
+
+### Not carried
+
+- **Lines per station.** `LINEAS` is published, but lines come from trips in this architecture, and Metro has no trips.
+  Stations therefore show "no lines in the timetable". A topology-only line field is deferred.
+- **Entrance opening hours** (`HORAAPERTURA`/`HORACIERRE`). GTFS has no field for them, and a new table was not worth
+  it.
+- **Live lift or escalator status.** No open source exists.
+
+### When CRTM republishes a valid Metro GTFS
+
+1. Add a static feed for it, with source `https://www.arcgis.com/sharing/rest/content/items/5c7f2951962540d69ffe8f640d94c246/data`
+   and no `idPrefix`.
+2. Remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`. If CRTM's own `wheelchair_boarding`
+   values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
+3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
+4. Re-check the 90% join and the calendar before enabling it.

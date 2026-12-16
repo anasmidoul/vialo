@@ -5,7 +5,8 @@
  * independent "instances", concurrently, and through the Vercel handler exactly as api/mcp.js builds it.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer as createHttp, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -230,14 +231,31 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(deploymentDefaults({ TRANSIT_MCP_REGION: "demo-region" })).toEqual({});
   });
 
-  it("vercel.json builds the region named by TRANSIT_MCP_REGION, Catalonia when unset", () => {
-    const cfg = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../vercel.json"), "utf8")) as { buildCommand: string };
-    expect(cfg.buildCommand).toContain("--region ${TRANSIT_MCP_REGION:-catalonia}");
-    const sh = (env: Record<string, string>) =>
-      execFileSync("sh", ["-c", 'echo "--region ${TRANSIT_MCP_REGION:-catalonia}"'], { env: { PATH: process.env.PATH ?? "", ...env }, encoding: "utf8" }).trim();
-    expect(sh({})).toBe("--region catalonia");
-    expect(sh({ TRANSIT_MCP_REGION: "" })).toBe("--region catalonia");
-    expect(sh({ TRANSIT_MCP_REGION: "madrid" })).toBe("--region madrid");
+  it("vercel.json builds the region named by TRANSIT_MCP_REGION, Catalonia when unset (Madrid first generates its Metro stations)", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+    const cfg = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as { buildCommand: string };
+    expect(cfg.buildCommand).toBe("sh scripts/vercel-build.sh");
+    // Run the real script with stub npm/node that only record their arguments (and the stations path they see).
+    const bin = mkdtempSync(join(tmpdir(), "vialo-build-"));
+    const log = join(bin, "log");
+    for (const cmd of ["npm", "node"]) {
+      writeFileSync(join(bin, cmd), `#!/bin/sh\necho "${cmd} $* [stations=\${TRANSIT_MCP_MADRID_METRO_STATIONS_PATH:-}]" >> "${log}"\n`, { mode: 0o755 });
+    }
+    const run = (env: Record<string, string>) => {
+      writeFileSync(log, "");
+      execFileSync("sh", [join(root, "scripts/vercel-build.sh")], { cwd: bin, env: { PATH: `${bin}:${process.env.PATH ?? ""}`, ...env } });
+      return readFileSync(log, "utf8").trim().split("\n");
+    };
+    const catalonia = ["npm run build [stations=]", "node dist/src/ingest.js --region catalonia [stations=]"];
+    expect(run({})).toEqual(catalonia);
+    expect(run({ TRANSIT_MCP_REGION: "" })).toEqual(catalonia);
+    expect(run({ TRANSIT_MCP_REGION: "catalonia" })).toEqual(catalonia);
+    const stations = join(realpathSync(bin), "data/downloads/madrid-metro-stations");
+    expect(run({ TRANSIT_MCP_REGION: "madrid" })).toEqual([
+      "npm run build [stations=]",
+      "node dist/src/regions/madrid-metro-stations.js data/downloads/madrid-metro-stations [stations=]",
+      `node dist/src/ingest.js --region madrid [stations=${stations}]`,
+    ]);
   });
 
   it("serves /mcp (all ten tools, real store) and /health, also when handed over as /api/mcp by a rewrite", async () => {

@@ -46,6 +46,20 @@ export interface StopCandidate {
   matchedBy: "stop-id" | "stop-code" | "name";
   /** For ambiguous results: how far this candidate is from the first one (helps a human pick). */
   distanceHint: string | null;
+  /**
+   * (additive) Static access data, only from feeds whose config sets stopAccess "expose": the station's
+   * wheelchair_boarding and its entrances. Never live lift or escalator status.
+   */
+  access?: StopAccess;
+}
+
+export interface StopAccess {
+  /** GTFS wheelchair_boarding as published: 1 accessible, 2 not, 0 or null no information. Null when the station row is not from an exposing feed. */
+  stationWheelchairBoarding: number | null;
+  entrances: Array<{ stopId: string; name: string; lat: number; lon: number; wheelchairBoarding: number | null }>;
+  /** Static feeds the data comes from. */
+  feedIds: string[];
+  note: string;
 }
 
 export interface ResolveStopResult {
