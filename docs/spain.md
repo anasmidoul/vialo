@@ -97,7 +97,7 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
   planner, the live overlay and `train_status` show each physical train once (details in
   [spain-rail.md](spain-rail.md#one-station-one-train)). Catalonia's ATM `REG_`/`AVE_` copies join the same group in
   stage 6, where their golden differences are listed.
-- Gates: golden answers identical for Catalonia (120) and Madrid (67), offline and with live Renfe data; tests (815)
+- Gates: golden answers identical for Catalonia (120) and Madrid (67), offline and with live Renfe data; tests (817)
   and the maintainer suite (347) pass. Twin lookups run only in regions that declare `trainIdentity`, so other
   regions make no new store calls.
 - Measured on the national Renfe store (2026-12-16 files): ingest 20 s, 333 MB RSS, 158 MB store (pairing: about

@@ -402,6 +402,7 @@ export async function boardCore(
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
     let c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
+    let cd = d; // the departure (own or a twin's) whose live data c is
     // A twin's live data replaces the row's own when it was observed further along the run (a tie keeps the row's,
     // the preferred copy). A cancellation in the row's own feed stands; a twin's cancellation counts only when the
     // row has no live data of its own.
@@ -410,9 +411,18 @@ export async function boardCore(
         const aop = operatorOf(region, a.d.routeId, store);
         const aol = aop ? operators.get(aop.id) ?? (await operatorLive(ctx, aop, family, [...routes.values(), ...(a.route ? [a.route] : [])]).then((x) => (operators.set(aop.id, x), x))) : undefined;
         const ac = classify(ctx, aol, a.d, epoch, a.route?.routeType ?? -1, a.route?.shortName ?? null, now);
-        const ownLive = observedAt(c, d) > -Infinity;
+        const ownLive = observedAt(c, cd) > -Infinity;
         const aCanceled = ac.status === "canceled" || ac.status === "canceled-at-this-stop";
-        if ((aCanceled && !ownLive) || (!aCanceled && observedAt(ac, a.d) > observedAt(c, d))) c = ac;
+        if ((aCanceled && !ownLive) || (!aCanceled && observedAt(ac, a.d) > observedAt(c, cd))) {
+          c = ac;
+          cd = a.d;
+        }
+      }
+      // Stop sequences in the row are the row's trip's: translate where the carried delay came from.
+      if (cd !== d && c.propagatedFrom?.stopSequence != null) {
+        const at = store.tripStopTimes(cd.tripId).find((st) => st.stopSequence === c.propagatedFrom!.stopSequence);
+        const own = at ? store.tripStopTimes(d.tripId).find((st) => st.stopId === at.stopId) : undefined;
+        c = { ...c, propagatedFrom: { stopId: at?.stopId ?? c.propagatedFrom.stopId, stopSequence: own?.stopSequence ?? null } };
       }
     }
     const effective = c.liveEpoch ?? epoch;

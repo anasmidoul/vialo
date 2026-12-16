@@ -79,7 +79,7 @@ describe("train twins", () => {
     const b = await board();
     const rows = b.departures.filter((d) => d.tripId === "ROD_5149X15876R11" || d.tripId === "LD_1587612026-12-15");
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ tripId: "ROD_5149X15876R11", delaySeconds: 1260, status: "live-propagated", alsoRunsAs: [{ tripId: "LD_1587612026-12-15", routeShortName: "Regional" }] });
+    expect(rows[0]).toMatchObject({ tripId: "ROD_5149X15876R11", delaySeconds: 1260, status: "live-propagated", propagatedFrom: { stopId: "ROD_79303", stopSequence: 10 }, alsoRunsAs: [{ tripId: "LD_1587612026-12-15", routeShortName: "Regional" }] });
     expect(b.summary).toContain("R11 → Barcelona-Sants (also runs as Regional → Barcelona-Sants) · 10 min (18:51) · LIVE ESTIMATE");
     // Asked by the other copy's line, the train is still found.
     expect((await board("Regional")).departures.map((d) => d.tripId)).toContain("ROD_5149X15876R11");

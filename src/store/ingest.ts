@@ -34,9 +34,9 @@ const BATCH_ROWS = 25_000;
  * (e.g. CRTM: first stop departs hh:mm:01, next stop arrives hh:mm:00): planned as a zero-duration hop, counted.
  * Larger backward jumps are left out of planning, counted.
  */
-export /** Two timetables' times for one train at one station agree within this (dwell rounding, terminus padding aside). */
+export const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
+/** Two timetables' times for one train at one station agree within this (dwell rounding, terminus padding aside). */
 const TWIN_TIME_TOLERANCE_S = 120;
-const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
 export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
 /** Cap on concrete trips generated from frequencies.txt across one whole feed (untrusted input). */
 export const MAX_FREQUENCY_TRIPS_PER_FEED = 200_000;
@@ -1067,6 +1067,7 @@ class StoreBuilder {
       const c = cal.get(svc) as { days: number; s: number; e: number } | undefined;
       if (c) {
         const d = new Date(Date.UTC(Math.floor(c.s / 10000), (Math.floor(c.s / 100) % 100) - 1, c.s % 100));
+        // shortcut: only the first 800 days of a calendar are compared; Renfe's run ~1 year (longest ends 20270929).
         for (let n = 0; n < 800; n++, d.setUTCDate(d.getUTCDate() + 1)) {
           const ymd = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
           if (ymd > c.e) break;
@@ -1088,7 +1089,8 @@ class StoreBuilder {
       if (tripCache.size > 20_000) tripCache.clear();
       return v;
     };
-    const near = (x: St, y: St) => Math.min(Math.abs(x.arr - y.arr), Math.abs(x.dep - y.dep)) <= TWIN_TIME_TOLERANCE_S;
+    // Interpolated times are estimates, not the timetable: they never contradict.
+    const near = (x: St, y: St) => x.interp === 1 || y.interp === 1 || Math.min(Math.abs(x.arr - y.arr), Math.abs(x.dep - y.dep)) <= TWIN_TIME_TOLERANCE_S;
     const sameTrain = (A: St[], B: St[]): number => {
       // Shared events in A's order; they must also be increasing in B.
       const shared: Array<[number, number]> = [];

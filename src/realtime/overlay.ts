@@ -149,21 +149,27 @@ export function withTrainTwins<O extends RealtimeOverlay>(base: O, store: Pick<S
     // has no live data of its own and no twin reports it running.
     if (!own?.canceled) {
       const ownAt = own ? reached(own) : -Infinity;
-      let best: { src: TripRealtimeState; at: number } | null = null;
-      let canceledTwin: TripRealtimeState | null = null;
+      const running: Array<{ src: TripRealtimeState; at: number }> = [];
+      const canceled: TripRealtimeState[] = [];
       for (const w of store.trainTwins!(tripId)) {
         const src = base.get(w.tripId, serviceDate);
         if (!src) continue;
-        if (src.canceled) {
-          canceledTwin ??= src;
-          continue;
+        if (src.canceled) canceled.push(src);
+        else {
+          const at = reached(src);
+          if (!own || at > ownAt || (at === ownAt && w.preferred)) running.push({ src, at });
         }
-        const at = reached(src);
-        const beatsOwn = !own || at > ownAt || (at === ownAt && w.preferred);
-        if (beatsOwn && (!best || at > best.at)) best = { src, at };
       }
-      const src = best?.src ?? (!own ? canceledTwin : null);
-      if (src) found = mapTwinState(store, src, tripId, own) ?? own;
+      // Newest first (stable: preferred, then most stops in common); the first with data on the shared stops wins.
+      running.sort((a, b) => b.at - a.at);
+      const tries = [...running.map((r) => r.src), ...(own ? [] : canceled)];
+      for (const src of tries) {
+        const m = mapTwinState(store, src, tripId, own);
+        if (m) {
+          found = m;
+          break;
+        }
+      }
     }
     memo.set(key, found);
     return found;
@@ -192,7 +198,9 @@ function mapTwinState(store: Pick<StaticStore, "tripStopTimes">, src: TripRealti
   const skipped = shared.filter(([s]) => src.canceled || src.skippedStopSequences.includes(s)).map(([, t]) => t);
   if (delays.length === 0 && skipped.length === 0) return undefined;
   if (own) {
-    // The twin's data on the shared stops, the trip's own before and after them.
+    // The newer copy's data on the whole shared stretch, the trip's own before and after it. The trip's own entries
+    // inside the stretch are the older opinion (Renfe's Cercanías feed repeats "on time at stop 2" for trains long
+    // past it), so they are not kept even before the twin's first entry: the train has passed those stops.
     const lo = shared[0]![1];
     const hi = shared[shared.length - 1]![1];
     const outside = own.delays.filter((d) => d.stopSequence < lo || d.stopSequence > hi);
