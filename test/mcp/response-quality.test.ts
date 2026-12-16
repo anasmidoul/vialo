@@ -95,13 +95,15 @@ describe("tool annotations and server instructions", () => {
     expect(i).toMatch(/When the user asks again, asks for an update, or time has passed since the last answer, call stop_board again/);
     expect(i).toMatch(/never reuse or recompute an earlier answer\. An earlier answer does not update by itself\./);
     expect(i).not.toMatch(/updates? automatically|live-updating|auto-refresh/i);
-    expect(i).toMatch(/EN TIEMPO REAL \(.*ESTIMACIÓN EN VIVO \(.*HORARIO \(.*SIN DATOS EN TIEMPO REAL \(/);
-    expect(i).toMatch(/Never call a HORARIO or SIN DATOS time live, on time or confirmed/);
+    expect(i).toMatch(/EN TIEMPO REAL \(.*ESTIMACIÓN EN VIVO \(.*SEGÚN HORARIO \(.*SIN DATOS EN TIEMPO REAL \(/);
+    expect(i).toMatch(/Never call a SEGÚN HORARIO or SIN DATOS time live, on time or confirmed/);
+    expect(i).toMatch(/English, Spanish and Catalan get the whole summary in that language; translate it yourself for any other language/);
+    expect(i).toMatch(/A long alert is quoted shortened and marked so .* full text from structuredContent alerts/);
     expect(i).toMatch(/never pick, guess or substitute one/);
     expect(i).toMatch(/24 is not N24/);
     expect(i).toMatch(/Pass on the warnings the summary gives/);
     expect(i).toMatch(/Do not recite coverage metadata unless asked/);
-    expect(i).toMatch(/'attribution'.*terms require.*'Sources:' line/);
+    expect(i).toMatch(/terms require their credit lines.*'Sources:' line.*the publishers of the data that answer shows.*'attribution'/);
     expect(i).toMatch(/Never assume a rider category/);
     expect(i).toMatch(/only when the user has shared it; never ask the server to track/);
     expect(i).toMatch(/does not sell tickets, does not monitor journeys/);
@@ -172,13 +174,15 @@ describe("no server-setup instructions in rider-facing text", () => {
 });
 
 describe("stop_board alerts and monitored fields", () => {
-  it("summary: one brief entry per alert (up to 5) pointing to the full text; alerts[] keeps every description", async () => {
+  it("summary: one brief entry per alert (up to 2, each at most 140 characters) pointing to the full text; alerts[] keeps every description", async () => {
     const { s } = await call("stop_board", { stop_id: "ROD_71802" });
     const alerts = s.alerts as Structured[];
     expect(alerts.length).toBeGreaterThan(0);
-    // Header-less alerts are quoted by description, and only alerts from a current snapshot in full.
-    for (const a of alerts.slice(0, 5)) expect(s.summary).toContain((a.header ?? a.description).replace(/\s+/g, " ").trim().slice(0, 60));
-    if (alerts.length > 5) expect(s.summary).toContain(`and ${alerts.length - 5} more`);
+    // Header-less alerts are quoted by description; a long one is cut and marked, never silently.
+    for (const a of alerts.slice(0, 2)) expect(s.summary).toContain((a.header ?? a.description).replace(/\s+/g, " ").trim().slice(0, 60));
+    if (alerts.length > 2) expect(s.summary).toContain(`and ${alerts.length - 2} more`);
+    for (const q of (s.summary as string).match(/"[^"]*"/g) ?? []) expect(q.length).toBeLessThanOrEqual(143);
+    if (alerts.some((a) => ((a.header ?? a.description) as string).length > 140)) expect(s.summary).toContain("(shortened; full text available)");
     expect(alerts.every((a) => "description" in a && "url" in a && "effect" in a && "matchedBy" in a)).toBe(true);
   });
 

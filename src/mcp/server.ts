@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { withAttribution } from "./attribution.js";
+import { creditsShown, feedsShown, withAttribution } from "./attribution.js";
 import { briefView } from "./brief.js";
 import type { AppContext } from "./context.js";
 import { registerCoverageTools } from "./tools/coverage.js";
@@ -11,16 +11,17 @@ import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
-fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a "Sources:" line instead, unless detail "full").
+fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full").
 How to answer:
 - Be brief, in the user's language: the answer first, no general explanation of operators or sources, no ids, no JSON, no repeated metadata. Departures: one short opening line ("Next buses at Centre Miquel Martí i Pol:"), then one line per departure as the summary gives them, line → destination · minutes · label ("L77 → Gavà Mar · 11 min · EN TIEMPO REAL"; for "when does it pass…" the clock time in place of the minutes), then at most one short sentence, only when useful (a line without live data, a stale feed, an alert, a cancellation). Give more departures only when asked or useful.
 - Departure times are as of the call (the summary's "as of HH:MM"). When the user asks again, asks for an update, or time has passed since the last answer, call stop_board again and answer from the new result; never reuse or recompute an earlier answer. An earlier answer does not update by itself.
 - "Next bus/train": the first departure in time order, with its label. "Next one in real time / live": call stop_board with prefer "live" and answer with its "Next live" line; mention an earlier timetable-only departure in a few words, never as the live answer; if it says there is no live prediction, say so first, then give the next timetable time with its label.
-- Keep each time's label next to it: EN TIEMPO REAL (live prediction; English LIVE), ESTIMACIÓN EN VIVO (estimate from a live delay earlier on the route; LIVE ESTIMATE), HORARIO (timetable only; SCHEDULED), SIN DATOS EN TIEMPO REAL (no reliable live data: timetable time, not known to be on time; NO LIVE DATA). Never call a HORARIO or SIN DATOS time live, on time or confirmed (nor SCHEDULED or NO LIVE DATA). Pass stop_board language as the user's language code: English gets the English labels; translate labels yourself for any other language but Spanish.
+- Keep each time's label next to it: EN TIEMPO REAL (live prediction; English LIVE), ESTIMACIÓN EN VIVO (estimate from a live delay earlier on the route; LIVE ESTIMATE), SEGÚN HORARIO (timetable only; SCHEDULED), SIN DATOS EN TIEMPO REAL (no reliable live data: timetable time, not known to be on time; NO LIVE DATA). Never call a SEGÚN HORARIO or SIN DATOS time live, on time or confirmed (nor SCHEDULED, NO LIVE DATA, SEGONS HORARI or SENSE DADES). Pass stop_board language as the user's language code: English, Spanish and Catalan get the whole summary in that language; translate it yourself for any other language.
 - Stops: use the stop ids tools return, unchanged. If resolve_stop answers ambiguous or not-found, ask the user which stop (offer the candidates); never pick, guess or substitute one. Lines are exact (24 is not N24): use stop_board's line parameter.
 - Pass on the warnings the summary gives (delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, alerts) in a few words; give a feed's age only when it matters.
 - Do not recite coverage metadata unless asked (coverage_report has it).
-- Credits: each answer's 'attribution' lists the publishers' credit lines, which their terms require to be shown with their data; end your reply with one short 'Sources:' line naming them.
+- Credits: the publishers' terms require their credit lines with their data; end your reply with one short 'Sources:' line naming them: the text's closing credits line where it has one ("Sources:", "Fuentes:" or "Fonts:": the publishers of the data that answer shows), else the answer's 'attribution'.
+- A long alert is quoted shortened and marked so ("full text available"): give its full text from structuredContent alerts (or service_alerts) when the user asks.
 - Never assume a rider category (age, family status): ask the user, then pass rider_categories.
 - Location is used once per request and only when the user has shared it; never ask the server to track a user.
 - The server does not sell tickets, does not monitor journeys and cannot send notifications.`;
@@ -63,6 +64,16 @@ function storeFeedIds(ctx: AppContext): string[] {
   }
 }
 
+/** Credits for a brief text: the datasets behind the stops and lines it shows; null when none is identified. */
+function textCredits(ctx: AppContext, structured: Record<string, unknown>) {
+  try {
+    const feeds = feedsShown(ctx.get().store, structured);
+    return feeds.size ? creditsShown(ctx.region, structured, feeds) : null;
+  } catch {
+    return null;
+  }
+}
+
 function leaseEveryTool(server: McpServer, ctx: AppContext): void {
   const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown;
   (server as unknown as { registerTool: (...a: unknown[]) => unknown }).registerTool = (...a: unknown[]) => {
@@ -74,7 +85,7 @@ function leaseEveryTool(server: McpServer, ctx: AppContext): void {
         const signal = extra && extra.signal instanceof AbortSignal ? extra.signal : undefined;
         return ctx.runLeased(async () => {
           const result = (await (handler as (...x: unknown[]) => unknown)(...args)) as CallToolResult;
-          return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0]));
+          return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0], (s) => textCredits(ctx, s)));
         }, { signal });
       };
     }

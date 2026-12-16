@@ -67,8 +67,9 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
         "Next departures at a stop from every operator serving it, in time order, as of this call: call it again when the rider asks again or wants updated arrivals (never reuse an earlier result). " +
         "The summary gives one line per departure (line → destination · minutes (clock time) · label): " +
         "EN TIEMPO REAL (operator's live prediction), ESTIMACIÓN EN VIVO (estimated from a live delay reported earlier on the route), " +
-        "HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure); " +
-        "with an English language code: LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA. " +
+        "SEGÚN HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure); " +
+        "pass language to get the summary in English (LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA), Spanish or Catalan (EN TEMPS REAL, ESTIMACIÓ EN DIRECTE, SEGONS HORARI, SENSE DADES EN TEMPS REAL). " +
+        "Alerts are quoted briefly (long ones shortened, marked so); their full text is in structuredContent alerts. " +
         "When the rider asks for the next one in real time / live, pass prefer \"live\": the next live prediction leads and earlier timetable-only departures are named after it. " +
         "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one exact line, `towards` keeps trips that stop later at a place.",
       inputSchema: {
@@ -86,7 +87,7 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
           .min(2)
           .max(20)
           .optional()
-          .describe("The rider's language code (e.g. en, es): en gives English status labels in the summary (LIVE, SCHEDULED...); any other keeps the default ones. structuredContent keeps the default values"),
+          .describe("The rider's language code (e.g. en, es, ca): the summary's phrases and status labels in English, Spanish or Catalan; any other language, or none: English phrases with the Spanish labels. structuredContent keeps the default values"),
         detail: z
           .enum(["brief", "full"])
           .optional()

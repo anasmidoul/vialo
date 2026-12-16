@@ -112,12 +112,18 @@ describe("alert descriptions reach stop_board and service_alerts text", () => {
     expect(alertsSummary(sliceRegion, "Disruptions:", [op], NOW)).toContain('TMB: 1 alert(s), e.g. "Línia R2 tallada — Servei alternatiu per carretera entre Sant Andreu i Mollet."');
   });
 
-  it("stop_board and service_alerts quote a real Renfe description-only alert in full (314 characters, once)", async () => {
+  it("stop_board quotes a real Renfe description-only alert (314 characters) shortened, saying so; alerts[] and service_alerts keep it whole", async () => {
     const tail = "con servicios directos y con parada en las estaciones intermedias.";
     const b = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW });
+    const d = b.alerts[0]!.description!;
     expect(b.alerts[0]!.header).toBeNull();
-    expect(b.summary).toContain(`"${b.alerts[0]!.description}"`);
-    expect(b.summary.split(tail)).toHaveLength(2);
+    expect(d.length).toBe(314);
+    expect(d.endsWith(tail)).toBe(true);
+    expect(b.summary).not.toContain(tail);
+    expect(b.summary).toMatch(/"Por las obras de Adif[^"]{80,140}…" \(shortened; full text available\)/);
+    const es = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, language: "es" });
+    expect(es.summary).toContain("…\" (resumido; texto completo disponible)");
+    expect(es.alerts).toEqual(b.alerts);
     const r = (await alertsNear(makeDeps(store), { ...PDG, consent: true, now: NOW })) as AlertsResult;
     expect(r.summary).toContain(tail);
     expect(r.summary).not.toContain("shortened here");

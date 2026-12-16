@@ -10,6 +10,7 @@
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { RegionConfig, SourceAttribution } from "../config/types.js";
+import type { StaticStore } from "../store/types.js";
 import { textOf, type TextView } from "./respond.js";
 
 type Credit = Pick<SourceAttribution, "id" | "text" | "url">;
@@ -45,6 +46,42 @@ export function creditsFor(region: RegionConfig, data: unknown, storeFeedIds: re
   for (const f of storeFeedIds) used.staticFeedIds.add(f);
   return (region.attribution ?? [])
     .filter((a) => a.staticFeedIds.some((f) => used.staticFeedIds.has(f)) || a.realtimeOperatorIds.some((o) => used.realtimeOperatorIds.has(o)))
+    .map(({ id, text, url }) => ({ id, text, url }));
+}
+
+/**
+ * Static feeds behind the stops and lines an answer names (every stopId / routeId / platformIds /
+ * operatorStopIds value in it, looked up in the store): the datasets whose data the answer shows.
+ */
+export function feedsShown(store: Pick<StaticStore, "getStop" | "getRoute">, data: unknown): Set<string> {
+  const feeds = new Set<string>();
+  const seen = new Set<object>();
+  const add = (id: unknown, kind: "stop" | "route") => {
+    if (typeof id !== "string") return;
+    const f = kind === "stop" ? store.getStop(id)?.feedId : store.getRoute(id)?.feedId;
+    if (f) feeds.add(f);
+  };
+  const walk = (v: unknown): void => {
+    if (v === null || typeof v !== "object" || seen.has(v)) return;
+    seen.add(v);
+    if (Array.isArray(v)) return v.forEach(walk);
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (ECHOED_INPUT_KEYS.has(k)) continue;
+      if (k === "stopId") add(x, "stop");
+      else if (k === "routeId") add(x, "route");
+      else if ((k === "platformIds" || k === "operatorStopIds") && Array.isArray(x)) x.forEach((id) => add(id, "stop"));
+      else walk(x);
+    }
+  };
+  walk(data);
+  return feeds;
+}
+
+/** Credits for the given static feeds and the real-time operators fetched for the answer: what its text needs. */
+export function creditsShown(region: RegionConfig, data: unknown, staticFeedIds: ReadonlySet<string>): Credit[] {
+  const { realtimeOperatorIds } = sourcesUsed(data);
+  return (region.attribution ?? [])
+    .filter((a) => a.staticFeedIds.some((f) => staticFeedIds.has(f)) || a.realtimeOperatorIds.some((o) => realtimeOperatorIds.has(o)))
     .map(({ id, text, url }) => ({ id, text, url }));
 }
 

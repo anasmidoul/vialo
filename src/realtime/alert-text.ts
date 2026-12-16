@@ -57,11 +57,12 @@ export function quoteDescription(description: string, max = ALERT_DESCRIPTION_MA
   return c === null ? d : `${c}… [description shortened here: ${d.length} characters in full, see alerts[].description]`;
 }
 
-/** One alert in a stop board or alerts summary: `"header — description"`, shortened past the limit with a marker outside the quotes. */
-export function quoteAlert(header: string | null, description: string | null, max = ALERT_QUOTE_MAX_CHARS): string {
+/** One alert in a stop board or alerts summary: `"header — description"`, shortened past the limit with a marker outside the quotes (`marker` replaces the default one). */
+export function quoteAlert(header: string | null, description: string | null, max = ALERT_QUOTE_MAX_CHARS, marker?: string): string {
   const h = header ? collapse(header) : "";
   const extra = h ? descriptionExtra(h, description) : description;
   const text = [h, extra ? collapse(extra) : ""].filter(Boolean).join(" — ");
   const c = cut(text, max);
-  return c === null ? `"${text}"` : `"${c}…" [shortened here: ${text.length} characters in full in the alert's header and description fields]`;
+  if (c === null) return `"${text}"`;
+  return `"${c}…" ${marker ?? `[shortened here: ${text.length} characters in full in the alert's header and description fields]`}`;
 }
