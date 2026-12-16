@@ -27,8 +27,8 @@ describe("regionIdsFromEnv", () => {
     expect(regionIdsFromEnv({ TRANSIT_MCP_REGIONS: " , ", TRANSIT_MCP_REGION: "madrid" })).toEqual(["madrid"]);
   });
 
-  it("passes duplicates and unknown ids through (runtimeFromEnv refuses them)", () => {
-    expect(regionIdsFromEnv({ TRANSIT_MCP_REGIONS: "catalonia,catalonia" })).toEqual(["catalonia", "catalonia"]);
+  it("refuses a duplicate; passes unknown ids through (runtimeFromEnv refuses them)", () => {
+    expect(() => regionIdsFromEnv({ TRANSIT_MCP_REGIONS: "catalonia,catalonia" })).toThrow(/'catalonia' twice/);
     expect(regionIdsFromEnv({ TRANSIT_MCP_REGIONS: "catalonia,valencia" })).toEqual(["catalonia", "valencia"]);
   });
 
@@ -65,7 +65,7 @@ describe("runtimeFromEnv", () => {
 
   it("refuses a duplicate or unknown region at startup", () => {
     const dir = dataDir();
-    expect(() => runtimeFromEnv({ TRANSIT_MCP_REGIONS: "catalonia,madrid,catalonia", TRANSIT_MCP_DATA_DIR: dir })).toThrow(/listed twice/);
+    expect(() => runtimeFromEnv({ TRANSIT_MCP_REGIONS: "catalonia,madrid,catalonia", TRANSIT_MCP_DATA_DIR: dir })).toThrow(/twice/);
     expect(() => runtimeFromEnv({ TRANSIT_MCP_REGIONS: "catalonia,valencia", TRANSIT_MCP_DATA_DIR: dir })).toThrow(/Unknown region 'valencia'/);
     expect(() => runtimeFromEnv({ TRANSIT_MCP_REGION: "valencia", TRANSIT_MCP_DATA_DIR: dir })).toThrow(/Unknown region 'valencia'/);
   });

@@ -128,11 +128,12 @@ describe("RegionRouter.select", () => {
     expect(regionOf(router.select({ from_stop_id: "NOPE_1", to_stop_id: MAD_STOP }))).toBe("madrid");
   });
 
-  it("an explicit region wins over everything else in the call, even a stop id of another region", () => {
-    // Current behaviour: region short-circuits selection, so the Madrid stop is looked up in Catalonia (not found there).
-    expect(regionOf(router.select({ region: "catalonia", stop_id: MAD_STOP }))).toBe("catalonia");
-    expect(regionOf(router.select({ region: "catalonia", ...MAD_POINT }))).toBe("catalonia");
-    expect(errorCode(router.select({ region: "valencia", stop_id: MAD_STOP }))).toBe("unknown-region");
+  it("an explicit region contradicted by a stop id or point of another served region is an error, not a silent miss", () => {
+    expect(errorCode(router.select({ region: "catalonia", stop_id: MAD_STOP }))).toBe("region-mismatch");
+    expect(errorCode(router.select({ region: "catalonia", ...MAD_POINT }))).toBe("region-mismatch");
+    expect(regionOf(router.select({ region: "madrid", stop_id: MAD_STOP }))).toBe("madrid");
+    // An unknown region (refused by the zod enum before the router in practice) selects nothing by itself.
+    expect(regionOf(router.select({ region: "valencia", stop_id: MAD_STOP }))).toBe("madrid");
     // A non-string region is ignored, not an error (the zod enum refuses it before the router in practice).
     expect(regionOf(router.select({ region: 1, stop_id: MAD_STOP }))).toBe("madrid");
   });
@@ -239,7 +240,7 @@ describe("router through the MCP protocol", () => {
 
   // FAILING (it.fails): the description is built once, at registration, from ctx.region, which in router mode is the
   // default region. Agents are told the operator ids are Catalonia's only, although emt-madrid etc. route to Madrid.
-  it.fails("router mode: resolve_stop's operator_id description lists every region's operators", async () => {
+  it("router mode: resolve_stop's operator_id description lists every region's operators", async () => {
     const resolve = (await both.listTools()).tools.find((t) => t.name === "resolve_stop")!;
     const desc = (resolve.inputSchema.properties as Record<string, { description?: string }>).operator_id!.description!;
     expect(desc).toMatch(/'fgc'/);
@@ -248,7 +249,7 @@ describe("router through the MCP protocol", () => {
 
   // FAILING (it.fails): a journey given by names names no region, so it always goes to the default region. A
   // Madrid-only name pair gets Catalonia's "not found" instead of the Madrid answer, though resolve_stop fans out.
-  it.fails("router mode: plan_journey by Madrid-only names answers as on a Madrid-only server", async () => {
+  it("router mode: plan_journey by Madrid-only names answers as on a Madrid-only server", async () => {
     const args = { from_query: "Aravaca", to_query: "Madrid-Príncipe Pío", date: "2026-12-11", time: "21:00" };
     const mad = await call(madOnly, "plan_journey", args);
     expect(mad.isError).toBe(false); // a C10 journey on Madrid alone
@@ -256,10 +257,10 @@ describe("router through the MCP protocol", () => {
     expect(steady(await call(both, "plan_journey", args))).toEqual(steady(mad));
   });
 
-  it("a stop id given with a contradicting region is answered by that region (as not found there)", async () => {
+  it("a stop id given with a contradicting region gets region-mismatch, naming the stop's region", async () => {
     const r = await call(both, "stop_board", { stop_id: MAD_STOP, region: "catalonia" });
-    expect(steady(r)).toEqual(steady(await call(catOnly, "stop_board", { stop_id: MAD_STOP })));
-    expect(r.text).toMatch(/Unknown stop id 'REN_10000'/);
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/Stop REN_10000 is in Comunidad de Madrid .*\(region 'madrid'\), not in Catalonia/);
   });
 
   it("a region without a store: calls routed there say so honestly; the default region and name searches still work", async () => {
@@ -274,12 +275,14 @@ describe("router through the MCP protocol", () => {
     // Madrid's stop ids are unknown without its store: the default region answers, as for any unknown id.
     expect(steady(await call(noMadrid, "stop_board", { stop_id: MAD_STOP }))).toEqual(steady(await call(catOnly, "stop_board", { stop_id: MAD_STOP })));
     // Catalonia calls and a bare name search answer as on Catalonia alone.
-    for (const [name, args] of [
-      ["stop_board", { stop_id: "ROD_71802", window_minutes: 60 }],
-      ["resolve_stop", { query: "Santa" }],
-      ["resolve_stop", { query: "Nowhere Xyz" }],
-    ] as const) {
-      expect(steady(await call(noMadrid, name, args))).toEqual(steady(await call(catOnly, name, args)));
+    expect(steady(await call(noMadrid, "stop_board", { stop_id: "ROD_71802", window_minutes: 60 }))).toEqual(
+      steady(await call(catOnly, "stop_board", { stop_id: "ROD_71802", window_minutes: 60 })),
+    );
+    // A name search gives Catalonia's candidates and says that Madrid could not be searched (never a silent omission).
+    for (const query of ["Santa", "Nowhere Xyz"]) {
+      const r = await call(noMadrid, "resolve_stop", { query });
+      expect(r.s.candidates).toEqual((await call(catOnly, "resolve_stop", { query })).s.candidates);
+      expect(r.text).toMatch(/Comunidad de Madrid .* could not be searched: No static timetable data/);
     }
     // Madrid's coverage comes from its config, not its store.
     expect((await call(noMadrid, "coverage_report", { region: "madrid" })).text).toMatch(/Coverage for Comunidad de Madrid/);
@@ -290,7 +293,9 @@ describe("router through the MCP protocol", () => {
     const r = await call(noCat, "stop_board", { stop_id: CAT_STOP });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/No static timetable data has been ingested for region/);
-    expect(await call(noCat, "resolve_stop", { query: "Aravaca" })).toEqual(await call(madOnly, "resolve_stop", { query: "Aravaca" }));
+    const aravaca = await call(noCat, "resolve_stop", { query: "Aravaca" });
+    expect(aravaca.s.candidates).toEqual((await call(madOnly, "resolve_stop", { query: "Aravaca" })).s.candidates);
+    expect(aravaca.text).toMatch(/could not be searched/);
     expect(steady(await call(noCat, "stop_board", { stop_id: MAD_STOP, window_minutes: 60 }))).toEqual(
       steady(await call(madOnly, "stop_board", { stop_id: MAD_STOP, window_minutes: 60 })),
     );
