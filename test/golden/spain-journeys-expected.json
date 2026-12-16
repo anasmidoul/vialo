@@ -1,0 +1,48 @@
+{
+  "_comment": "Best itineraries on the spain store, 20261217 (scripts/spain-journeys.mts).",
+  "store": [
+    "atm be3e57c060be8678a66027326c4fcac8aaeefd42070e963513e7cc4465eb5ff9",
+    "renfe-cercanias c8ab14b8caccc6e84d98e172eea42eed23f814538adc01ea0fe540d132b000d6",
+    "crtm-interurbanos 9c73a410c8024c61839f1719e30263c6408bb7f594aedd543629bb7b3b55b6ae",
+    "crtm-urbanos 5e16f600870c6d1b28da889647795a1b1d53d9338f24205c25f2dcc1c5bfd687",
+    "crtm-metro-ligero 10c57ab71e2d0abebe48f6d95e90a2b4ef0977ab8e6b38a3c52f28779c200402",
+    "crtm-metro-stations 73fe842f7c1ee4a94a68fb176422c2d70ff3e34d75dc8355a1ecacdeee537fc2",
+    "emt 4c30cbe321f20c82f9da0a60d2fd99361b741cf690086794f95b269e77acf90b",
+    "renfe-ld 424099cfcf31787e3709cd36358049fc4558e16cf8e1774171ae41a0bb79f214"
+  ],
+  "journeys": {
+    "Sagrada Família → Puerta del Sol": [
+      "walk 1 min",
+      "07:11 tmb L5 Sagrada Família → Sants Estació 07:19",
+      "walk 3 min",
+      "07:27 renfe-ld AVE 03270 Barcelona Sants → Madrid-Puerta de Atocha-Almudena Grandes 10:37",
+      "walk 2 min",
+      "11:00 renfe-cercanias-madrid C4b 20455 Madrid-Atocha Cercanías → Sol 11:02",
+      "walk 1 min"
+    ],
+    "Plaza de Castilla → Plaça de Catalunya": [
+      "walk 13 min",
+      "08:24 renfe-cercanias-madrid C3 20026 Madrid-Chamartín-Clara Campoamor → Madrid-Atocha Cercanías 08:37",
+      "walk 2 min",
+      "08:57 renfe-ld AVE 03091 Madrid-Puerta de Atocha-Almudena Grandes → Barcelona Sants 12:06",
+      "12:25 renfe-rodalies R1 25631 Barcelona Sants → Plaça de Catalunya 12:29",
+      "walk 2 min"
+    ],
+    "Sant Cugat Centre (FGC) → EMT 49": [
+      "06:46 fgc S1 Sant Cugat Centre → Provença 07:11",
+      "walk 2 min",
+      "07:14 tmb L5 Diagonal → Sants Estació 07:19",
+      "walk 3 min",
+      "07:27 renfe-ld AVE 03270 Barcelona Sants → Madrid-Puerta de Atocha-Almudena Grandes 10:37",
+      "walk 2 min",
+      "11:00 renfe-cercanias-madrid C2 75613 Madrid-Atocha Cercanías → Madrid-Nuevos Ministerios 11:06",
+      "walk 3 min"
+    ],
+    "Alcalá de Henares (Cercanías) → Girona": [
+      "09:36 renfe-cercanias-madrid C7 75825 Alcalá de Henares → Madrid-Atocha Cercanías 10:15",
+      "walk 2 min",
+      "10:27 renfe-ld AVE 03103 Madrid-Puerta de Atocha-Almudena Grandes → Barcelona Sants 13:44",
+      "14:16 renfe-rodalies R11 15812 Barcelona Sants → Girona 15:35"
+    ]
+  }
+}
