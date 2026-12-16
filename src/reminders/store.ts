@@ -227,6 +227,11 @@ export class ReminderStore {
     this.db.exec(INDEXES);
   }
 
+  /** Runs fn atomically: if it throws, none of its writes are kept. */
+  transaction<T>(fn: () => T): T {
+    return this.db.transaction(fn)();
+  }
+
   close(): void {
     this.db.close();
   }
@@ -239,7 +244,8 @@ export class ReminderStore {
   create(input: NewReminder, now: number): { reminder: Reminder; duplicate: boolean } {
     const subject = input.subject ?? null;
     const source = input.source ?? null;
-    if ((source === null) !== (input.dateSource === "user-provided") || (source !== null && !subject?.key)) {
+    // Linked to an account (subject key) exactly when the date was verified there (source): nothing else can pose as either.
+    if ((source === null) !== (input.dateSource === "user-provided") || (source !== null) !== !!subject?.key) {
       throw new Error("an account-verified reminder needs a source and a subject key, and a user-provided one has neither");
     }
     // Account-linked reminders are identified by what they are about, so a renamed title does not duplicate them.

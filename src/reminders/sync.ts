@@ -78,8 +78,12 @@ function targets(s: AccountSnapshot): Target[] {
 
 const titleFor = (t: Target) => `${EXPIRY_LABEL[t.kind].charAt(0).toUpperCase()}${EXPIRY_LABEL[t.kind].slice(1)}: ${t.label}`;
 
-/** Applies one validated snapshot to the store. Returns what happened to each subject and rule. */
+/** Applies one validated snapshot to the store, all or nothing. Returns what happened to each subject and rule. */
 export function syncAccountReminders(store: ReminderStore, snapshot: AccountSnapshot, rules: SyncRule[], timezone: string, now: number): SyncOutcome[] {
+  return store.transaction(() => applySnapshot(store, snapshot, rules, timezone, now));
+}
+
+function applySnapshot(store: ReminderStore, snapshot: AccountSnapshot, rules: SyncRule[], timezone: string, now: number): SyncOutcome[] {
   const outcomes: SyncOutcome[] = [];
   const kept = new Set<string>();
   for (const t of targets(snapshot)) {

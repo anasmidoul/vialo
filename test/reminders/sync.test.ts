@@ -192,6 +192,33 @@ describe("account-linked reminders (fictional provider)", () => {
     expect(sync.lastError).toBeNull();
   });
 
+  it("a sync that fails halfway keeps none of its changes", async () => {
+    const { store, provider, sync, setNow } = setup();
+    await sync.run(T0);
+    const before = JSON.stringify(linked(store));
+    setNow(T0 + 3600);
+    // A new dated title: the read is valid, but saving its reminder fails after other rows were touched.
+    provider.supports[0]!.titles.push({ productCode: "FAKE-USUAL-2Z", name: "T-usual 2 zones", state: "in-use", validFrom: null, validUntil: { date: "2027-02-15", field: FIELD.title }, remainingTrips: null });
+    provider.title("FAKE-USUAL-1Z").validUntil = { date: "2027-02-28", field: FIELD.title };
+    store.create = () => {
+      throw new Error("disk full");
+    };
+    await expect(sync.run(T0 + 3600)).rejects.toThrow("disk full");
+    expect(sync.lastError).toContain("disk full");
+    expect(JSON.stringify(linked(store))).toBe(before);
+  });
+
+  it("the store refuses a reminder that is linked without a verified source, or verified without a link", () => {
+    const store = new ReminderStore(":memory:");
+    const base = { title: "x", passName: null, schedule: { type: "before_date" as const, date: "2027-02-01", daysBefore: 1, time: "09:00" }, timezone: TZ, channels: ["calendar" as const] };
+    const source = { provider: FAKE_PROVIDER, fixture: true, accountRef: FAKE_ACCOUNT, field: FIELD.title, verifiedAt: T0, rule: "1d@09:00" };
+    expect(() => store.create({ ...base, dateSource: "user-provided", subject: { kind: "title", label: "x", key: "k" } }, T0)).toThrow();
+    expect(() => store.create({ ...base, dateSource: "verified-account", subject: { kind: "title", label: "x", key: null }, source }, T0)).toThrow();
+    expect(() => store.create({ ...base, dateSource: "verified-account", subject: { kind: "title", label: "x", key: "k" } }, T0)).toThrow();
+    expect(() => store.create({ ...base, dateSource: "user-provided", source }, T0)).toThrow();
+    expect(store.list(true)).toHaveLength(0);
+  });
+
   it("is due again only after its interval", async () => {
     const { sync } = setup();
     expect(sync.due(T0)).toBe(true);
