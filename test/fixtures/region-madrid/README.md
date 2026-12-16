@@ -12,7 +12,7 @@ in production:
 | `metro-ligero/` | CRTM M10 (Metro Ligero) | route `10__…`, a station `est_10_…` with a platform `par_10_…` and two entrances `acc_10_…` (one step-free) |
 | `arcgis-m4/` | CRTM ArcGIS layer M4_Red (Estaciones, Accesos), JSON | invented ids `4_99…`, real place names and approximate public coordinates: two Sol records under one interchange, Moncloa, Plaza de Castilla, a member of the interurban fixture's interchange `est_90_991` (so that station row is merged, as at the real Moncloa or Avenida de América), entrances with `ACCESOMINUSVALIDOS` S / N / A / R / empty, and one placeholder record without a name or line |
 | `metro-stations/` | stops-only GTFS | **generated** from `arcgis-m4/` by `src/regions/madrid-metro-stations.ts` (a test checks it is identical) |
-| `emt/` | EMT Madrid | bare numeric ids, route `001` (short name `1`) and route `361` (short name `001`), every run in `stop_times.txt` **and** in an overlapping headway band in `frequencies.txt` |
+| `emt/` | EMT Madrid | bare numeric ids, route `001` (short name `1`) and route `361` (short name `001`), every run in `stop_times.txt` **and** in an overlapping headway band in `frequencies.txt`; two stops without lines (`74` "Tarragona", `75` "Prueba - Manresa") named after Catalonia stations, for the cross-region name tests (`test/mcp/router-names.test.ts`) |
 
 Times are for weekdays (service date 2026-12-11 of the real Renfe slice, `../gtfs-slice/renfe-cercanias-madrid/`).
 The stop `par_8_99101` is about 50 m from Renfe's Móstoles-El Soto and EMT stop `72` about 50 m from

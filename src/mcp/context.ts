@@ -56,6 +56,8 @@ export interface Services {
 export interface ToolContext {
   readonly region: RegionConfig;
   readonly now: () => number;
+  /** Every served region's name, for "outside the area this server covers" messages; absent: region.name. */
+  readonly coverageName?: string;
   hasStore(): boolean;
   get(): Services;
   runLeased<T>(fn: () => Promise<T> | T, opts?: LeaseOptions): Promise<T>;

@@ -20,6 +20,8 @@ export interface StopsDeps {
   store: StaticStore;
   realtime: RealtimeSource;
   region: RegionConfig;
+  /** Every served region's name (several regions in one server); absent: region.name. */
+  coverageName?: string;
 }
 
 // --- resolveStop / linesAtStop ------------------------------------------------------------

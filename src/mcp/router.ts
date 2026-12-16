@@ -11,13 +11,15 @@
  *
  * A call naming two regions gets an honest error (no cross-region answers yet). A call naming none goes to
  * the default region (the first one listed), except resolve_stop, which asks every region: one region with
- * matches answers exactly as on its own; several give one "ambiguous" answer that lists each region's.
+ * matches, or with the only exact match, answers exactly as on its own; otherwise one "ambiguous" answer lists
+ * each region's.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { RegionConfig } from "../config/types.js";
 import type { AppContext, LeaseOptions, Services, ToolContext } from "./context.js";
 import { failure } from "./respond.js";
+import { compileVocabulary, normalizeName } from "../store/text.js";
 
 /** Tools that ask every region when the call names none: a place name can exist in several regions. */
 const FAN_OUT_TOOLS = new Set(["resolve_stop"]);
@@ -58,12 +60,15 @@ const inBbox = ([minLon, minLat, maxLon, maxLat]: RegionConfig["bbox"], p: { lat
 export class RegionRouter implements ToolContext {
   private readonly scope = new AsyncLocalStorage<AppContext>();
   readonly now = (): number => this.current().now();
+  /** Every served region, for "outside the area this server covers" messages. */
+  readonly coverageName: string;
 
   /** contexts[0] is the default region: it answers calls that name no region, as a one-region server would. */
   constructor(readonly contexts: readonly AppContext[]) {
     const ids = contexts.map((c) => c.region.id);
     if (ids.length < 2) throw new Error("RegionRouter needs at least two regions");
     if (new Set(ids).size !== ids.length) throw new Error(`Region listed twice: ${ids.join(", ")}`);
+    this.coverageName = contexts.map((c) => c.region.name).join(" and ");
   }
 
   get regionIds(): string[] {
@@ -149,9 +154,24 @@ export class RegionRouter implements ToolContext {
     for (const ctx of this.contexts) results.push({ ctx, r: await this.within(ctx, call) });
     const found = results.filter(({ r }) => !r.isError && (r.structuredContent as Obj | undefined)?.status !== "not-found");
     if (found.length === 0) return results[0]!.r; // the default region's answer, as on its own
-    if (found.length === 1) return found[0]!.r;
-    return mergeRegions(found);
+    const query = typeof (args as Obj | undefined)?.query === "string" ? ((args as Obj).query as string) : "";
+    const exact = found.filter(({ ctx, r }) => hasExactMatch(ctx.region, query, r));
+    // An exact match in one region beats partial matches elsewhere ("Sagrada Família"); exact in several stays ambiguous.
+    const best = exact.length > 0 ? exact : found;
+    return best.length === 1 ? best[0]!.r : mergeRegions(best);
   }
+}
+
+/**
+ * Whether a region's resolve_stop answer lists a candidate that IS the query: one matched by stop id or code
+ * (the query equals it), or whose name equals the query after the region's own stop-name normalization
+ * (accents, case, punctuation, spacing and the region's vocabulary folds, as its name search uses).
+ */
+function hasExactMatch(region: RegionConfig, query: string, r: CallToolResult): boolean {
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const q = normalizeName(query, vocab);
+  const cands = (r.structuredContent as Obj | undefined)?.candidates;
+  return Array.isArray(cands) && cands.some((c: Obj) => c.matchedBy !== "name" || (q !== "" && normalizeName(String(c.name), vocab) === q));
 }
 
 /** One "ambiguous" answer listing each region's own answer (its candidates, summary and credits). */

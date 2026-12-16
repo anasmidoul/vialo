@@ -37,7 +37,7 @@ mcp.vialoo.es/mcp
 | A point (`lat`/`lon`, `from_lat`/`from_lon`, walk-leg coordinates) | The region whose `bbox` contains it |
 | An `operator_id` that only one region has | That region |
 | Places in two regions | Error `several-regions`: no cross-region answers yet (see [Journeys across regions](#journeys-across-regions)) |
-| Nothing region-specific | The default region (the first listed), as a one-region server would. Exception: `resolve_stop` asks every region. If one region has matches, its own answer is returned unchanged. If several do, one `ambiguous` answer lists each region's candidates. It never picks. |
+| Nothing region-specific | The default region (the first listed), as a one-region server would. Exception: `resolve_stop` asks every region. If one region has matches, or only one region has an exact match (the query is a candidate's stop id or code, or its name after the region's stop-name normalization: accents, case, punctuation), that region's own answer is returned unchanged. Otherwise one `ambiguous` answer lists each region's candidates. It never picks. |
 
 Ids must be unique across regions for stop-id routing to be exact. The build checks this after ingesting
 (`src/store/region-ids.ts`): a stop, route or trip id present in two stores fails the build. Today Catalonia and
@@ -45,7 +45,14 @@ Madrid share none (40,161 and 14,612 stops).
 
 **Behaviour change for name searches only.** 30 of Catalonia's 27,341 stop names also exist in Madrid (Sol, Zoo,
 Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare name search for one of them answers
-"ambiguous" across regions instead of resolving. Stop ids, points and `region` are unaffected.
+"ambiguous" across regions instead of resolving. A name that is exact in one region and only part of a name in the
+other (Sagrada Família: the TMB station, and Madrid's EMT stop "Camarena - Sagrada Familia") answers from the exact
+region alone. Stop ids, points and `region` are unaffected.
+
+**Coverage messages name every served region.** A location outside every region's bbox gets the usual
+`out-of-region` refusal, naming all served regions ("outside the area this server covers (Catalonia … and Comunidad
+de Madrid …)"). `resolve_stop`'s `operator_id` lists and accepts every served region's operators. With one region the
+texts are unchanged.
 
 ### Configuration
 

@@ -1,3 +1,5 @@
 stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,parent_station
 72,72,Paseo Prueba - Atocha,,40.40700,-3.68900,,,,
 73,73,Prueba Final,,40.42000,-3.68000,,,,
+74,74,Tarragona,,40.50000,-3.60000,,,,
+75,75,Prueba - Manresa,,40.50100,-3.60000,,,,

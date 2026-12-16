@@ -15,7 +15,7 @@ export const consentParam = z
 
 export function stopsDeps(ctx: ToolContext): StopsDeps {
   const s = ctx.get();
-  return { store: s.store, realtime: s.realtime, region: s.region };
+  return { store: s.store, realtime: s.realtime, region: s.region, coverageName: ctx.coverageName };
 }
 
 const nowSec = (ctx: ToolContext) => Math.floor(ctx.now() / 1000);

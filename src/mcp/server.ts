@@ -94,8 +94,13 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
     const config = a[1] as { inputSchema?: Record<string, unknown> } | undefined;
     // Several regions: every tool takes an optional region (one-region servers keep their schemas unchanged).
     if (router && config?.inputSchema) {
+      // operator_id (resolve_stop) was described from the default region alone: list every region's, refuse others.
+      const opIds = [...new Set(router.contexts.flatMap((c) => c.region.operators.map((o) => o.id)))] as [string, ...string[]];
       config.inputSchema = {
         ...config.inputSchema,
+        ...("operator_id" in config.inputSchema
+          ? { operator_id: z.enum(opIds).optional().describe(`Operator id, one of: ${opIds.map((id) => `'${id}'`).join(", ")}`) }
+          : {}),
         region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region to answer from; omit when a stop id or location is given (it selects the region)"),
       };
     }

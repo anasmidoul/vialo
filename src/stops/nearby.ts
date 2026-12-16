@@ -44,7 +44,7 @@ export async function nearby(
   deps: StopsDeps,
   args: { lat?: number; lon?: number; radiusM?: number; limit?: number; consent?: boolean; now?: number },
 ): Promise<NearbyResult | LocationRefusal> {
-  const refusal = checkLocation(deps.region, args);
+  const refusal = checkLocation(deps.region, args, deps.coverageName);
   if (refusal) return refusal;
   const { store, region } = deps;
   const radiusM = Math.min(Math.max(args.radiusM ?? 500, 50), 2000);
