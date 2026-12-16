@@ -17,7 +17,7 @@ It stays selectable for development and tests; it is never deployed on its own.
 | Renfe Cercanías GTFS (`Fichero_CER_FOMENTO`) | all núcleos | trip updates, vehicle positions, alerts | no |
 | Renfe station register (`estaciones.csv`) | town, province, commercial group per station | – | no |
 | OUIGO (NAP file 1766), ALSA (NAP file 1133) | timetable only | never | `NAP_API_KEY` (optional) |
-| iryo | **not covered**: no official open data; the unofficial community GTFS is not used | – | – |
+| iryo | **not covered**: no official open data; the unofficial community GTFS is not used ([details](operators/iryo.md)) | – | – |
 | Prices, seats, booking | **none**: no official open data. `fare_quote` answers `no-official-price-data` | – | – |
 
 Credits on every answer: "Origen de los datos: Renfe Operadora (CC BY 4.0)" and,
