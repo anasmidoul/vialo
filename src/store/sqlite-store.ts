@@ -161,6 +161,8 @@ export class SqliteStore implements StaticStore {
   private twinIds: { byId: Map<string, number>; byIdx: Map<number, string> } | null = null;
   /** 1 at trip indexes that have a preferred twin (null: none in this store). */
   private aliasTrips: Uint8Array | null = null;
+  /** service_idx → [first, last] connection departure (seconds of its service day); absent: no connections. */
+  private spans: Map<number, [number, number]> | null = null;
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -540,8 +542,15 @@ export class SqliteStore implements StaticStore {
     const stmt = this.stmts.connections;
     stmt.raw(true);
     try {
+      this.spans ??= new Map(
+        (this.db.prepare("SELECT service_idx, min_dep, max_dep FROM service_spans").raw().all() as Array<[number, number, number]>).map(([s, a, b]) => [s, [a, b]]),
+      );
+      const spans = this.spans;
       const pass = (serviceDate: string, shift: number): void => {
         for (const sIdx of this.activeServices(serviceDate)) {
+          // Each per-service query costs ~15 µs even when empty: skip services whose departures miss the window.
+          const sp = spans.get(sIdx);
+          if (!sp || sp[1] < fromSeconds + shift || sp[0] > toSeconds + shift) continue;
           const rows = stmt.all(sIdx, fromSeconds + shift, toSeconds + shift) as number[][];
           cols.append(rows, shift);
           for (let k = 0; k < rows.length; k++) serviceDateOfTrip.set(rows[k]![4]!, serviceDate);

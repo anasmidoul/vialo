@@ -1027,6 +1027,7 @@ class StoreBuilder {
 
     this.log("building secondary indexes");
     db.exec(POST_LOAD_DDL);
+    db.exec("INSERT INTO service_spans SELECT service_idx, min(dep_time), max(dep_time) FROM connections GROUP BY service_idx");
     this.deriveTrainTwins();
     return { connectionsDropped: dropped, hopQuality };
   }
