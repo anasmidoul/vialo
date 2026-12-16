@@ -670,6 +670,7 @@ class StoreBuilder {
       .prepare("SELECT count(*) AS n FROM trips_stage s WHERE NOT EXISTS (SELECT 1 FROM trips t WHERE t.trip_id = s.trip_id)")
       .get() as { n: number };
     c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates - c.identicalTripsDropped;
+    c.tripsKept -= c.identicalTripsDropped; // counted when staged; a dropped repeat is not stored
     db.exec("DELETE FROM trips_stage");
     log(`stop_times done: ${c.stopTimesKept} kept, ${c.stopTimesFiltered} filtered, ${c.stopTimesInterpolated} interpolated`);
     if (c.frequencyRowsIgnored > 0) {

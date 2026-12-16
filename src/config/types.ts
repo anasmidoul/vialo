@@ -59,6 +59,8 @@ export interface StaticFeedConfig {
    * stops at the same times; only the trip_id differs) is not stored. Dropped trips are counted
    * (identicalTripsDropped) and reported as a warning. For feeds that publish one run under several trip ids, which
    * would otherwise appear twice on departure boards. Default false: every trip is kept.
+   * Assumes each trip's stop_times rows are contiguous (a non-contiguous trip is counted as stopTimesNonContiguous).
+   * Not for feeds whose trip ids are joined by real-time data or trip-specific alerts: a dropped trip_id no longer matches.
    */
   dropIdenticalTrips?: boolean;
   /**

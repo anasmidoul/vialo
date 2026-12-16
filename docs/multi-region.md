@@ -20,7 +20,7 @@ mcp.vialoo.es/mcp
 ```
 
 - **One database per region**, never merged. A merged database would make every Catalonia journey scan Madrid's
-  connections too (4.30 M + 4.47 M instead of 4.30 M), roughly doubling the CPU of `plan_journey`, which is the
+  connections too (4.30 M + 4.33 M instead of 4.30 M), roughly doubling the CPU of `plan_journey`, which is the
   call that limits the Hobby plan.
 - **Tools are unchanged.** Every handler still reads its region through `ctx.get()` and `ctx.region`. The router
   implements the same `ToolContext` interface and runs each call inside the chosen region's context.
@@ -104,7 +104,7 @@ unchanged.
 | Catalonia answers | | identical, 9/9 calls |
 | Madrid first call (store opens) | | `stop_board` 109 ms, then 12 ms |
 
-- **Bundle:** Catalonia 405 MB + Madrid 365 MB of stores. That is under the 5 GB limit of Vercel's
+- **Bundle:** Catalonia 405 MB + Madrid 371 MB of stores. That is under the 5 GB limit of Vercel's
   large-functions support, which the project already uses.
 - **Build:** one more ingest per region. Catalonia builds in 2–4 minutes on Vercel; Madrid's build time is not
   measured there yet.
@@ -252,8 +252,8 @@ Until step 2 exists, a request naming two regions gets the `several-regions` ans
   timestamps. Their CPU total was 6,272 ms, against 6,263 ms on the Catalonia-only preview.
 - **One difference: "Sagrada Família".** The name fans out to every region. Madrid adds two partial matches
   ("Camarena - Sagrada Familia", EMT), so the answer becomes a two-region ambiguity. It was already ambiguous inside
-  Catalonia, with 10 candidates. Fix before production: when one region has an exact name match and the others only
-  partial ones, answer from that region alone. Sol, Zoo, Bilbao and La Rambla have exact matches in both regions
+  Catalonia, with 10 candidates. Fixed since (`4d4b29f`): when one region has an exact name match and the others only
+  partial ones, that region answers alone. Sol, Zoo, Bilbao and La Rambla have exact matches in both regions
   and stay ambiguous, as they should.
 - **Madrid:** 17 calls, 4,078 ms CPU in total:
   - first call 290 ms CPU, including the store open;
@@ -263,8 +263,8 @@ Until step 2 exists, a request naming two regions gets the `several-regions` ans
   - `fare_quote` answers "no fare data configured".
 - **Routing:** cross-region `plan_journey` and `check_journey_disruptions` answer `several-regions` in 2–5 ms.
   A fanned-out `resolve_stop` costs 7–64 ms CPU.
-- **Fix before production:** a point outside both regions (Valencia) gets "outside the area this server covers
-  (Catalonia …)". It should name every served region.
+- A point outside both regions (Valencia) got "outside the area this server covers (Catalonia …)". Fixed since
+  (`4d4b29f`): it names every served region.
 
 **Monthly CPU (Hobby: 4 CPU-hours for the whole team) is the binding limit.** It is spent only on MCP tool calls:
 - regional calls cost what they cost today;
@@ -277,18 +277,16 @@ Until step 2 exists, a request naming two regions gets the `several-regions` ans
 
 1. **PR #13 (this change):** the router and the multi-region build, off by default. Production keeps serving
    Catalonia alone, unchanged.
-2. **Preview with Catalonia + Madrid:** set `TRANSIT_MCP_REGIONS=catalonia,madrid` for the **Preview** environment
-   only (a Vercel project setting: needs the maintainer's approval).
-   - Rerun the production/preview Catalonia comparison.
-   - Measure on Vercel: Madrid answers, cold start, memory, CPU, bundle size and build time.
-3. **PR #14, national rail:**
+2. **Preview with Catalonia + Madrid:** done on 2026-12-16 (`TRANSIT_MCP_REGIONS=catalonia,madrid` for the Preview
+   environment only); results above.
+3. **National rail** (owned by the national Renfe workstream, not by this PR):
    - port `feat/spain-rail` onto main with the adaptations above;
    - station identity and cross-layer boards;
    - exclude the served núcleos from the national store;
    - the shared Renfe fetch;
    - rerun its tests;
    - the map page and its JSON paths are not ported (out of scope).
-4. **PR #15, composed cross-region journeys.**
+4. **Composed cross-region journeys** (national workstream).
 5. **Production:** set `TRANSIT_MCP_REGIONS` for Production (approval). To undo, remove the variable, or use an
    instant rollback.
 6. **When stores outgrow the bundle** (5 GB, or the 45-minute build): move them to object storage, downloaded per

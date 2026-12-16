@@ -77,7 +77,7 @@ This is not "complete coverage of Catalonia": it is timetable data (at least one
 
 ## Madrid (self-hosted)
 
-`TRANSIT_MCP_REGION=madrid` serves the Community of Madrid from CRTM, EMT Madrid and Renfe open data. **Live:** Cercanías Madrid (Renfe trip updates, cancellations, vehicle positions, alerts) and EMT service alerts. **Timetable only:** EMT buses (nominal times: EMT runs by frequency), CRTM interurban and urban buses, Metro Ligero. **Not available:** Metro de Madrid departures and journeys (CRTM's Metro timetable expired on 2026-05-27; stations and entrances with static step-free data are listed), fares, EMT live arrivals (adapter built but unverified; needs your own MobilityLabs credentials), EMT Fuenlabrada (licence unresolved), BiciMAD. Details, sources, licences and limitations: [docs/madrid.md](docs/madrid.md).
+`TRANSIT_MCP_REGION=madrid` serves the Community of Madrid from CRTM, EMT Madrid and Renfe open data. **Live:** Cercanías Madrid (Renfe trip updates, cancellations, vehicle positions, alerts) and EMT service alerts. **Timetable only:** EMT buses (nominal times: EMT runs by frequency), CRTM interurban and urban buses, Metro Ligero. **No disruption source** for CRTM buses, Metro Ligero and Metro de Madrid: answers say unknown, never "no disruption". **Not available:** Metro de Madrid departures and journeys (CRTM's Metro timetable expired on 2026-05-27; stations and entrances with static step-free data are listed), fares, EMT live arrivals (adapter built but unverified; needs your own MobilityLabs credentials), EMT Fuenlabrada (licence unresolved), BiciMAD. Details, sources, licences and limitations: [docs/madrid.md](docs/madrid.md).
 
 ## The ten tools
 

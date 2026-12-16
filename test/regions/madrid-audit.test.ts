@@ -109,6 +109,12 @@ describe("CRTM data quirks (fixture copy with a repeated trip and an unlinked Me
     const rows = readFileSync(join(inter, "stop_times.txt"), "utf8").split("\n").filter((l) => l.startsWith("991_8__991____220000,"));
     expect(rows).toHaveLength(3);
     appendFileSync(join(inter, "stop_times.txt"), rows.map((l) => l.replace("991_8__991____220000,", "991_8__991____220000_B,")).join("\n") + "\n");
+    // A near copy (one time differs, at the middle stop) is a different run and must be kept.
+    appendFileSync(join(inter, "trips.txt"), "8__991___,991_8__991___,991_8__991____220000_C,GETAFE,0,,\n");
+    const near = rows.map((l) => l.replace("991_8__991____220000,", "991_8__991____220000_C,"));
+    near[1] = near[1]!.replace(/,(\d\d):(\d\d):00,(\d\d):(\d\d):00,/, (_m, h, m) => `,${h}:${String(Number(m) + 1).padStart(2, "0")}:00,${h}:${String(Number(m) + 1).padStart(2, "0")}:00,`);
+    expect(near[1]).toMatch(/,22:11:00,22:11:00,par_8_99101,/);
+    appendFileSync(join(inter, "stop_times.txt"), near.join("\n") + "\n");
     const ml = copy("metro-ligero");
     // A station record for Prueba Final with an entrance; its platform par_10_992 keeps no parent_station.
     appendFileSync(join(ml, "stops.txt"), "est_10_992,,Prueba Final,,40.45010,-3.65010,,,1,,,1\nacc_10_992_1,,Prueba Final - Escalera,,40.45015,-3.65015,,,2,est_10_992,,2\n");
@@ -124,7 +130,10 @@ describe("CRTM data quirks (fixture copy with a repeated trip and an unlinked Me
 
   it("a repeated run is stored once, counted and warned; other feeds drop nothing", () => {
     const f = ingest.meta.feeds.find((x) => x.feedId === "crtm-interurbanos")!;
-    expect(f.counts.identicalTripsDropped).toBe(1);
+    expect(f.counts.identicalTripsDropped).toBe(1); // the exact copy; the near copy (one time differs) is kept
+    // tripsKept counts stored trips: the fixture's own, plus the near copy (the exact copy is not stored).
+    const fixtureTrips = readFileSync(join(MADRID_FIXTURE_DIR, "interurbanos", "trips.txt"), "utf8").trim().split("\n").length - 1;
+    expect(f.counts.tripsKept).toBe(fixtureTrips + 1);
     expect(f.counts.tripsWithoutStopTimes).toBe(0);
     expect(f.warnings.some((w) => w.startsWith("trips: 1 trip(s) not stored because an earlier trip of this feed has the same route"))).toBe(true);
     for (const o of ingest.meta.feeds.filter((x) => x.feedId !== "crtm-interurbanos")) expect(o.counts.identicalTripsDropped, o.feedId).toBe(0);
@@ -134,6 +143,8 @@ describe("CRTM data quirks (fixture copy with a repeated trip and an unlinked Me
     const r = await call("stop_board", { stop_id: "par_8_99101", window_minutes: 60, limit: 10 });
     const at2210 = (r.s.departures as Array<{ routeShortName: string; scheduledLocal: string }>).filter((d) => d.routeShortName === "991" && d.scheduledLocal === "22:10");
     expect(at2210).toHaveLength(1);
+    // The near copy (22:11 here) is its own run and is listed.
+    expect((r.s.departures as Array<{ routeShortName: string; scheduledLocal: string }>).filter((d) => d.routeShortName === "991" && d.scheduledLocal === "22:11")).toHaveLength(1);
   });
 
   it("a station record with entrances but no line points to the stops with lines a short walk away", async () => {

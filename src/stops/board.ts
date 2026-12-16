@@ -809,7 +809,7 @@ export async function stopBoard(
   // they have no departures. With no line at all, point to stops with lines a short walk away; also for a station
   // record whose platforms the timetable does not link to it (CRTM Metro Ligero est_10_… vs par_10_…).
   const accessOnly = accessOnlyOperators(deps.region, deps.store, family, core.operators);
-  const walkTo = core.routes.size === 0 && (accessOnly.length || family.some((s) => s.locationType === 2)) ? walkableStops(deps.store, stop) : [];
+  const walkTo = core.routes.size === 0 && (accessOnly.length || (stop.locationType === 1 && family.some((s) => s.locationType === 2))) ? walkableStops(deps.store, stop) : [];
   const shownNotes = expired ? [expired] : [];
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
   const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
