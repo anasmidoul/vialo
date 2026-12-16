@@ -73,10 +73,21 @@ interface Acc {
   delay: number | null;
   /** Where the delay was observed: scheduled seconds of that stop (null = not tied to a stop). */
   delayAtSeconds: number | null;
+  /** The static stop of the stop update that gave the delay (where the feed last placed the train), if any. */
+  delayStopId?: string | null;
   cancelled: boolean;
   scheduledTrip: boolean;
   vps: RtVehiclePosition[];
+  /** Static stops the feed marks SKIPPED (the train will not call there). */
+  skipped: Set<string>;
 }
+
+/**
+ * Past this, a stop the delay or a fresh vehicle report places the train at contradicts timetable + delay (seconds).
+ * Renfe updates delays at stations, so a few minutes of lag between them is normal (2026-12-16: the LD update's
+ * station was due at most 9 min ago for most trains still heading to it); 15 min is past that spread.
+ */
+const DELAY_CONFLICT_SECONDS = 900;
 
 const feedEpoch = (s: RtSnapshot<unknown> | null): number | null =>
   s?.provenance?.feedTimestamp ? Math.floor(Date.parse(s.provenance.feedTimestamp) / 1000) : null;
@@ -120,7 +131,7 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
   const acc = (live: OperatorLive, number: string, date: string): Acc => {
     const key = `${live.op.id}|${number}|${date}`;
     let a = accs.get(key);
-    if (!a) accs.set(key, (a = { live, number, date, tripIds: new Set(), delay: null, delayAtSeconds: null, cancelled: false, scheduledTrip: false, vps: [] }));
+    if (!a) accs.set(key, (a = { live, number, date, tripIds: new Set(), delay: null, delayAtSeconds: null, cancelled: false, scheduledTrip: false, vps: [], skipped: new Set() }));
     return a;
   };
   for (const live of inputs) {
@@ -136,11 +147,15 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
         const a = acc(live, trip.shortName, tu.startDate);
         a.tripIds.add(trip.tripId);
         if (tu.scheduleRelationship === "CANCELED") a.cancelled = true;
-        else a.scheduledTrip = true;
+        else {
+          a.scheduledTrip = true;
+          for (const s of tu.stopTimeUpdates) if (s.scheduleRelationship === "SKIPPED" && s.stopId) a.skipped.add(s.stopId);
+        }
         const stu = tu.stopTimeUpdates.find((s) => s.arrivalDelay !== null || s.departureDelay !== null);
         const d = tu.tripDelay ?? stu?.arrivalDelay ?? null;
         if (d !== null && (a.delay === null || Math.abs(d) > Math.abs(a.delay))) {
           a.delay = d;
+          a.delayStopId = stu?.stopId ?? null;
           // Only trains with a twin compare observations (see makeView): look the stop up for those alone.
           a.delayAtSeconds = twins && stu?.stopSequence != null && store.trainTwins?.(trip.tripId).length
             ? (store.tripStopTimes(trip.tripId).find((s) => s.stopSequence === stu.stopSequence)?.arrivalSeconds ?? null)
@@ -151,6 +166,9 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
     // Positions from a feed that is live, or only stale (kept and marked stale); never from one in doubt.
     const vpUsable = live.vp && (live.vp.coverage === "live" || live.vp.note.reason === "stale-feed");
     if (vpUsable) {
+      // A position names the same run as the trip update for that trip id (whose day may have been corrected, see
+      // normalize.ts dayShift): one train, not two.
+      const runDay = new Map((live.tu?.coverage === "live" ? live.tu.items : []).flatMap((u) => (u.tripId && u.startDate ? [[u.tripId, u.startDate] as const] : [])));
       for (const v of live.vp!.items) {
         if (v.lat === null || v.lon === null) continue;
         const trip = v.tripId ? store.getTrip(v.tripId) : undefined;
@@ -158,7 +176,7 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
           um.vp++;
           continue;
         }
-        const a = acc(live, trip.shortName, v.startDate);
+        const a = acc(live, trip.shortName, runDay.get(trip.tripId) ?? v.startDate);
         a.tripIds.add(trip.tripId);
         a.vps.push(v);
       }
@@ -179,7 +197,7 @@ export function makeView(
   live: OperatorLive,
   number: string,
   date: string,
-  acc: Pick<Acc, "delay" | "delayAtSeconds" | "cancelled" | "scheduledTrip" | "vps" | "tripIds"> | null,
+  acc: (Pick<Acc, "delay" | "delayAtSeconds" | "cancelled" | "scheduledTrip" | "vps" | "tripIds"> & Partial<Pick<Acc, "skipped" | "delayStopId">>) | null,
   opts: ViewOptions,
   /** Every train's live entries: lets a train without its own take its twin's (same physical train, other number). */
   all?: { accs: Map<string, Acc>; inputs: OperatorLive[] },
@@ -227,8 +245,8 @@ export function makeView(
   const ownDelay = acc && tuLive ? acc.delay : null;
   const seen = (s: number | null | undefined) => s ?? -Infinity;
   const twinNewer = !!twinNow && (ownDelay === null || seen(twinNow.a!.delayAtSeconds) > seen(acc!.delayAtSeconds) || (seen(twinNow.a!.delayAtSeconds) === seen(acc!.delayAtSeconds) && twinNow.t.preferred));
-  const delay = twinNewer ? twinNow!.a!.delay : ownDelay;
-  const d = delay ?? 0;
+  const feedDelay = twinNewer ? twinNow!.a!.delay : ownDelay;
+  const d = feedDelay ?? 0;
   const firstDep = ep(first.departureSeconds) + d;
   const lastArr = ep(last.arrivalSeconds) + d;
   const state: TrainView["state"] = cancelled
@@ -240,8 +258,6 @@ export function makeView(
         : nowEpoch <= lastArr + trains.finishedGraceSeconds
           ? "arrived"
           : "finished";
-  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
-  const etaLabel: TrainLabel = delay !== null ? "LIVE ESTIMATE" : delayLabel;
   const route = store.getRoute(main.trip.routeId);
   const prod = productOf(live.cfg, route);
   const stopName = (id: string) => store.getStop(id)?.name ?? id;
@@ -254,7 +270,9 @@ export function makeView(
 
   // Next stop: first stop not yet reached by timetable + delay; a fresh vehicle report naming a later
   // stop of this train moves it forward (the report says where the train is heading).
-  let nextIdx = stopRows.findIndex((s, i) => (i === 0 ? ep(s.departureSeconds) : ep(s.arrivalSeconds)) + d > nowEpoch);
+  const skipped = (!cancelled && acc?.skipped) || new Set<string>();
+  // A stop the feed marks SKIPPED is never the next stop: the train does not call there.
+  let nextIdx = stopRows.findIndex((s, i) => !skipped.has(s.stopId) && (i === 0 ? ep(s.departureSeconds) : ep(s.arrivalSeconds)) + d > nowEpoch);
   let nextSource: "timetable" | "vehicle-report" = "timetable";
   // Vehicle reports: the train's own, else a twin's while the twin's part of the run is under way.
   const twinVp = acc?.vps.length || cancelled
@@ -270,13 +288,46 @@ export function makeView(
   const vpAge = primaryVp ? (primaryVp.timestamp ?? vpTs) : null;
   const ageSeconds = vpAge !== null ? Math.max(0, nowEpoch - vpAge) : null;
   const vpFresh = !!primaryVp && vpLive.vp?.coverage === "live" && ageSeconds !== null && ageSeconds <= trains.positionStaleAfterSeconds;
+  // Doubt about the feed's delay (TrainView.delayConflict). The delay locates the train at the stop of the update
+  // that gave it; Renfe Cercanías often repeats an old "on time at stop 2" long after the train left it.
+  let conflict: TrainView["delayConflict"];
+  let vpBehind = false;
+  const obsStop = twinNewer ? twinNow!.a!.delayStopId : acc?.delayStopId;
+  const obsIdx = obsStop ? stopRows.findIndex((s) => s.stopId === obsStop) : -1;
+  // The update still predicts a stop the train should have reached (timetable + its delay) more than 15 min ago.
+  const outdated = state === "running" && feedDelay !== null && obsIdx > 0 && nowEpoch - (ep(stopRows[obsIdx]!.arrivalSeconds) + d) > DELAY_CONFLICT_SECONDS;
+  let vpJudged = false;
   if (state === "running" && vpFresh && primaryVp!.stopId) {
     const idx = stopRows.findIndex((s) => s.stopId === primaryVp!.stopId);
-    if (idx > nextIdx) {
+    // A fresh report on one of this train's stops, when it does not contradict the delay, confirms it.
+    vpJudged = idx >= 0;
+    // No stop left by timetable + delay (-1) is past the last one, not before the first.
+    const ahead = nextIdx < 0 ? stopRows.length : nextIdx;
+    if (idx > ahead && !skipped.has(stopRows[idx]!.stopId)) {
       nextIdx = idx;
       nextSource = "vehicle-report";
+    } else if (feedDelay !== null && idx >= 0 && idx < ahead && nowEpoch - (ep(stopRows[idx]!.departureSeconds) + d) > DELAY_CONFLICT_SECONDS) {
+      if (obsIdx > idx && !outdated) {
+        // The delay was observed further along than the report: the report is the old one (e.g. a set still
+        // reported at its origin while the other timetable's feed follows the train).
+        vpBehind = true;
+      } else {
+        // The report and the delay cannot both be right: the delay is not used; the next stop is the reported one.
+        const at = stopRows[idx]!;
+        conflict = { reason: "position-behind", feedDelaySeconds: feedDelay, stopId: at.stopId, stopName: stopName(at.stopId), atLeastSeconds: nowEpoch - ep(at.departureSeconds) };
+        nextIdx = idx;
+        nextSource = "vehicle-report";
+      }
     }
   }
+  if (!conflict && outdated && !vpJudged) {
+    const at = stopRows[obsIdx]!;
+    conflict = { reason: "outdated-update", feedDelaySeconds: feedDelay!, stopId: at.stopId, stopName: stopName(at.stopId), atLeastSeconds: null, dueSecondsAgo: nowEpoch - (ep(at.arrivalSeconds) + d) };
+  }
+  // A leftover entry after the final arrival (+grace) says nothing live about the train.
+  const delay = conflict || state === "finished" ? null : feedDelay;
+  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
+  const etaLabel: TrainLabel = delay !== null ? "LIVE ESTIMATE" : delayLabel;
   const nextStop =
     (state === "running" || state === "not-started") && nextIdx >= 0
       ? {
@@ -291,7 +342,7 @@ export function makeView(
 
   let position: TrainPosition | null = null;
   if (primaryVp && primaryVp.lat !== null && primaryVp.lon !== null) {
-    const cls: PositionClass = vpFresh && (state === "running" || state === "not-started") ? "reported" : "stale";
+    const cls: PositionClass = vpFresh && !vpBehind && (state === "running" || state === "not-started") ? "reported" : "stale";
     position = {
       lat: primaryVp.lat,
       lon: primaryVp.lon,
@@ -306,9 +357,11 @@ export function makeView(
         .map((v) => ({ lat: v.lat!, lon: v.lon!, reportedNextStopId: v.stopId })),
     };
     if (cls === "stale") {
-      if (state === "running" || state === "not-started") {
+      if (vpBehind) note("position-behind", "The reported position is behind where the train's live delay places it (observed further along the run): not used as the current position.");
+      else if (state === "running" || state === "not-started") {
         note("position-old", `The last position report is ${ageSeconds ?? "?"} s old${vpLive.vp?.coverage === "live" ? "" : " (the position feed is not live)"}: not a current position.`, ageSeconds ?? undefined);
-      } else note("position-after-arrival", `The operator still reports a position, but the train is past its scheduled final arrival (${state}): not a current position.`);
+      } else if (state === "cancelled") note("position-cancelled", "A position is still reported for this train, which the feed reports cancelled: not a current position of a running train.");
+      else note("position-after-arrival", `The operator still reports a position, but the train is past its scheduled final arrival (${state}): not a current position.`);
     }
     if (cls === "reported" && state === "not-started") note("position-before-departure", "Reported before the scheduled departure (the train may be waiting at its origin).");
     if (position.otherReports.length) {
@@ -322,6 +375,14 @@ export function makeView(
     note("variants", `This train runs as ${variants.length} timetable trips that day (segments of one run); the longest gives the stops, and one live update covers all of them.`, variants.length);
   }
   if (acc && state === "finished") note("leftover", "The operator's feed still lists this train after its scheduled arrival: a leftover entry, not live information.");
+  if (skipped.size) note("skipped-stops", `The operator's feed says the train will not call at ${skipped.size} of its stops (marked skipped).`, skipped.size);
+  if (conflict?.reason === "position-behind") {
+    const m = Math.round(conflict.atLeastSeconds! / 60);
+    note("delay-conflict", `The feed's delay (${Math.round(conflict.feedDelaySeconds / 60)} min) contradicts the train's reported position (${conflict.stopName}, which it should have left ${m} min ago): the delay is not used; if the position is right, the train is at least ${m} min late.`, m);
+  } else if (conflict) {
+    const m = Math.round(conflict.dueSecondsAgo! / 60);
+    note("delay-outdated", `The feed's delay (${Math.round(conflict.feedDelaySeconds / 60)} min) comes with a prediction for ${conflict.stopName} that is ${m} min in the past: it is out of date and not used.`, m);
+  }
   if (delay !== null) note("estimates", "Arrival estimates are the timetable plus the train's current delay (LIVE ESTIMATE), not operator predictions per station.");
   if ((delay !== null && delay !== ownDelay) || (twinVp && position && position.class !== "estimated")) {
     note("twin-live", "Live data from the same train under its other number (another timetable).");
@@ -347,6 +408,7 @@ export function makeView(
     delayLabel,
     nextStop,
     position,
+    ...(conflict ? { delayConflict: conflict } : {}),
     notes,
     noteCodes,
   };
@@ -379,9 +441,11 @@ export function makeView(
         lon: stop?.lon ?? null,
         scheduledArrival: arr !== null ? localIso(arr, tz) : null,
         scheduledDeparture: dep !== null ? localIso(dep, tz) : null,
-        estimatedArrival: arr !== null && delay !== null ? localIso(arr + delay, tz) : null,
-        estimatedDeparture: dep !== null && delay !== null ? localIso(dep + delay, tz) : null,
+        // No estimate where the train will not call.
+        estimatedArrival: arr !== null && delay !== null && !skipped.has(s.stopId) ? localIso(arr + delay, tz) : null,
+        estimatedDeparture: dep !== null && delay !== null && !skipped.has(s.stopId) ? localIso(dep + delay, tz) : null,
         passed: state === "arrived" || state === "finished" || (nextIdx >= 0 ? i < nextIdx : state !== "not-started"),
+        ...(skipped.has(s.stopId) ? { skipped: true as const } : {}),
       };
     });
   }

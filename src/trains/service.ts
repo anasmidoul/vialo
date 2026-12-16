@@ -18,6 +18,8 @@ export interface TrainStatusArgs {
   date?: string;
   delayedOnly?: boolean;
   minDelayMinutes?: number;
+  /** List mode: trains the live feeds report cancelled (instead of the running ones). */
+  cancelledOnly?: boolean;
   /** Matches product, category or line, case-insensitive (e.g. "AVE", "high-speed", "C4"). */
   product?: string;
   near?: { lat: number; lon: number; radiusKm: number; label: string };
@@ -31,6 +33,8 @@ export interface TrainStatusResult {
   trains: TrainView[];
   /** Matching running trains before `limit` (list mode). */
   totalMatching: number;
+  /** List mode: age of the oldest live trip-update feed the list was built from (seconds); null without one. */
+  feedAgeSeconds?: number | null;
   feeds: TrainSnapshot["feeds"];
   disclaimer: string;
   summary: string;
@@ -39,6 +43,8 @@ export interface TrainStatusResult {
 const MAX_LIMIT = 100;
 /** "Delayed" everywhere (counts, delayed_only): at least 5 min late. */
 export const DELAYED_SECONDS = 300;
+/** How late a train is known to be: its live delay, or the lower bound its reported position sets when that contradicts the feed's delay. */
+export const lateness = (t: TrainView): number => t.delaySeconds ?? t.delayConflict?.atLeastSeconds ?? 0;
 
 /** How long a built train list is reused while the live feeds it came from are unchanged (seconds). */
 const BUILD_REUSE_SECONDS = 10;
@@ -100,7 +106,7 @@ export class TrainService {
           reported: running.filter((t) => t.position?.class === "reported").length,
           estimated: running.filter((t) => t.position?.class === "estimated").length,
           stale: running.filter((t) => t.position?.class === "stale").length,
-          delayed: running.filter((t) => (t.delaySeconds ?? 0) >= DELAYED_SECONDS).length,
+          delayed: running.filter((t) => lateness(t) >= DELAYED_SECONDS).length,
           cancelled: trains.filter((t) => t.state === "cancelled").length,
         };
       })(),
@@ -127,12 +133,15 @@ export class TrainService {
     };
     const line = (t: TrainView): string => {
       const name = `${t.product}${t.line && t.line !== t.product ? ` ${t.line}` : ""} ${t.trainNumber}`;
-      const route = `${t.origin.name} → ${t.destination.name}`;
+      // A cancelled train is named by its departure (its number alone is easy to confuse in a list).
+      const route = `${t.origin.name}${t.state === "cancelled" ? ` ${hhmm(Date.parse(t.origin.scheduledDeparture) / 1000, tz)}` : ""} → ${t.destination.name}`;
       const delay =
         t.state === "cancelled"
-          ? ph.state.cancelled
-          : t.delaySeconds === null
-            ? `${ph.noDelay} (${ph.label(t.delayLabel)})`
+          ? ""
+          : t.delayConflict
+            ? `${t.delayConflict.atLeastSeconds !== null ? ph.delayUnclear(Math.round(t.delayConflict.atLeastSeconds / 60)) : ph.delayOutdated} (${ph.label(t.delayLabel)})`
+            : t.delaySeconds === null
+              ? `${ph.noDelay} (${ph.label(t.delayLabel)})`
             : `${t.delaySeconds >= 60 ? ph.late(Math.round(t.delaySeconds / 60)) : t.delaySeconds <= -60 ? ph.early(Math.round(-t.delaySeconds / 60)) : ph.onTime} (${ph.label("LIVE")})`;
       const next = t.nextStop
         ? ph.next(t.nextStop.name, `${hhmm(Date.parse(t.nextStop.estimatedArrival ?? t.nextStop.scheduledArrival) / 1000, tz)} (${ph.label(t.nextStop.label)})`)
@@ -192,18 +201,22 @@ export class TrainService {
     const { trains, feeds } = this.build(now, inputs);
     const minDelay = Math.max((args.minDelayMinutes ?? 0) * 60, args.delayedOnly ? DELAYED_SECONDS : 0);
     const want = args.product?.trim().toLowerCase();
-    let list = trains.filter((t) => t.state === "running");
-    if (minDelay > 0) list = list.filter((t) => (t.delaySeconds ?? 0) >= minDelay);
+    let list = trains.filter((t) => t.state === (args.cancelledOnly ? "cancelled" : "running"));
+    if (minDelay > 0) list = list.filter((t) => lateness(t) >= minDelay);
     if (want) list = list.filter((t) => [t.product, t.category, t.line ?? "", t.gtfsLabel ?? ""].some((s) => s.toLowerCase() === want));
     if (args.near) {
       const { lat, lon, radiusKm } = args.near;
       list = list.filter((t) => t.position && t.position.class !== "stale" && haversineM(lat, lon, t.position.lat, t.position.lon) <= radiusKm * 1000);
     }
-    list.sort((a, b) => (args.delayedOnly || minDelay > 0 ? (b.delaySeconds ?? 0) - (a.delaySeconds ?? 0) : 0) || (a.trainNumber < b.trainNumber ? -1 : 1));
+    list.sort((a, b) => (minDelay > 0 ? lateness(b) - lateness(a) : 0) || (a.trainNumber < b.trainNumber ? -1 : 1));
     const limit = Math.min(MAX_LIMIT, Math.max(1, args.limit ?? 20));
     const shown = list.slice(0, limit);
-    const head = `${ph.running(list.length)}${args.near ? ` (${args.near.label}, ${args.near.radiusKm} km)` : ""}:`;
-    const summary = shown.length ? `${head} ${shown.map((t) => line(t)).join("; ")}.${list.length > shown.length ? ` (+${list.length - shown.length})` : ""} ${disclaimer}` : `${ph.noneMatch} ${disclaimer}`;
-    return { status: "ok", mode: "list", trains: shown, totalMatching: list.length, feeds, disclaimer, summary };
+    const ages = inputs.flatMap((i) => (i.tu?.coverage === "live" && i.tu.provenance?.ageSeconds != null ? [i.tu.provenance.ageSeconds] : []));
+    const feedAgeSeconds = ages.length ? Math.max(...ages) : null;
+    const age = feedAgeSeconds === null ? "" : ` (${ph.feedAge(feedAgeSeconds < 60 ? `${feedAgeSeconds} s` : `${Math.round(feedAgeSeconds / 60)} min`)})`;
+    const head = `${args.cancelledOnly ? ph.cancelledList(list.length) : ph.running(list.length)}${args.near ? ` (${args.near.label}, ${args.near.radiusKm} km)` : ""}${age}:`;
+    const none = args.cancelledOnly ? ph.noneCancelled : ph.noneMatch;
+    const summary = shown.length ? `${head} ${shown.map((t) => line(t)).join("; ")}.${list.length > shown.length ? ` (+${list.length - shown.length})` : ""} ${disclaimer}` : `${none}${age} ${disclaimer}`;
+    return { status: "ok", mode: "list", trains: shown, totalMatching: list.length, feedAgeSeconds, feeds, disclaimer, summary };
   }
 }

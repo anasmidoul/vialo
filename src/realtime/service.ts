@@ -95,6 +95,8 @@ export class RealtimeService {
    */
   private readonly raw: TtlCache<AdapterOutcome>;
   private readonly failures: TtlCache<Failure>;
+  /** Per snapshot key: the last trip-updates / vehicle-positions snapshot that had entries in scope (see snapshot()). */
+  private readonly lastWithTrips = new Map<string, CachedCore>();
 
   constructor(
     private readonly region: RegionConfig,
@@ -398,7 +400,7 @@ export class RealtimeService {
       if (!normalized) {
         return fail("unexpected-payload", `Feed ${feed.id} returned a payload that does not match kind ${kind}.`, outcome.sourceUrl);
       }
-      const c: CachedCore = {
+      let c: CachedCore = {
         items: normalized.items,
         stats: normalized.stats,
         fetchedAtMs: outcome.fetchedAtMs,
@@ -408,6 +410,23 @@ export class RealtimeService {
         verifiedLive: outcome.kind === "stop-arrivals" ? outcome.verifiedLive === true : outcome.kind === "structured-alerts",
         corrections: outcome.kind === "gtfs-rt" ? (outcome.corrections ?? []) : [],
       };
+      if (kind === "trip-updates" || kind === "vehicle-positions") {
+        // Renfe's national Cercanías file sometimes leaves a whole núcleo out for a minute (Madrid, 10: 61, 57, 0, 0…
+        // trips between 22:28 and 22:43Z on 2026-12-16). An empty answer right after one with entries keeps the
+        // earlier snapshot, with its own (older) timestamp, while that is within staleAfterSeconds: never past it.
+        const prev = this.lastWithTrips.get(key);
+        const nowS = this.now() / 1000;
+        if ((c.stats?.tripsTotal ?? 0) > 0) this.lastWithTrips.set(key, c);
+        else if (prev?.feedTimestamp != null && c.feedTimestamp !== null && c.feedTimestamp > prev.feedTimestamp && nowS - prev.feedTimestamp <= feed.staleAfterSeconds) {
+          c = {
+            ...prev,
+            corrections: [
+              ...prev.corrections,
+              `gap: the snapshot of ${iso(c.feedTimestamp * 1000)} had no ${kind} for ${op.name}; the previous one (${iso(prev.feedTimestamp * 1000)}) is kept until it is ${feed.staleAfterSeconds} s old.`,
+            ],
+          };
+        }
+      }
       this.cache.set(key, c, feed.ttlSeconds);
       return c;
     });
@@ -557,8 +576,18 @@ export class RealtimeService {
     }
     const minRate = op.resolution?.minResolutionRate ?? DEFAULT_MIN_RESOLUTION_RATE;
     const minStuRate = op.resolution?.minStopTimeUpdateMatchRate ?? minRate;
+    // A trip id found in the timetable whose service day is ambiguous (active on two nearby days, no start_date
+    // in the feed) proves the ids still join: it is dropped, not counted against the gate. Renfe AV/LD late at
+    // night: 20 of 81 entries (morning cancellations and leftovers), which turned every LD delay off (2026-12-16).
+    const ambiguous = kind === "trip-updates" || kind === "vehicle-positions" ? (s?.unresolvedReasons["start-date-ambiguous"] ?? 0) : 0;
     const rate =
-      kind === "alerts" ? (s?.informedEntityResolutionRate ?? null) : kind === "stop-arrivals" ? null : (s?.tripResolutionRate ?? null);
+      kind === "alerts"
+        ? (s?.informedEntityResolutionRate ?? null)
+        : kind === "stop-arrivals"
+          ? null
+          : ambiguous && s && s.tripsTotal > ambiguous
+            ? s.tripsResolved / (s.tripsTotal - ambiguous)
+            : (s?.tripResolutionRate ?? null);
     const stuRate = kind === "trip-updates" ? (s?.stopTimeUpdateMatchRate ?? null) : null;
     const tripGateFails = rate !== null && rate < minRate;
     const stuGateFails = stuRate !== null && stuRate < minStuRate;
@@ -618,7 +647,7 @@ export class RealtimeService {
       return make(
         "live",
         null,
-        `${s?.tripsResolved ?? 0} trip update(s) matched the timetable (${pct(s?.tripResolutionRate ?? null)}); ${pct(stuRate)} of stop-time updates matched a scheduled stop. Trips absent from the feed have no live information — not "on time".${replay} ${baseline}`,
+        `${s?.tripsResolved ?? 0} trip update(s) matched the timetable (${pct(rate)}); ${pct(stuRate)} of stop-time updates matched a scheduled stop.${ambiguous ? ` ${ambiguous} entr${ambiguous === 1 ? "y" : "ies"} left out: the service day could not be told (active on two nearby days).` : ""} Trips absent from the feed have no live information — not "on time".${replay} ${baseline}`,
       );
     }
     if (kind === "alerts") {

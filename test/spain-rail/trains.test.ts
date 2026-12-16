@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { spainRailTrains, SPAIN_RAIL_RT } from "../helpers/spain-rail-fixture.js";
+import { lateness } from "../../src/trains/service.js";
 
 const codes = (t: { noteCodes: Array<{ code: string }> }) => t.noteCodes.map((n) => n.code);
 
@@ -30,7 +31,7 @@ describe("train snapshot", () => {
     const running = snap.trains.filter((t) => t.state === "running");
     expect(snap.counts.running).toBe(running.length);
     expect(snap.counts.running).toBeGreaterThan(300);
-    expect(snap.counts.delayed).toBe(running.filter((t) => (t.delaySeconds ?? 0) >= 300).length);
+    expect(snap.counts.delayed).toBe(running.filter((t) => lateness(t) >= 300).length);
     expect(snap.counts.cancelled).toBe(snap.trains.filter((t) => t.state === "cancelled").length);
     expect(snap.counts.cancelled).toBeGreaterThan(0);
   });
@@ -116,10 +117,11 @@ describe("train snapshot", () => {
     const { svc } = await spainRailTrains();
     const delayed = await svc.status({ delayedOnly: true, limit: 100 });
     expect(delayed.trains.length).toBeGreaterThan(0);
-    expect(delayed.trains.every((t) => (t.delaySeconds ?? 0) >= 300 && t.state === "running")).toBe(true);
+    // A train whose reported position contradicts the feed's delay counts by the lower bound the position sets.
+    expect(delayed.trains.every((t) => (t.delaySeconds ?? t.delayConflict?.atLeastSeconds ?? 0) >= 300 && t.state === "running")).toBe(true);
     expect(delayed.totalMatching).toBe((await svc.snapshot()).counts.delayed);
     const big = await svc.status({ minDelayMinutes: 20, limit: 100 });
-    expect(big.trains.every((t) => (t.delaySeconds ?? 0) >= 1200)).toBe(true);
+    expect(big.trains.every((t) => (t.delaySeconds ?? t.delayConflict?.atLeastSeconds ?? 0) >= 1200)).toBe(true);
     const ave = await svc.status({ product: "AVE", limit: 100 });
     expect(ave.trains.length).toBeGreaterThan(0);
     // Exact matches on product or GTFS label: AVE Internacional is labelled AVE; Euromed, Avant and Avlo are not.

@@ -44,6 +44,8 @@ export interface TrainStopView {
   estimatedArrival: string | null;
   estimatedDeparture: string | null;
   passed: boolean;
+  /** The operator's feed says the train will not call here (stop-level cancellation, GTFS-RT SKIPPED). */
+  skipped?: true;
 }
 
 export interface TrainPosition {
@@ -101,6 +103,21 @@ export interface TrainView {
     cancelled: boolean;
     delaySeconds: number | null;
   }>;
+  /**
+   * The feed's delay is in doubt, so it is not used (delaySeconds null, NO LIVE DATA):
+   *  - "position-behind": a fresh vehicle report names a stop the train should have left (timetable + that delay)
+   *    more than 15 min ago; if the report is right, the train is at least `atLeastSeconds` late;
+   *  - "outdated-update": the update that gave the delay still predicts a stop the train should have reached
+   *    (timetable + that delay) `dueSecondsAgo` ago, more than 15 min: the feed has not followed the train.
+   */
+  delayConflict?: {
+    reason: "position-behind" | "outdated-update";
+    feedDelaySeconds: number;
+    stopId: string;
+    stopName: string;
+    atLeastSeconds: number | null;
+    dueSecondsAgo?: number;
+  };
   /** Every stop (single-train answers only). */
   stops?: TrainStopView[];
   /** English notes (the summary words them in the rider's language from noteCodes). */
@@ -108,7 +125,7 @@ export interface TrainView {
   noteCodes: Array<{ code: TrainNoteCode; n?: number }>;
 }
 
-export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live";
+export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live" | "skipped-stops" | "delay-conflict" | "delay-outdated" | "position-behind" | "position-cancelled";
 
 export interface TrainFeedStatus {
   operatorId: string;

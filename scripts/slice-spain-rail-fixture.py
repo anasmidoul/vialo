@@ -1,7 +1,7 @@
 import json, os, sys, csv, io, shutil
 # Rebuilds test/fixtures/spain-rail from full Renfe downloads (see test/fixtures/README.md):
 #   python3 -I scripts/slice-spain-rail-fixture.py <work dir with feeds/{ld,cer}/, feeds/estaciones.csv, rt/*.pb, rt-trips.json> test/fixtures/spain-rail
-# rt-trips.json: {feed name: [trip ids]} decoded from the five snapshots.
+# rt-trips.json: {feed name: [trip ids]} decoded from the five snapshots, plus "alert_routes": [route ids the alerts name].
 S, OUT = sys.argv[1], sys.argv[2]
 rt = json.load(open(f"{S}/rt-trips.json"))
 def rows(path):
@@ -13,7 +13,7 @@ def write(path, lines):
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write("\n".join(lines) + "\n")
 def split(l): return next(csv.reader([l]))
-def slice_feed(src, dst, keep_trip):
+def slice_feed(src, dst, keep_trip, extra_routes=frozenset()):
     it = rows(f"{src}/trips.txt"); hdr = next(it); H = split(hdr)
     trips, routes, services = [hdr], set(), set(); tids = set()
     for l in it:
@@ -31,7 +31,7 @@ def slice_feed(src, dst, keep_trip):
         if not os.path.exists(p): return
         it = rows(p); h = next(it); i = split(h).index(col)
         write(f"{dst}/{name}", [h] + [l for l in it if split(l)[i].strip() in keep])
-    filt("routes.txt", "route_id", routes); filt("calendar.txt", "service_id", services)
+    filt("routes.txt", "route_id", routes | extra_routes); filt("calendar.txt", "service_id", services)
     filt("calendar_dates.txt", "service_id", services); filt("stops.txt", "stop_id", stops)
     shutil.copy(f"{src}/agency.txt", f"{dst}/agency.txt")
     print(dst, len(trips) - 1, "trips", len(out) - 1, "stop_times", len(stops), "stops")
@@ -45,7 +45,8 @@ def keep_ld(r):
     return r["trip_short_name"].strip() in ld_nums and start <= "20261217" and end >= "20261215"
 s1 = slice_feed(f"{S}/feeds/ld", f"{OUT}/renfe-ld", keep_ld)
 cer_ids = set(rt["trip_updates"]) | set(rt["vehicle_positions"]) | set(rt["alerts"])
-s2 = slice_feed(f"{S}/feeds/cer", f"{OUT}/renfe-cercanias", lambda r: r["trip_id"] in cer_ids)
+# Routes the alerts name, without their trips: lets alerts resolve as on the full store.
+s2 = slice_feed(f"{S}/feeds/cer", f"{OUT}/renfe-cercanias", lambda r: r["trip_id"] in cer_ids, set(rt.get("alert_routes", [])))
 codes = {s.strip().zfill(5) for s in s1 | s2}
 with open(f"{S}/feeds/estaciones.csv", "rb") as f: raw = f.read().split(b"\n")
 keep = [raw[0]] + [l for l in raw[1:] if l[1:6].decode("latin-1") in codes]
