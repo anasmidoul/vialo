@@ -2,7 +2,7 @@
  * Nearby stops from a ONE-SHOT, user-authorized location. The coordinates are only read inside this
  * call: they are not stored, logged, cached or echoed in the result.
  */
-import { boardCore, operatorCoverages } from "./board.js";
+import { accessOnlyOperators, boardCore, operatorCoverages } from "./board.js";
 import { RequestContext } from "./context.js";
 import type { DepartureStatus, LocationRefusal, NearbyResult, NearbyStop, OperatorCoverage, StopsDeps } from "./types.js";
 import { REPLAY_LABEL, checkLocation, expiredNote, isReplay, modeOf, operatorOf, sortLines, stopFamily } from "./util.js";
@@ -60,6 +60,7 @@ export async function nearby(
   const ctx = new RequestContext(deps);
   const picked: Array<{ stop: NearbyStop; cov: OperatorCoverage[]; live: NearbyResult["liveArrivals"] }> = [];
   let withoutService = 0;
+  const noTimetable: NonNullable<NearbyResult["noTimetable"]> = [];
   let examined = 0;
   const pending: Array<Promise<void>> = [];
   // A pole published by several operators is listed once (its first record carries all of them: stopFamily).
@@ -73,11 +74,14 @@ export async function nearby(
     const familyIds = stopFamily(region, store, station);
     for (const f of familyIds) listed.add(f);
     const routes = sortLines(store.routesServingStops(familyIds));
+    const family = familyIds.map((x) => store.getStop(x)!);
+    // Stations of operators known only from access data (Metro de Madrid): named, so their absence is not read as "no Metro here".
+    const accessOnly = accessOnlyOperators(region, store, family, { has: (opId) => routes.some((r) => operatorOf(region, r.routeId, store)?.id === opId) });
+    if (accessOnly.length) noTimetable.push({ stopId: id, name: station.name, distanceM: Math.round(distanceM), operatorIds: accessOnly.map((o) => o.id) });
     if (routes.length === 0) {
       withoutService++;
       continue;
     }
-    const family = familyIds.map((x) => store.getStop(x)!);
     const ops = new Map<string, { operatorId: string | null; name: string | null }>();
     for (const r of routes) {
       const op = operatorOf(region, r.routeId, store) ?? operatorOf(region, id, store);
@@ -118,17 +122,24 @@ export async function nearby(
   const opIds = new Set(stops.flatMap((s) => s.operators.map((o) => o.operatorId).filter((x): x is string => x !== null)));
   const expired = expiredNote(region, store, opIds, now);
   const notes = expired ? [expired] : [];
+  const noTimetableText = [...new Set(noTimetable.flatMap((n) => n.operatorIds))]
+    .map((opId) => {
+      const at = noTimetable.filter((n) => n.operatorIds.includes(opId)).slice(0, 3);
+      return ` ${region.operators.find((o) => o.id === opId)?.name ?? opId}: no valid timetable and no open live data, so no departures are listed for ${at.map((n) => `${n.name} [${n.stopId}] ${n.distanceM} m`).join(", ")}.`;
+    })
+    .join("");
   const summary = `${expired ? `${expired} ` : ""}${
     stops.length
       ? `Closest public transport within ${radiusM} m: ${stops.slice(0, 5).map(describe).join("; ")}. ${cov.coverageNote}`
       : `No served stop within ${radiusM} m. Try a larger radius, or give a place or stop name.`
-  }`;
+  }${noTimetableText}`;
   return {
     status: "ok",
     ...cov,
     radiusM,
     stops,
     omitted: { beyondLimit: Math.max(0, groups.size - examined), withoutService },
+    ...(noTimetable.length ? { noTimetable } : {}),
     liveArrivals: picked.flatMap((p) => p.live),
     notes,
     summary,

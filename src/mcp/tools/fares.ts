@@ -38,7 +38,7 @@ function requireFares(ctx: ToolContext) {
   const s = ctx.get();
   if (!s.fares) {
     const v1 = faresV1Note(ctx);
-    throw new UserFacingError("no-fare-data", `Region '${s.region.id}' has no fare data configured.${v1 ? ` ${v1}` : ""}`);
+    throw new UserFacingError("no-fare-data", `Region '${s.region.id}' has no fare data: no price can be quoted or compared, and none is guessed.${v1 ? ` ${v1}` : ""}`);
   }
   return s;
 }

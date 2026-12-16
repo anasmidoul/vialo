@@ -162,6 +162,10 @@ export function stopOperatorIds(region: RegionConfig, store: StaticStore, stop: 
     const op = operatorOf(region, stop.stopId, store);
     if (op) ids.add(op.id);
   }
+  // A station listed by an access-data feed (e.g. a Metro interchange est_90_…, which no operator prefix covers)
+  // belongs to the operator of its entrances too, as in service_alerts. Only regions with such a feed (Madrid).
+  const viaEntrances = entranceOperator(region, store, stop.parentStation ?? stop.stopId);
+  if (viaEntrances) ids.add(viaEntrances.id);
   return ids;
 }
 
