@@ -88,8 +88,13 @@ describe("tool annotations and server instructions", () => {
   it("instructions: answer first and brief, a label on every time, never guess a stop, surface warnings, keep credits, safety rules", () => {
     const i = client.getInstructions() ?? "";
     expect(i).toMatch(/^Vialo answers/);
-    expect(i).toMatch(/the answer first, no introduction/);
-    expect(i).toMatch(/minutes first .* the clock time first/);
+    expect(i).toMatch(/the answer first, no general explanation of operators or sources, no ids, no JSON, no repeated metadata/);
+    expect(i).toMatch(/one short opening line .* one line per departure .* line → destination · minutes · label .* clock time in place of the minutes.* at most one short sentence, only when useful/);
+    expect(i).toMatch(/in the user's language/);
+    // Asked again later: a new stop_board call, never an old answer; nothing claims answers refresh themselves.
+    expect(i).toMatch(/When the user asks again, asks for an update, or time has passed since the last answer, call stop_board again/);
+    expect(i).toMatch(/never reuse or recompute an earlier answer\. An earlier answer does not update by itself\./);
+    expect(i).not.toMatch(/updates? automatically|live-updating|auto-refresh/i);
     expect(i).toMatch(/EN TIEMPO REAL \(.*ESTIMACIÓN EN VIVO \(.*HORARIO \(.*SIN DATOS EN TIEMPO REAL \(/);
     expect(i).toMatch(/Never call a HORARIO or SIN DATOS time live, on time or confirmed/);
     expect(i).toMatch(/never pick, guess or substitute one/);
@@ -143,17 +148,19 @@ describe("no server-setup instructions in rider-facing text", () => {
     ["stop_board", { stop_id: "ROD_71802" }],
     ["stop_board", { stop_id: "NOPE" }],
     ["resolve_stop", { query: "Passeig de Gràcia" }],
-  ] as const)("%s %j by default: the summary, then only ids, counts and credits (brief.ts); structuredContent keeps every field", async (tool, args) => {
+  ] as const)("%s %j by default: the summary, then one 'Sources:' line, no JSON (brief.ts); structuredContent keeps every field", async (tool, args) => {
     const { s, text } = await call(tool, args);
     expect(text).toBe(textOf(s, briefView(tool, args)));
-    const json = JSON.parse(text.slice((s.summary as string).length + 2)) as Structured;
-    expect(json.attribution).toEqual(s.attribution);
-    expect(text.length).toBeLessThanOrEqual(textOf(s).length); // never longer than the full text
-    if (tool === "stop_board" && s.status === "ok") {
-      expect(json).not.toHaveProperty("departures");
-      expect(json).not.toHaveProperty("perOperator");
-      expect(text.length).toBeLessThan(textOf(s).length / 3);
-    }
+    const credits = (s.attribution as Array<{ text: string }>).map((c) => c.text);
+    expect(text).toBe(credits.length ? `${s.summary}\n\nSources: ${credits.join(" ")}` : s.summary);
+    expect(text.slice((s.summary as string).length)).not.toMatch(/[{}[\]]/);
+    expect(s).toHaveProperty("departures" in s ? "departures" : "candidates"); // structuredContent unchanged
+    if (tool === "stop_board" && s.status === "ok") expect(text.length).toBeLessThan(textOf(s).length / 3);
+  });
+
+  it("stop_board's description says its times are as of the call and to call it again for updated arrivals", async () => {
+    const t = (await client.listTools()).tools.find((x) => x.name === "stop_board")!;
+    expect(t.description).toMatch(/as of this call: call it again when the rider asks again or wants updated arrivals \(never reuse an earlier result\)/);
   });
   it.each([["plan_journey", PLAN], ["stop_board", { stop_id: "ROD_71802" }], ["nearby", { lat: 41.387, lon: 2.17, location_consent: true }], ["service_alerts", { stop_id: "ROD_71802" }]] as const)(
     "%s: no env var names or registration URL anywhere in the answer",

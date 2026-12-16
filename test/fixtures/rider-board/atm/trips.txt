@@ -15,3 +15,4 @@ TCC_SL1,WD,TCC_SL1_1,Sitges,0
 GEN_N62,WD,GEN_N62_1,Final de línia,0
 SAG_N62,WD,SAG_N62_1,Final de línia,0
 AMB_L46,WD,AMB_L46_1,Cornellà,0
+GEN_N62,WD,GEN_N62_2,Final de línia,0

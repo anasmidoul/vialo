@@ -64,7 +64,8 @@ export function registerStopTools(server: McpServer, ctx: AppContext): void {
       title: "Next departures at a stop (live where available)",
       annotations: { readOnlyHint: true, openWorldHint: true },
       description:
-        "Next departures at a stop from every operator serving it, in time order. The summary gives one line per departure, minutes first, each with its label: " +
+        "Next departures at a stop from every operator serving it, in time order, as of this call: call it again when the rider asks again or wants updated arrivals (never reuse an earlier result). " +
+        "The summary gives one line per departure (line → destination · minutes (clock time) · label): " +
         "EN TIEMPO REAL (operator's live prediction), ESTIMACIÓN EN VIVO (estimated from a live delay reported earlier on the route), " +
         "HORARIO (timetable; no live source here) or SIN DATOS EN TIEMPO REAL (live source in use, nothing reliable for this departure); " +
         "with an English language code: LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA. " +
