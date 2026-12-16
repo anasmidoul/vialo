@@ -224,6 +224,7 @@ export function compareItineraries(
     const rides = it.legs.filter((l): l is TransitLeg => l.mode === "transit");
     const estimated = rides.filter((l) => l.realtime.departureEstimate || l.realtime.arrivalEstimate).length;
     const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
+    const nominal = rides.filter((l) => l.nominalTime && l.realtimeDepartureSeconds === null).length;
     const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
     const via = rides.length ? rides.map((l) => l.routeShortName ?? l.routeId).join(" → ") : "walk";
     const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
@@ -250,6 +251,7 @@ export function compareItineraries(
         `fare ${fare.reference ? `${fare.reference.display} (${fare.reference.title})` : `unknown${fare.reason ? `: ${fare.reason}` : ""}`}, ` +
         `${rides.length ? `${live}/${rides.length} legs with live data${estimated ? ` (${estimated} estimated, not exact)` : ""}` : "no transit"}` +
         (interpolated ? `, ${interpolated} leg${interpolated === 1 ? "" : "s"} with estimated timetable times (interpolated, not published)` : "") +
+        (nominal ? `, ${nominal} leg${nominal === 1 ? "" : "s"} with approximate times (service runs by frequency)` : "") +
         (experimental ? ", cross-operator (experimental)" : ""),
     };
   });
@@ -315,6 +317,9 @@ export function compareItineraries(
   }
   if (bestRides.some((l) => l.departureInterpolated || l.arrivalInterpolated)) {
     lines.push("Some timetable times are estimated timetable times interpolated between published stops, not published times.");
+  }
+  if (bestRides.some((l) => l.nominalTime && l.realtimeDepartureSeconds === null)) {
+    lines.push("Some legs run by frequency: their timetable times are approximate, not exact departures.");
   }
   if (best.experimental) lines.push("This journey combines several operators: cross-operator stitching is experimental.");
   if (eligibilityNote) lines.push(eligibilityNote);

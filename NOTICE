@@ -80,7 +80,9 @@ timestamp. No publisher below endorses, sponsors or takes part in this project.
      - test/fixtures/rt/renfe_*.pb: six snapshots of 2026-12-11 ~20:45Z of Renfe's national
        Cercanías GTFS-RT feeds (every núcleo, not only Catalonia);
      - test/fixtures/rt/static-rows/base/renfe/: the static rows of Rodalies de Catalunya routes
-       (51T…) that those snapshots reference.
+       (51T…) that those snapshots reference;
+     - test/fixtures/gtfs-slice/renfe-cercanias-madrid/: a subset of the static feed (Cercanías
+       Madrid, routes 10T…, lines C1–C10), ids prefixed "REN_" in the Madrid region.
 
 
 3. FGC — Ferrocarrils de la Generalitat de Catalunya
@@ -139,7 +141,7 @@ timestamp. No publisher below endorses, sponsors or takes part in this project.
      sol·licitud" — keys are issued per registered application ("Per a cada aplicació, s'hauran
      d'obtenir unes claus d'autorització"): each deployment must register its own and set
      TMB_APP_ID / TMB_APP_KEY in the server environment. No key is included here.
-   Test fixtures: the public TMB tests use payloads invented from the published formats (entry 7).
+   Test fixtures: the public TMB tests use payloads invented from the published formats (entry 8).
    No TMB response, real or derived, is part of the public release, and the public docs give
    TMB's measured results as outcomes only (no TMB-derived counts or alert/line/stop pairings).
 
@@ -157,9 +159,34 @@ timestamp. No publisher below endorses, sponsors or takes part in this project.
    - Changes: none; only names and codes are copied, geometry is used to place stops.
 
 
-7. Synthetic data
+7. Madrid region (TRANSIT_MCP_REGION=madrid) — CRTM and EMT Madrid
+   ----------------------------------------------------------------
+   Terms recorded on 2026-12-16 (docs/data-licensing.md, section 8). No CRTM or EMT row, capture
+   or response is committed; the Madrid fixtures are synthetic (entry 8).
+
+   a) Consorcio Regional de Transportes de Madrid (CRTM): GTFS of interurban buses (M89), urban
+      buses of other towns (M9) and Metro Ligero (M10), and the ArcGIS layer M4_Red (Metro
+      stations and entrances), from CRTM's open-data portal.
+      Licence: "Licencia de datos abiertos y estáticos" — https://www.crtm.es/licencia-de-uso/
+      - Credit: "Powered by CRTM (www.crtm.es) — datos explotados (procesados)."
+      - Keep the update dates; do not imply that CRTM takes part in or supports this project.
+      - Changes: format conversion; Metro stations and entrances converted from the ArcGIS layer
+        into a stops-only feed (src/regions/madrid-metro-stations.ts); values are not changed.
+
+   b) EMT Madrid: GTFS (datos.emtmadrid.es) and the GTFS-RT service alerts feed
+      (openapi.emtmadrid.es); stop arrivals (MobilityLabs) only with the deployer's credentials.
+      Terms: https://mobilitylabs.emtmadrid.es/sip/terms-of-use (dataset licences ODC-BY for the
+      GTFS, ODbL for alerts and arrivals).
+      - Credit: "Powered by EMT de Madrid (www.emtmadrid.es)."
+      - Changes: frequencies.txt is not expanded (EMT's concrete trips are kept and its times are
+        shown as approximate); ids prefixed "EMT_".
+
+
+8. Synthetic data
    --------------
    test/fixtures/region-demo/ is an invented feed (no real source). test/fares/synthetic-network.ts
    generates an invented fare network. Payloads in the FGC and TMB formats written inside the
    tests (e.g. test/realtime/synthetic-adapters.test.ts) are invented from the published formats:
-   their ids, names, times and texts are not taken from any response.
+   their ids, names, times and texts are not taken from any response. test/fixtures/region-madrid/
+   holds invented feeds in the CRTM, ArcGIS and EMT formats (real place names, invented ids and
+   times); payloads in the EMT formats inside the tests are invented the same way.

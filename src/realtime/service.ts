@@ -172,6 +172,7 @@ export class RealtimeService {
         source: this.sourceLabel(feed, adapter?.unverified ? "unverified" : null),
         credentials: auth.envVars.length === 0 ? "not-required" : auth.missing.length > 0 ? "missing" : "present",
         credentialEnvVars: auth.envVars,
+        ...(feed.auth.kind === "login" ? { credentialSets: feed.auth.sets.map((s) => s.map((x) => x.envVar)) } : {}),
       });
       }
     }
@@ -187,7 +188,9 @@ export class RealtimeService {
         ? `${op.name}: OFFLINE mode — live sources exist but nothing is fetched; every answer is scheduled-only.`
         : mode === "replay" && anyLive
           ? `${op.name}: REPLAY mode — "live" answers come from recorded snapshots, not current data.`
-          : anyLive
+          : anyLive && Object.values(capabilities).some((c) => c === "requires-credentials" || c === "unverified")
+            ? mixedHeadline(op.name, capabilities)
+            : anyLive
             ? `${op.name}: live data available.`
             : needsCreds
               ? `${op.name}: live sources exist but need credentials this server does not have; answers are scheduled-only.`
@@ -614,4 +617,20 @@ export class RealtimeService {
       `${core.items.length} vehicle position(s) in scope; ${pct(rate)} of those with a trip matched a timetable trip${noTrip ? ` (${noTrip} without a trip descriptor)` : ""}.${replay}`,
     );
   }
+}
+
+const KIND_LABEL: Record<RealtimeFeedKind, string> = {
+  "trip-updates": "trip updates",
+  alerts: "service alerts",
+  "vehicle-positions": "vehicle positions",
+  "stop-arrivals": "stop arrival predictions",
+};
+
+/** An operator with some live feeds and others blocked (credentials) or not trusted (unverified format): say which. */
+function mixedHeadline(name: string, caps: OperatorRealtimeStatus["capabilities"]): string {
+  const of = (c: string) => (Object.entries(caps) as Array<[RealtimeFeedKind, string]>).filter(([, v]) => v === c).map(([k]) => KIND_LABEL[k]);
+  const parts = [`${name}: live ${of("available").join(", ")}`];
+  if (of("requires-credentials").length) parts.push(`${of("requires-credentials").join(", ")} need credentials this server does not have (scheduled-only)`);
+  if (of("unverified").length) parts.push(`${of("unverified").join(", ")}: source format not verified, never shown as live`);
+  return `${parts.join("; ")}.`;
 }

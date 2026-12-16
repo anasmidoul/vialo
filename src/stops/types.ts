@@ -46,6 +46,20 @@ export interface StopCandidate {
   matchedBy: "stop-id" | "stop-code" | "name";
   /** For ambiguous results: how far this candidate is from the first one (helps a human pick). */
   distanceHint: string | null;
+  /**
+   * (additive) Static access data, only from feeds whose config sets stopAccess "expose": the station's
+   * wheelchair_boarding and its entrances. Never live lift or escalator status.
+   */
+  access?: StopAccess;
+}
+
+export interface StopAccess {
+  /** GTFS wheelchair_boarding as published: 1 accessible, 2 not, 0 or null no information. Null when the station row is not from an exposing feed. */
+  stationWheelchairBoarding: number | null;
+  entrances: Array<{ stopId: string; name: string; lat: number; lon: number; wheelchairBoarding: number | null }>;
+  /** Static feeds the data comes from. */
+  feedIds: string[];
+  note: string;
 }
 
 export interface ResolveStopResult {
@@ -159,6 +173,11 @@ export interface BoardRow {
   dataStatus: DataStatus;
   /** (additive) Whole minutes from now to this departure (live/estimated time if any, else scheduled); 0 = due now. */
   minutes: number;
+  /**
+   * (additive) Only when true: the trip's feed runs by frequency (scheduleKind "headway-band"), so its
+   * timetable time is nominal, not an exact departure. Never live.
+   */
+  nominalTime?: true;
   /** (additive) Only with a `towards` filter: the later stop of this trip that matched it, with its scheduled time. */
   via?: { stopId: string; name: string; scheduledLocal: string };
 }
@@ -249,7 +268,17 @@ export interface StopBoardResult extends Coverages {
   unlocatedAlerts?: StopAlert[];
   /** Answer-level caveats, e.g. an expired static timetable (never reported as "no service"). */
   notes: string[];
+  /** (additive) For a station without a timetable (access data only): stops with lines a short walk away. */
+  walkTo?: WalkTo[];
   summary: string;
+}
+
+export interface WalkTo {
+  stopId: string;
+  name: string;
+  lines: string[];
+  /** From the ingest footpaths (straight-line estimate or published transfer time), rounded up to at least 1. */
+  walkMinutes: number;
 }
 
 // --- location -------------------------------------------------------------------------------

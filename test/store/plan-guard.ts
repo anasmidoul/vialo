@@ -13,6 +13,7 @@ export const PLAN_PARAMS: Record<keyof typeof HOT_QUERIES, unknown[]> = {
   stopByIdx: [1],
   stopsByCode: ["1"],
   childStops: ["x"],
+  wheelchair: ["x"],
   nearby: [41, 42, 2, 3],
   fts: ['"catalunya"*', 10],
   routeById: ["x"],

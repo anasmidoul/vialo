@@ -173,6 +173,8 @@ export interface StaticStore {
   /** Stops within radiusM of a point, nearest first (R*Tree backed). */
   nearbyStops(lat: number, lon: number, radiusM: number, limit: number): Array<StopRow & { distanceM: number }>;
   childStops(parentStopId: string): StopRow[];
+  /** wheelchair_boarding as published (0/1/2, null if absent) for these stop ids; optional (SQLite store). */
+  wheelchairBoarding?(stopIds: string[]): Map<string, number | null>;
 
   // --- routes / trips ---
   getRoute(routeId: string): RouteRow | undefined;

@@ -5,15 +5,19 @@ on 2026-12-11 (https://data.renfe.com/dataset/horarios-cercanias, CC BY 4.0, "Or
 Renfe Operadora"). Rows are copied **byte-for-byte** from the source files (Renfe's space padding
 and zero-padded `stop_sequence` are preserved on purpose, so `trimFields` is exercised).
 Ingest it with the real Catalonia region config: `test/helpers/store-fixture.ts` → `buildRenfeFixtureStore()`.
+The Madrid slice is ingested with the real Madrid config, next to the synthetic CRTM/EMT feeds of
+`test/fixtures/region-madrid/`: `test/helpers/madrid-fixture.ts` → `buildMadridFixtureStore()`. Cut it with
+`npx tsx scripts/make-fixture-slice.ts --renfe <extracted 2026-12-11 Renfe feed> --feeds renfe-cercanias-madrid`.
 
 ## Selection
 
 | feed | routes |
 |---|---|
 | `renfe-cercanias/` | all `51T…` routes whose short name is R2, R2N, R2S, R4 or RT2 (service `5144V`) |
+| `renfe-cercanias-madrid/` | every `10T…` route, C1 to C10 (service `1044V`); thinned to first departures 06:00–10:00 and 18:00–26:00 |
 
 Service date **2026-12-11** (Friday); trips active that day whose first departure is in
-05:00–26:00, **not thinned**, so the Renfe real-time fixtures recorded ~21:45 local find their
+05:00–26:00 (Rodalies **not thinned**; Cercanías Madrid thinned as above), so the Renfe real-time fixtures recorded ~21:45 local find their
 trips. Also included: the stops used by those trips, the agency, the routes and the calendar rows
 of the referenced services, and `transfers.txt` (header only: the Renfe feed has no transfer rows
 between these stops). The Renfe feed has no `parent_station` column, `calendar_dates.txt` or

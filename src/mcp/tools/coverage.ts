@@ -29,10 +29,13 @@ export function registerCoverageTools(server: McpServer, ctx: AppContext): void 
       const lines = operators.map((o) => {
         // Only where a key is what stands between the server and live data (not an unverified source).
         const needsKey = "capabilities" in o && Object.values(o.capabilities).includes("requires-credentials");
-        const missing = needsKey ? [...new Set(o.feeds.filter((f) => f.credentials === "missing").flatMap((f) => f.credentialEnvVars))] : [];
-        return `- ${"headline" in o ? o.headline : o.summary}${missing.length ? ` Server setup: set ${missing.join(" and ")} in the server environment.` : ""}`;
+        const missingFeeds = needsKey ? o.feeds.filter((f) => f.credentials === "missing") : [];
+        // Alternative credential sets (auth "login") read "A and B (or C and D)"; other kinds need every variable.
+        const sets = [...new Set(missingFeeds.flatMap((f) => (f.credentialSets ?? [f.credentialEnvVars]).map((s) => s.join(" and "))))];
+        return `- ${"headline" in o ? o.headline : o.summary}${sets.length ? ` Server setup: set ${sets[0]}${sets.length > 1 ? ` (or ${sets.slice(1).join(", or ")})` : ""} in the server environment.` : ""}`;
       });
       lines.push("- Any other operator in the timetable (e.g. intercity buses): static timetables only, no live data source.");
+      for (const n of region.coverageNotes ?? []) lines.push(`- ${n}`);
       const outOfScope = region.fares?.outOfScope ?? [];
       const modes = operators.map((o) => ("mode" in o ? o.mode : "online"));
       // OFFLINE only when nothing is fetched at all; operators switched off one by one say so in their own line.

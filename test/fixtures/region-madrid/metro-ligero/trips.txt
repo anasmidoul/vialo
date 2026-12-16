@@ -1,0 +1,4 @@
+route_id,service_id,trip_id,trip_headsign,direction_id,block_id,shape_id
+10__ML9___,10_I99,10_I99_213500,PRUEBA FINAL,0,,
+10__ML9___,10_I99,10_I99_215000,PRUEBA FINAL,0,,
+10__ML9___,10_I99,10_I99_220500,PRUEBA FINAL,0,,

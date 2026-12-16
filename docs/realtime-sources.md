@@ -19,6 +19,17 @@ absent.
 | TRAM | TRAM Open Data API (opendata.tram.cat): GTFS-RT trip updates + alerts, active vehicles, occupancy; vehicle positions Trambesòs only | Free self-service registration (OAuth2 client credentials) | Not integrated: unverified with real authenticated responses, shared-use terms unanswered. Steps: [tram-access-request.md](tram-access-request.md) |
 | Sagalés | None found | — | Scheduled only |
 
+## Madrid (checked 2026-12-16)
+
+| Operator | Official real-time source | Access | In this server |
+|---|---|---|---|
+| Cercanías Madrid (Renfe) | The national Renfe GTFS-RT feeds (trip updates, alerts, vehicle positions) | Open | **Live**, measured: 381/381 trips and 389/389 stop updates match the timetable over 3 snapshots; 97.6 % of running trips carry an update |
+| EMT Madrid alerts | GTFS-RT ServiceAlerts (`openapi.emtmadrid.es/v1/bus/servicealerts/proto`) | Open | **Live**: 109/109 selectors match the timetable |
+| EMT Madrid arrivals | MobilityLabs REST, stop arrivals | Login (account or app credentials), per deployment | Adapter built, **unverified**: never labelled live until real responses are captured ([emt-credentials.md](emt-credentials.md)) |
+| CRTM (interurban, urban, Metro Ligero) | None open (CRTM's live data goes to Google Maps under a private agreement) | — | Scheduled only |
+| Metro de Madrid | None open (the app backend is not a public API and is not used) | — | No timetable, no live data |
+| EMT Fuenlabrada | GTFS-RT via Optibus | Open, **licence not published** | Not enabled |
+
 ## TMB metro and alerts (developer.tmb.cat)
 
 - **i-Metro arrivals — VERIFIED** (official spec; a live call without a key returns `401`).

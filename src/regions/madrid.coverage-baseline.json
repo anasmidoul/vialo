@@ -1,0 +1,210 @@
+{
+  "measuredAt": "2026-12-16T16:59:26.013Z",
+  "regionId": "madrid",
+  "storeVersion": "70aedd2c10ff",
+  "feedVersions": [
+    {
+      "feedId": "renfe-cercanias-madrid",
+      "version": "ac96794b9db4e8184895472088463c1bbbc9bfcf682eec0cf384dc0227e56b7d"
+    },
+    {
+      "feedId": "crtm-interurbanos",
+      "version": "c75ca84006bad2b70b168a2558ed279d262fce019740737e60c70638a1f06984"
+    },
+    {
+      "feedId": "crtm-urbanos",
+      "version": "84b380c00897c269081630cffe4dc677eb72ba6ebd679820a9f50d5e873f456d"
+    },
+    {
+      "feedId": "crtm-metro-ligero",
+      "version": "05e7dd9933b47f022bfd96dec4e1f3359881c9c97dbbc7f2b0e564a9c823630e"
+    },
+    {
+      "feedId": "emt",
+      "version": "cf2f40c4e1564ebc1448233b364fb2348bc7869f6999f0dabee8514d3baeb397"
+    }
+  ],
+  "method": "scripts/measure-coverage.ts --region madrid: 3 live snapshot(s) 150s apart of TripUpdates + Alerts (renfe-cercanias-madrid), resolved against the real static store. Live share = static trips of the operator whose first departure ≤ feed timestamp ≤ last arrival (on an active service date) that have a resolved TripUpdate for that date.",
+  "operators": [
+    {
+      "operatorId": "renfe-cercanias-madrid",
+      "status": "measured",
+      "measuredAt": "2026-12-16T16:59:26.013Z",
+      "snapshots": 3,
+      "trips": {
+        "resolved": 381,
+        "total": 381,
+        "rate": 1
+      },
+      "stops": {
+        "resolved": 150,
+        "total": 150,
+        "rate": 1
+      },
+      "stopTimeUpdates": {
+        "matched": 389,
+        "total": 389,
+        "rate": 1
+      },
+      "alertInformedEntities": {
+        "resolved": 75,
+        "total": 75,
+        "rate": 1
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 165,
+        "running": 169,
+        "rate": 0.9763
+      },
+      "liveShareByRouteType": {
+        "2": {
+          "withUpdate": 162,
+          "running": 166,
+          "rate": 0.9759
+        },
+        "3": {
+          "withUpdate": 3,
+          "running": 3,
+          "rate": 1
+        }
+      },
+      "notes": []
+    },
+    {
+      "operatorId": "emt-madrid",
+      "status": "unverified",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "EMT Madrid: timetable times are nominal (EMT runs by frequency). Live service alerts come from EMT's open feed. Live bus arrival predictions need an EMT MobilityLabs key on the server and are not enabled, so departures are scheduled-only."
+      ]
+    },
+    {
+      "operatorId": "crtm-interurbanos",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Interurban buses (CRTM): timetable only. CRTM publishes no open real-time data (its live data goes only to Google Maps)."
+      ]
+    },
+    {
+      "operatorId": "crtm-urbanos",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Urban buses outside Madrid city (CRTM): timetable only. CRTM publishes no open real-time data."
+      ]
+    },
+    {
+      "operatorId": "metro-ligero",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Metro Ligero and Tranvía de Parla: timetable only. No open real-time source."
+      ]
+    }
+  ]
+}

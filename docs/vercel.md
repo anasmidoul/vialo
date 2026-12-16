@@ -8,7 +8,7 @@ This guide covers running the remote MCP endpoint (`/mcp`) on Vercel without a s
 |---|---|
 | `api/mcp.js` | The Vercel Function. It is a two-line shim over `src/vercel.ts`, which builds the same HTTP server as `transit-mcp-http` and hands it each request. |
 | `vercel.json` | Holds the build command, the region (`cdg1`, Paris, close to the Catalan feed servers), the routes for `/mcp` and `/health`, and the rule that puts `data/store/**` in the function. |
-| Data snapshot | The build runs `node dist/src/ingest.js --region catalonia`, the same ingest as everywhere else. The resulting SQLite store (about 420 MB) ships **inside** the function. |
+| Data snapshot | The build command, `scripts/vercel-build.sh`, runs `node dist/src/ingest.js --region <TRANSIT_MCP_REGION, default catalonia>`, the same ingest as everywhere else (for Madrid it first generates the Metro stations feed). The resulting SQLite store (Catalonia about 420 MB, Madrid about 383 MB) ships **inside** the function. |
 | Refresh | Data is refreshed by redeploying. `.github/workflows/refresh-data.yml` calls a Vercel Deploy Hook once a day. |
 | Live data | Fetched on demand and cached in each running instance, as in the Docker deployment. |
 
@@ -57,7 +57,7 @@ Do not set TMB keys or other secrets in a public deployment unless you intend to
    - Leave the apex's existing records alone.
    - A CAA record, if present, must allow Let's Encrypt.
    - Set the project environment variable `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` to the custom host (for example `mcp.example.org`) for Production. Otherwise the server answers 403 on that host, because the host names Vercel provides are fixed when each deployment is built.
-6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health`. Two workflows use it, and each fails on its own, so GitHub's failure email names which one broke. Without the variable both do nothing. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
+6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health` (a second region's deployment: `VIALO_MADRID_HEALTH_URL`; the monitor also checks that `/health` reports the expected region). Two workflows use it, and each fails on its own, so GitHub's failure email names which one broke. Without the variable both do nothing. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
    - **`Monitor deployment`: is the server up?** Every 3 hours it reads `/health`. It fails when the endpoint is down, not `ok`, or its data is older than 48 hours.
    - **`Monitor AMB live data`: are AMB live arrivals flowing?** Five times a day (06:41 to 18:41 UTC, every 3 hours) it runs `scripts/amb-live-check.ts`. The script calls `stop_board` on `https://<host>/mcp`, the MCP endpoint next to `/health`, the way a client does. It reads the answer's own provenance and checks two signals:
      1. **Feed:** the `amb-trip-updates` feed is `live` and at most 180 s old. 180 s is the server's own limit for that feed (`staleAfterSeconds`), past which answers stop calling AMB data live. AMB publishes every 30 s and the server caches it for 30 s, so a normal answer is 30 to 90 s old.
@@ -76,6 +76,21 @@ Do not set TMB keys or other secrets in a public deployment unless you intend to
      | `AMB feed not live` | Fetched but not usable, e.g. `low-resolution-rate` or `static-feed-expired` | The daily data refresh: the timetable no longer matches the feed |
      | `no live rows at hubs` | Feed fresh, but no live AMB row at any hub | Trip matching, or a large AMB disruption |
      | `no hub answered` | The hub stop ids returned no AMB data | Stop ids changed after a refresh: update `HUBS` in the script |
+
+## More than one region
+
+One Vercel project serves one region. A second region is a second project on the same repository and branch, with:
+
+- `TRANSIT_MCP_REGION` set in the project (it reaches the build command and the function);
+- its own host in `TRANSIT_MCP_HTTP_ALLOWED_HOSTS`, its own deploy hook secret (`VERCEL_MADRID_DEPLOY_HOOK_URL` for
+  Madrid) and its own monitor variable (`VIALO_MADRID_HEALTH_URL`);
+- `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` naming only that region's operators: `api/_defaults.js` applies the FGC
+  default to Catalonia only;
+- its own firewall rule (one custom rule per project on Hobby).
+
+Each deployment ingests only its region, so it can never serve another region's store, and `/health` names the region.
+**Projects in one Hobby team share the team's allowances**, and a pause stops every project of the team. Madrid's plan:
+[madrid.md](madrid.md#deployment-prepared-not-done).
 
 ## Limits and cost (Hobby plan)
 

@@ -24,7 +24,7 @@
  *  (later departure, earlier arrival, fewer transfers), sorted by arrival, then cut to
  *  maxAlternatives.
  */
-import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig } from "../config/types.js";
+import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig, StaticFeedConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
 import { platformChangedAt } from "../realtime/overlay.js";
@@ -99,6 +99,8 @@ export interface CsaRegion extends TripFeedRegion {
   timezone: string;
   planner: PlannerConfig;
   operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[] }>;
+  /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
+  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind">>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */
@@ -503,7 +505,10 @@ export class CsaPlanner implements JourneyPlanner {
         notes.push({ code: `unknown-${role}-stop`, message: `Unknown ${role} stop id '${place.stopId}'.` });
         return out;
       }
-      const ids = stop.locationType === 1 ? this.store.childStops(stop.stopId).map((c) => c.stopId) : [stop.stopId];
+      const children = stop.locationType === 1 ? this.store.childStops(stop.stopId) : [];
+      const ids = children.map((c) => c.stopId);
+      // A station without platforms (e.g. a stops-only feed of stations and entrances) routes through its own footpaths.
+      if (!children.some((c) => c.locationType === 0)) ids.push(stop.stopId);
       for (const id of ids) {
         const idx = this.store.stopIndexOf(id);
         if (idx !== undefined) out.push({ stop: idx, walkSeconds: 0 });
@@ -718,6 +723,7 @@ export class CsaPlanner implements JourneyPlanner {
       intermediateStopCount,
       departureInterpolated: rowAt(fromSeq)?.interpolated === true,
       arrivalInterpolated: rowAt(toSeq)?.interpolated === true,
+      ...(this.region.staticFeeds?.find((f) => f.id === trip.feedId)?.scheduleKind === "headway-band" ? { nominalTime: true as const } : {}),
     };
   }
 }

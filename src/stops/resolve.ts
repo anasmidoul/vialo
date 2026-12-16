@@ -2,8 +2,8 @@
 import { toLocal } from "../core/time.js";
 import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
-import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopCandidate, StopsDeps } from "./types.js";
-import { clean, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
+import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopAccess, StopCandidate, StopsDeps } from "./types.js";
+import { clean, entranceOperator, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
 
 /** Departures in a row that add no new destination before a line counts as fully described. */
 const SATURATED = 12;
@@ -73,7 +73,9 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
   const operatorStop = (s: StopRow) => {
     const routes = sortLines(store.routesServingStops([s.stopId, ...store.childStops(s.stopId).map((c) => c.stopId)]));
     // Route agency first (operators may share an id prefix, e.g. ""), then the stop's own prefix.
-    const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, s.stopId, store);
+    // Last resort, only for stations listed by an access-data feed (stopAccess "expose"): the operator of their entrances.
+    const viaEntrances = () => entranceOperator(region, store, s.stopId);
+    const op = (routes[0] ? operatorOf(region, routes[0].routeId, store) : null) ?? operatorOf(region, s.stopId, store) ?? (routes.length === 0 ? viaEntrances() : null);
     return { stopId: s.stopId, operatorId: op?.id ?? null, operatorName: op?.name ?? agencyLabel(routes), lines: [...new Set(routes.map((r) => r.shortName ?? r.routeId))] };
   };
   const out = [...groups.values()].map(({ station, matched, poles }): StopCandidate => {
@@ -93,6 +95,7 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
       operatorStops,
       matchedBy,
       distanceHint: null,
+      ...accessOf(deps, station),
     };
   });
   if (out.length > 1) {
@@ -105,11 +108,40 @@ function toCandidates(deps: StopsDeps, rows: StopRow[], matchedBy: StopCandidate
   return out;
 }
 
+export const STOP_ACCESS_NOTE = "Static data from the timetable publisher: it does not say whether lifts or escalators are working now.";
+
+/** Entrances and wheelchair_boarding of a station, from feeds whose config exposes them; {} otherwise (no field). */
+function accessOf(deps: StopsDeps, station: StopRow): { access?: StopAccess } {
+  const { store, region } = deps;
+  const exposing = new Set((region.staticFeeds ?? []).filter((f) => f.stopAccess === "expose").map((f) => f.id));
+  if (exposing.size === 0 || !store.wheelchairBoarding) return {};
+  const entrances = store.childStops(station.stopId).filter((c) => c.locationType === 2 && exposing.has(c.feedId));
+  const stationExposed = exposing.has(station.feedId);
+  if (!stationExposed && entrances.length === 0) return {};
+  const wb = store.wheelchairBoarding([station.stopId, ...entrances.map((e) => e.stopId)]);
+  return {
+    access: {
+      stationWheelchairBoarding: stationExposed ? (wb.get(station.stopId) ?? null) : null,
+      entrances: entrances.map((e) => ({ stopId: e.stopId, name: e.name, lat: e.lat, lon: e.lon, wheelchairBoarding: wb.get(e.stopId) ?? null })),
+      feedIds: [...new Set([...(stationExposed ? [station.feedId] : []), ...entrances.map((e) => e.feedId)])].sort(),
+      note: STOP_ACCESS_NOTE,
+    },
+  };
+}
+
+const accessText = (a: StopAccess) => {
+  const stepFree = a.entrances.filter((e) => e.wheelchairBoarding === 1).length;
+  const unknown = a.entrances.filter((e) => e.wheelchairBoarding !== 1 && e.wheelchairBoarding !== 2).length;
+  const station = a.stationWheelchairBoarding === 1 ? "station listed as accessible; " : a.stationWheelchairBoarding === 2 ? "station listed as not accessible; " : "";
+  const ent = a.entrances.length ? `${a.entrances.length} entrance(s), ${stepFree} listed as step-free${unknown ? `, ${unknown} without information` : ""}` : "no entrances listed";
+  return ` (access: ${station}${ent}. ${a.note})`;
+};
+
 const ids = (c: StopCandidate) => c.operatorStops.map((o) => o.stopId).join(" + ");
 const describe = (c: StopCandidate) =>
   `${c.name} [${ids(c)}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${c.operatorStops
     .map((o) => `${o.operatorName ?? "unknown operator"}${o.lines.length ? `: ${o.lines.join(", ")}` : ": no lines in the timetable"}`)
-    .join("; ")}`;
+    .join("; ")}${c.access ? accessText(c.access) : ""}`;
 
 function result(
   status: ResolveStopResult["status"],

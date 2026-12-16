@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.5";
+export const SCHEMA_VERSION = "ws-a.6";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -71,6 +71,8 @@ CREATE TABLE stops (
   location_type INTEGER NOT NULL,
   parent_station TEXT,
   feed_id TEXT NOT NULL,
+  -- GTFS wheelchair_boarding as published (0 no info / inherit, 1 accessible, 2 not), NULL if absent.
+  wheelchair_boarding INTEGER,
   -- distinct routes serving the stop (for a parent: serving it or any child); ranks name search
   n_routes INTEGER NOT NULL DEFAULT 0
 );

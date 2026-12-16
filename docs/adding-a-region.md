@@ -82,7 +82,12 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
 - **`staticFeeds`:**
   - sources, tried in order (a `local-env` path, then a `url`);
   - `idPrefix`: set it when two feeds' ids could collide;
-  - `trimFields`, `includeRouteIdPattern`, `excludeAgencyIds` and `hasFares`.
+  - `trimFields`, `includeRouteIdPattern`, `excludeAgencyIds` and `hasFares`;
+  - `frequencies` (optional): `"expand"` (default) or `"ignore"`, for a feed whose trips already
+    list every run and whose `frequencies.txt` only describes the headway band they belong to;
+  - `scheduleKind` (optional): `"exact"` (default) or `"headway-band"`, for an operator that runs by
+    frequency, so its timetable times are nominal. Answers then mark those times as approximate
+    (`nominalTime: true`); they stay scheduled, never live.
 - **`operators`:**
   - `staticIdPrefixes`: use `[""]` when ids are un-prefixed; the longest matching prefix wins.
   - `agencyIds`: when several operators share one un-prefixed feed, a route is attributed by its
@@ -92,6 +97,9 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
     there is no live data).
 - **`realtimeFeeds`:**
   - adapter name, transport, auth (secrets only from env vars), TTL and staleness.
+  - auth kinds: `none`, `query` (values as query parameters), `header` (one header), and `login`
+    (credential sets the adapter exchanges for a session token, as EMT MobilityLabs needs; any one
+    complete set is enough, `optional` values are added when present). `login` is real-time only.
   - `vehicleLabelPlatformPattern` (optional): a regex with one capture group that pulls an
     informal platform hint out of vehicle labels. It is operator-specific and non-standard.
     Absent = no hint.
@@ -138,8 +146,16 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
   2-zone "Single ticket"); see the limits below.
 - **Missing stop times:** rows with empty times are interpolated at ingest and flagged as
   estimates (`interpolated` / `timeInterpolated`). They are never presented as published times.
-- **`frequencies.txt`:** each template is expanded to at most 2000 trips. Extra trips are dropped,
-  counted (`frequencyTripsRejected`) and reported as a warning.
+- **`frequencies.txt`:** each template is expanded to at most 2000 trips, and a feed to at most
+  200,000. Extra trips are dropped, counted (`frequencyTripsRejected`) and reported as a warning.
+  With `frequencies: "ignore"` nothing is expanded: the rows are counted (`frequencyRowsIgnored`)
+  and reported with the feed's `filterRationale`.
+- **Ids are global across feeds.** Two feeds may share stops (the earlier row is kept, counted as
+  `stopsMerged`, and the routes of both feeds are attached to it). A route, service or trip id that
+  an earlier feed already used is never merged: the later rows are dropped, counted
+  (`idCollisions.routes` / `.services` / `.trips`) and reported as a warning. Set `idPrefix` on one
+  of the feeds when their ids overlap.
+- **`wheelchair_boarding`** is stored per stop as published (0, 1, 2; NULL when absent).
 
 ## V1 limits
 

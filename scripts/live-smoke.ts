@@ -24,7 +24,7 @@ interface Result {
   detail: string;
 }
 
-const region = getRegion("catalonia");
+const region = getRegion(process.env.TRANSIT_MCP_REGION ?? "catalonia");
 const feeds = region.realtimeFeeds.filter((f) => f.adapter === "gtfs-rt");
 const TIMEOUT_MS = 15_000;
 

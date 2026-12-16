@@ -27,12 +27,15 @@ its deployer to check; Vialo being free and non-commercial does not by itself se
 
 | Source | Redistribution of copied / extracted rows | Public tree | Maintainer-only (not published) |
 |---|---|---|---|
-| Renfe Cercanías (static GTFS + GTFS-RT) | **VERIFIED** (CC BY 4.0 on the dataset pages; portal terms list copy, distribution, modification, extraction) | `test/fixtures/gtfs-slice/renfe-cercanias/`, `test/fixtures/rt/renfe_*.pb`, `test/fixtures/rt/static-rows/base/renfe/` | — |
+| Renfe Cercanías (static GTFS + GTFS-RT) | **VERIFIED** (CC BY 4.0 on the dataset pages; portal terms list copy, distribution, modification, extraction) | `test/fixtures/gtfs-slice/renfe-cercanias/`, `test/fixtures/gtfs-slice/renfe-cercanias-madrid/`, `test/fixtures/rt/renfe_*.pb`, `test/fixtures/rt/static-rows/base/renfe/` | — |
 | ATM aggregated GTFS (via the Spanish NAP) | **UNRESOLVED** | none | `test/maintainer/fixtures/restricted/gtfs-slice/atm/`, `…/atm-fares/`, `…/rt/static-rows/base/atm/`, `…/rt/static-rows/amb/`, `…/rt/static-rows/tmb/` |
 | FGC GTFS-RT | **UNRESOLVED** (two FGC pages conflict) | none | `test/maintainer/fixtures/restricted/rt/fgc_*.pb` |
 | TMB (APIs; synthetic responses keeping real pairings and counts) | **UNRESOLVED** | none | `test/maintainer/fixtures/restricted/tmb-synthetic/`, `…/rt/static-rows/tmb/served-by.json` |
 | AMB (GTFS-RT; synthetic feeds keeping real references) | **UNRESOLVED** | none | `test/maintainer/fixtures/restricted/rt/amb_synthetic_*.pb` |
 | ICGC municipal boundaries | not redistributed (only names and codes in `docs/coverage/`) | `docs/coverage/` (names, codes) | the boundary file is never committed |
+| CRTM GTFS and ArcGIS layers (Madrid) | share-alike redistribution under the CRTM licence; **not used**: no CRTM row in the public tree (section 8) | none (synthetic feeds in the CRTM format: `test/fixtures/region-madrid/`) | — (private captures stay outside the repository) |
+| EMT Madrid (GTFS, alerts, arrivals) | ODC-BY / ODbL plus MobilityLabs terms; **not used**: no EMT row or response in the public tree (section 8) | none (synthetic feeds and responses in EMT's format) | — |
+| EMT Fuenlabrada | **UNRESOLVED** (no licence published) | none; not used at runtime | — |
 | Synthetic data written for the tests | no third-party data | `test/fixtures/region-demo/`, `test/fares/synthetic-network.ts`, inline payloads in tests | — |
 
 The maintainer-only paths are tracked in the development repository but are excluded from the
@@ -235,6 +238,26 @@ reproduced in the public docs, and no AMB real-time observation is.
 Whether publishing such figures needs anything beyond the attribution above is **UNRESOLVED**.
 They are kept public pending the maintainer's decision. TMB's are the exception: its terms limit
 reuse to the registered application, so its counts and pairings were removed (section 4).
+
+## 8. Madrid: CRTM, EMT Madrid, EMT Fuenlabrada (read 2026-12-16)
+
+Recorded in the Madrid research report of 2026-12-16 from each publisher's page; summary in
+[madrid.md](madrid.md#sources-and-licences-re-validated-2026-12-16).
+
+- **CRTM**, "Licencia de datos abiertos y estáticos", https://www.crtm.es/licencia-de-uso/ (VERIFIED): static downloads,
+  commercial and non-commercial reuse; cite CRTM and say whether the data is raw or processed; on apps and websites
+  "Powered by CRTM" with a link; redistributed data under the same licence (share-alike); keep update dates; no
+  endorsement implied. Silent on APIs, real time and widgets: the widgets service is not used. Registration is
+  recommended, not required, and was not done.
+- **EMT Madrid**, MobilityLabs terms, https://mobilitylabs.emtmadrid.es/sip/terms-of-use (VERIFIED): reuse allowed with
+  "Powered by EMT de Madrid"; dynamic data needs a personal identifier EMT may block; data obtained must be deleted when
+  the agreement ends (live data is kept in memory only). Dataset pages add ODC-BY (GTFS) and ODbL (alerts, arrivals).
+  Whether a personal key may serve a public audience is **UNRESOLVED**: the terms do not say.
+- **EMT Fuenlabrada**: no licence is published with its Optibus feeds (**UNRESOLVED**). Not enabled.
+
+Public tree: no CRTM or EMT row, capture or response; fixtures are synthetic, written from the official formats. Real
+captures used during development stay outside the repository. Figures derived from CRTM and EMT data are outcomes and
+aggregate counts only (`docs/madrid.md`, `src/regions/madrid.coverage-baseline.json` for Renfe, `docs/perf-baselines.md`).
 
 ## Runtime attribution
 

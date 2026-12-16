@@ -1,5 +1,6 @@
 import type { RegionConfig } from "../config/types.js";
 import { catalonia } from "./catalonia.js";
+import { madrid } from "./madrid.js";
 
 /** Region served when TRANSIT_MCP_REGION is unset. */
 export const DEFAULT_REGION_ID = catalonia.id;
@@ -7,6 +8,7 @@ export const DEFAULT_REGION_ID = catalonia.id;
 /** Registry of known regions. Adding a region = adding an entry here (configuration only). */
 const REGIONS: Record<string, RegionConfig> = {
   [catalonia.id]: catalonia,
+  [madrid.id]: madrid,
 };
 
 /**

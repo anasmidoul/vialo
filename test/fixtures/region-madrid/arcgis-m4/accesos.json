@@ -1,0 +1,130 @@
+{
+ "features": [
+  {
+   "attributes": {
+    "OBJECTID": 1,
+    "IDACCESO": "4_9901_1",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9901",
+    "DENOMINACION": "Puerta del Sol (ascensor de prueba)",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "S",
+    "IDFESTACION": "4_9901"
+   },
+   "geometry": {
+    "x": -3.703,
+    "y": 40.417
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 2,
+    "IDACCESO": "4_9901_2",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9901",
+    "DENOMINACION": "Calle de prueba",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "N",
+    "IDFESTACION": "4_9901"
+   },
+   "geometry": {
+    "x": -3.7035,
+    "y": 40.4168
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 3,
+    "IDACCESO": "4_9902_3",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9902",
+    "DENOMINACION": "Acceso de prueba A",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "A",
+    "IDFESTACION": "4_9902"
+   },
+   "geometry": {
+    "x": -3.7036,
+    "y": 40.4166
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 4,
+    "IDACCESO": "4_9903_4",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9903",
+    "DENOMINACION": "Moncloa (acceso de prueba)",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "N",
+    "IDFESTACION": "4_9903"
+   },
+   "geometry": {
+    "x": -3.7196,
+    "y": 40.4351
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 5,
+    "IDACCESO": "4_9904_5",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9904",
+    "DENOMINACION": "Plaza de Castilla (acceso de prueba)",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "R",
+    "IDFESTACION": "4_9904"
+   },
+   "geometry": {
+    "x": -3.689,
+    "y": 40.467
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 6,
+    "IDACCESO": "4_9904_6",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9904",
+    "DENOMINACION": "Paseo de prueba",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": null,
+    "IDFESTACION": "4_9904"
+   },
+   "geometry": {
+    "x": -3.6893,
+    "y": 40.4668
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 7,
+    "IDACCESO": "4_9905_7",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9905",
+    "DENOMINACION": "Intercambiador (acceso de prueba)",
+    "HORAAPERTURA": "06:00",
+    "HORACIERRE": "01:30",
+    "ACCESOMINUSVALIDOS": "N",
+    "IDFESTACION": "4_9905"
+   },
+   "geometry": {
+    "x": -3.8829,
+    "y": 40.3314
+   }
+  }
+ ]
+}

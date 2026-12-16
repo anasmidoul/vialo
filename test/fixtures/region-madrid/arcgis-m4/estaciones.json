@@ -1,0 +1,112 @@
+{
+ "features": [
+  {
+   "attributes": {
+    "OBJECTID": 1,
+    "IDESTACION": "4_9901",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9901",
+    "DENOMINACION": "SOL",
+    "LINEAS": "1, 2, 3",
+    "GRADOACCESIBILIDAD": "T",
+    "MODOINTERCAMBIADOR": 90,
+    "CODIGOINTERCAMBIADOR": "9958"
+   },
+   "geometry": {
+    "x": -3.7032,
+    "y": 40.4169
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 2,
+    "IDESTACION": "4_9902",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9902",
+    "DENOMINACION": "SOL",
+    "LINEAS": "1, 2, 3",
+    "GRADOACCESIBILIDAD": "N",
+    "MODOINTERCAMBIADOR": 90,
+    "CODIGOINTERCAMBIADOR": "9958"
+   },
+   "geometry": {
+    "x": -3.7034,
+    "y": 40.4167
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 3,
+    "IDESTACION": "4_9903",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9903",
+    "DENOMINACION": "MONCLOA",
+    "LINEAS": "3, 6",
+    "GRADOACCESIBILIDAD": "T",
+    "MODOINTERCAMBIADOR": 90,
+    "CODIGOINTERCAMBIADOR": "9914"
+   },
+   "geometry": {
+    "x": -3.7195,
+    "y": 40.435
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 4,
+    "IDESTACION": "4_9904",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9904",
+    "DENOMINACION": "PLAZA DE CASTILLA",
+    "LINEAS": "1, 9, 10",
+    "GRADOACCESIBILIDAD": "P",
+    "MODOINTERCAMBIADOR": 93,
+    "CODIGOINTERCAMBIADOR": "9921"
+   },
+   "geometry": {
+    "x": -3.6891,
+    "y": 40.4669
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 6,
+    "IDESTACION": "4_9905",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9905",
+    "DENOMINACION": "PRUEBA SUR",
+    "LINEAS": "12",
+    "GRADOACCESIBILIDAD": "N",
+    "MODOINTERCAMBIADOR": 90,
+    "CODIGOINTERCAMBIADOR": "991"
+   },
+   "geometry": {
+    "x": -3.8831,
+    "y": 40.3316
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 5,
+    "IDESTACION": "4_9999",
+    "FECHAACTUAL": "20261214",
+    "MODO": 4,
+    "CODIGOESTACION": "9999",
+    "DENOMINACION": null,
+    "LINEAS": "",
+    "GRADOACCESIBILIDAD": "T",
+    "MODOINTERCAMBIADOR": null,
+    "CODIGOINTERCAMBIADOR": null
+   },
+   "geometry": {
+    "x": -3.7,
+    "y": 40.42
+   }
+  }
+ ]
+}

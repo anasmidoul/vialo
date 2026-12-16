@@ -11,9 +11,9 @@ import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
 import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
-import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps } from "./types.js";
+import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
 import { boardPhrases } from "./phrases.js";
-import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
+import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
@@ -396,6 +396,8 @@ export async function boardCore(
     const l = c.liveEpoch !== null ? localTime(c.liveEpoch, tz) : null;
     const dest = d.headsign ?? ctx.lastStopName(d.tripId);
     const interp = d.timeInterpolated === true;
+    const trip = store.getTrip(d.tripId);
+    const nominal = region.staticFeeds.find((f) => f.id === trip?.feedId)?.scheduleKind === "headway-band";
     rows.push({
       operatorId: op?.id ?? null,
       routeId: d.routeId,
@@ -407,7 +409,7 @@ export async function boardCore(
       stopSequence: d.stopSequence,
       destination: dest,
       destinationSource: d.headsign ? "headsign" : dest ? "last-stop" : null,
-      directionId: store.getTrip(d.tripId)?.directionId ?? null,
+      directionId: trip?.directionId ?? null,
       scheduledTime: s.iso,
       scheduledLocal: s.hhmm,
       liveTime: l?.iso ?? null,
@@ -422,7 +424,12 @@ export async function boardCore(
       platformChanged: !!c.newPlatform,
       livePlatformStopId: c.newPlatform ?? null,
       timeInterpolated: interp,
-      scheduledLabel: interp ? "scheduled (estimated between timetable points)" : "scheduled",
+      scheduledLabel: nominal
+        ? "scheduled (approximate: the service runs by frequency)"
+        : interp
+          ? "scheduled (estimated between timetable points)"
+          : "scheduled",
+      ...(nominal ? { nominalTime: true as const } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
@@ -547,7 +554,7 @@ export function boardSummary(
   notes: string[],
   unlocated: StopAlert[] = [],
   alertFeeds: Array<Pick<OperatorAlerts, "name" | "coverage" | "reason" | "provenance" | "alerts">> = [],
-  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage } = {},
+  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage; noTimetableOperators?: string[]; walkTo?: WalkTo[] } = {},
 ): string {
   const P = boardPhrases(opts.language);
   const L = (d: DataStatus) => P.labels[d];
@@ -650,13 +657,20 @@ export function boardSummary(
   const feedAges = [...shownOps]
     .filter((k) => shown.some((i) => i.opKey === k && isLive(i)) && ageOf(k))
     .map((k) => `${shortOp(name(k))} ${ageOf(k)}${isReplay(deps.region, k) ? ` ${P.replay}` : ""}`);
+  // Shown departures of frequency-run services without a live time: their timetable times are nominal.
+  const nominalLines = new Map<string, Set<string>>();
+  for (const i of shown) {
+    if (!i.row?.nominalTime || i.row.liveTime !== null) continue;
+    nominalLines.set(opLabel(i), (nominalLines.get(opLabel(i)) ?? new Set()).add(i.line));
+  }
   const status = [
+    ...(nominalLines.size ? [P.nominal([...nominalLines].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; "))] : []),
     ...(whyLines.length ? [P.notLive(whyLines.join("; "))] : []),
     ...(feedAges.length ? [P.liveFeed(feedAges.join("; "))] : []),
   ];
 
   const head: string[] = [];
-  if (shown.length === 0) {
+  if (shown.length === 0 && !opts.noTimetableOperators?.length) {
     const f = opts.filter ?? {};
     const linesHere = (): string => {
       const by = new Map<string, Set<string>>();
@@ -743,6 +757,8 @@ export function boardSummary(
   const closing = [...tail, ...status, ...parts].join(" ");
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
+    ...(opts.noTimetableOperators?.length ? [P.noTimetable(opts.noTimetableOperators.join(", "))] : []),
+    ...(opts.walkTo?.length ? [P.walkTo(opts.walkTo.map((w) => `${w.name} [${w.stopId}] (${w.lines.slice(0, 6).join(", ")}${w.lines.length > 6 ? ", …" : ""}; ${w.walkMinutes} min)`).join("; "))] : []),
     ...notes,
     ...head,
     ...answer,
@@ -789,7 +805,12 @@ export async function stopBoard(
   const cov = await ctx.coverages(perOperator);
   const ages = feedAges(core, cov.realtimeProvenance);
   const expired = expiredNote(deps.region, deps.store, stopOperatorIds(deps.region, deps.store, stop), args.now);
-  const notes = expired ? [expired] : [];
+  // A station known only from an access-data feed (no line serves it): say why there are no departures.
+  const accessOnly = core.routes.size === 0 ? accessOnlyOperators(deps.region, deps.store, family) : [];
+  const walkTo = accessOnly.length ? walkableStops(deps.store, stop) : [];
+  const shownNotes = expired ? [expired] : [];
+  // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
+  const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
   return {
     status: "ok",
     ...cov,
@@ -801,13 +822,45 @@ export async function stopBoard(
     alerts,
     ...(unlocatedAlerts.length ? { unlocatedAlerts } : {}),
     notes,
-    summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, notes, unlocatedAlerts, opAlerts, {
+    ...(walkTo.length ? { walkTo } : {}),
+    summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, shownNotes, unlocatedAlerts, opAlerts, {
       // Three departures unless the caller asked for a number.
       shown: args.limit ?? 3,
       filter,
       windowMinutes,
       ...(args.prefer ? { prefer: args.prefer } : {}),
       ...(args.language ? { language: args.language } : {}),
+      ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name), walkTo } : {}),
     }),
   };
+}
+
+/** Up to 3 stops (distinct names) with lines, reachable on foot from `stop` through the ingest footpaths, nearest first. */
+function walkableStops(store: StopsDeps["store"], stop: StopRow): WalkTo[] {
+  const idx = store.stopIndexOf(stop.stopId);
+  if (idx === undefined) return [];
+  const out: WalkTo[] = [];
+  const names = new Set<string>();
+  for (const f of [...store.footpathsFrom(idx)].sort((a, b) => a.seconds - b.seconds)) {
+    const s = store.getStop(store.stopIdOf(f.toStop));
+    if (!s || names.has(s.name)) continue;
+    const lines = [...new Set(sortLines(store.routesServingStops([s.stopId])).map((r) => r.shortName ?? r.routeId))];
+    if (!lines.length) continue;
+    names.add(s.name);
+    out.push({ stopId: s.stopId, name: s.name, lines, walkMinutes: Math.max(1, Math.round(f.seconds / 60)) });
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+/** Operators (by stop id prefix) of a stop family that comes from a stopAccess "expose" feed; [] otherwise. */
+function accessOnlyOperators(region: StopsDeps["region"], store: StopsDeps["store"], family: StopRow[]): OperatorConfig[] {
+  const exposing = new Set((region.staticFeeds ?? []).filter((f) => f.stopAccess === "expose").map((f) => f.id));
+  if (!family.some((s) => exposing.has(s.feedId))) return [];
+  const ops = new Map<string, OperatorConfig>();
+  for (const s of family) {
+    const op = operatorOf(region, s.stopId, store);
+    if (op) ops.set(op.id, op);
+  }
+  return [...ops.values()];
 }

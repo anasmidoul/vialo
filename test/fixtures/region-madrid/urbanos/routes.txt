@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,route_url,route_color,route_text_color
+9__9__991_,CRTM,1,AYUNTAMIENTO-HOSPITAL,,3,,E60003,FFFFFF
+9_i_1__991_,CRTM,i1,RUTAS INSTITUTOS,,3,,E60003,FFFFFF

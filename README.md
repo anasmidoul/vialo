@@ -2,7 +2,7 @@
 
 **Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions. Every answer says how much of it is live, scheduled or unknown, and where it came from.
 
-- **Where it works today: Catalonia.** Broader coverage of Spain is planned; it is **not** available yet.
+- **Where it works today: Catalonia.** A second region, the Community of Madrid, can be self-hosted (`TRANSIT_MCP_REGION=madrid`, [below](#madrid-self-hosted)); it is not on the public endpoint. The rest of Spain is **not** available.
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
 - **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB or any other transport provider. None of them endorses it.
 
@@ -74,6 +74,10 @@ So: timetables reach almost every municipality, but **live data reaches about on
 **The 28 municipalities with no usable data:** Mont-ral (Alt Camp); la Vajol, Sant Mori (Alt Empordà); Orpí, Rubió (Anoia); Capafonts, l'Albiol, la Febró (Baix Camp); Fontanilles, Gualta (Baix Empordà); Guils de Cerdanya, Meranges, Urús (Cerdanya); Blancafort, Forès, Pontils, Senan, Vallclara (Conca de Barberà); Sales de Llierca (Garrotxa); Cabanabona, la Baronia de Rialb, Tiurana (Noguera); Santa Cecília de Voltregà (Osona); els Guiamets, la Torre de Fontaubella (Priorat); Susqueda (Selva); Arres, Naut Aran (Val d'Aran). Naut Aran has stops on seasonal routes, but none with service in the December window; the other 27 have no stop in the timetable. The one other Catalonia-wide timetable checked (the Generalitat's interurban GTFS) has no stop with service in any of them.
 
 This is not "complete coverage of Catalonia": it is timetable data (at least one stop with service in the window) in 919 of 947 municipalities, with live data and fares in a much smaller part.
+
+## Madrid (self-hosted)
+
+`TRANSIT_MCP_REGION=madrid` serves the Community of Madrid from CRTM, EMT Madrid and Renfe open data. **Live:** Cercanías Madrid (Renfe trip updates, cancellations, vehicle positions, alerts) and EMT service alerts. **Timetable only:** EMT buses (nominal times: EMT runs by frequency), CRTM interurban and urban buses, Metro Ligero. **Not available:** Metro de Madrid departures and journeys (CRTM's Metro timetable expired on 2026-05-27; stations and entrances with static step-free data are listed), fares, EMT live arrivals (adapter built but unverified; needs your own MobilityLabs credentials), EMT Fuenlabrada (licence unresolved), BiciMAD. Details, sources, licences and limitations: [docs/madrid.md](docs/madrid.md).
 
 ## The ten tools
 
@@ -212,7 +216,10 @@ See [.env.example](.env.example) (`cp -n .env.example .env` to start one; `.env`
 | Variable | Default | Read by | Purpose |
 |---|---|---|---|
 | `TRANSIT_MCP_DATA_DIR` | `./data` (relative to the current directory) | server, ingest | Where downloads and store versions live. Give an absolute path when an MCP client starts the server. |
-| `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration (only `catalonia` ships). |
+| `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration: `catalonia` or `madrid` ([docs/madrid.md](docs/madrid.md)). |
+| `TRANSIT_MCP_MADRID_INTERURBANOS_GTFS_PATH`, `…_URBANOS_GTFS_PATH`, `…_METRO_LIGERO_GTFS_PATH`, `…_EMT_GTFS_PATH` | unset: CRTM and EMT downloads | ingest (Madrid) | Use local copies of the Madrid feeds. |
+| `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH` | unset | ingest (Madrid, required) | Folder of the Metro stations feed, generated with `npx tsx src/regions/madrid-metro-stations.ts <dir>` (the Vercel build does it itself). |
+| `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY`; optional `EMT_API_KEY` | unset: no EMT arrival calls | server (Madrid), `verify:emt` | **Secret.** EMT MobilityLabs credentials for stop arrivals; unverified, never shown as live ([docs/emt-credentials.md](docs/emt-credentials.md)). |
 | `TMB_APP_ID`, `TMB_APP_KEY` | unset: TMB scheduled-only | server, `verify:tmb` | TMB live bus and metro arrivals and TMB service alerts. Register yourself (free) at https://developer.tmb.cat. |
 | `TRANSIT_MCP_OFFLINE=1` | `0` | server, ingest | Never use the network. Real-time answers become `no-data` (reason `offline`) and show scheduled times; the ingest needs local feeds (`--offline --feed …`). |
 | `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | unset | server | Comma-separated operator ids (e.g. `fgc,amb`) whose live feeds are never fetched; their answers are scheduled-only with reason `disabled-on-server`. An unknown id is an error, so a typo cannot leave live data on. The Vercel deployment sets `fgc` by default ([docs/vercel.md](docs/vercel.md)). |

@@ -12,7 +12,13 @@ export type AuthConfig =
   /** Values appended as query parameters, e.g. TMB `app_id`/`app_key`. */
   | { kind: "query"; params: Array<{ name: string; envVar: string }> }
   /** Value sent as an HTTP header. */
-  | { kind: "header"; header: string; envVar: string; prefix?: string };
+  | { kind: "header"; header: string; envVar: string; prefix?: string }
+  /**
+   * Credentials the feed's adapter exchanges for a session token (e.g. a login endpoint), never sent to data
+   * endpoints as such. Any one complete set is enough (first complete set wins); `optional` values are added
+   * when present. Real-time feeds only: a static source with this kind is not fetched.
+   */
+  | { kind: "login"; sets: Array<Array<{ name: string; envVar: string }>>; optional?: Array<{ name: string; envVar: string }> };
 
 /** Where a static GTFS bundle comes from. */
 export type StaticSource =
@@ -40,6 +46,26 @@ export interface StaticFeedConfig {
   hasFares: boolean;
   /** Human-readable reason for include/exclude rules (surfaced in coverage reports). */
   filterRationale: string | null;
+  /**
+   * What to do with frequencies.txt. "expand" (default): each template trip becomes concrete trips
+   * every headway_secs. "ignore": frequency rows are not expanded and every trip keeps its own
+   * stop_times as one concrete trip; the ignored rows are counted (frequencyRowsIgnored) and reported
+   * as a warning with filterRationale. For feeds whose trips already list every run and whose
+   * frequencies.txt only describes the headway band they belong to.
+   */
+  frequencies?: "expand" | "ignore";
+  /**
+   * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
+   * frequency and the published times are nominal; answers say so (nominalTime) and never present
+   * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.
+   */
+  scheduleKind?: "exact" | "headway-band";
+  /**
+   * "expose": resolve_stop lists the entrances (location_type 2) this feed publishes under a station, and this feed's
+   * wheelchair_boarding values, as static data. Default: not shown (a feed's accessibility codes are shown only when
+   * the region has checked what they mean). Read when answering; no re-ingest.
+   */
+  stopAccess?: "expose";
 }
 
 export type RealtimeFeedKind = "trip-updates" | "alerts" | "vehicle-positions" | "stop-arrivals";
@@ -389,6 +415,8 @@ export interface RegionConfig {
    * scripts/measure-coverage.ts --region <id>). null/absent = never measured.
    */
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
+  /** (optional) Plain-language lines coverage_report adds after the operators (e.g. a network with no valid timetable, data not in this region). */
+  coverageNotes?: string[];
   /**
    * Source credits the publishers' terms ask for (see NOTICE). Each tool answer lists the entries
    * whose static feed answered or whose operator's real-time data was fetched. Absent = none.

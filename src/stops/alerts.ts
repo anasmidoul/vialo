@@ -3,7 +3,7 @@ import { isServiceDate } from "../core/time.js";
 import type { RtInformedEntity } from "../realtime/types.js";
 import { RequestContext } from "./context.js";
 import type { AlertsResult, LocationRefusal, OperatorAlerts, OperatorCoverage, StopAlert, StopsDeps } from "./types.js";
-import { REPLAY_LABEL, UNCONFIGURED, checkLocation, freshness, isReplay, localTime, operatorOf, pickText, stopFamily, unconfiguredAgencies, unconfiguredName } from "./util.js";
+import { REPLAY_LABEL, UNCONFIGURED, checkLocation, entranceOperator, freshness, isReplay, localTime, operatorOf, pickText, stopFamily, unconfiguredAgencies, unconfiguredName } from "./util.js";
 import type { RouteRow } from "../store/types.js";
 import type { RealtimeFeedConfig, RegionConfig } from "../config/types.js";
 import { namesNoLineStopOrTrain, operatorAlertFeeds, relevantAlertFeeds } from "../realtime/alert-feeds.js";
@@ -330,6 +330,9 @@ export async function alertsForStop(deps: StopsDeps, args: { stopId: string; now
     const op = operatorOf(deps.region, stop.stopId, deps.store);
     if (op) opIds.add(op.id);
   }
+  // A bus interchange that is also a Metro station (entrances from an access-data feed): Metro belongs here too.
+  const viaEntrances = entranceOperator(deps.region, deps.store, stop.parentStation ?? stop.stopId);
+  if (viaEntrances) opIds.add(viaEntrances.id);
   const ops = [
     ...(await Promise.all(deps.region.operators.filter((o) => opIds.has(o.id)).map((o) => operatorAlerts(ctx, o.id, scope, now, now + 3600)))).flat(),
     ...unconfiguredAlerts(deps, stopRoutes),

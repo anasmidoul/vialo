@@ -4,7 +4,9 @@
  * depend on an earlier one: these tests run every tool through a stateless server, across two
  * independent "instances", concurrently, and through the Vercel handler exactly as api/mcp.js builds it.
  */
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer as createHttp, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +17,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AppContext } from "../../src/mcp/context.js";
 import { createServer } from "../../src/mcp/server.js";
 import { createVercelHandler, vercelEnv, type Handler } from "../../src/vercel.js";
+// @ts-expect-error -- plain JS module of the Vercel entry, no type declarations
+import { deploymentDefaults } from "../../api/_defaults.js";
 import { buildRenfeFixtureStore } from "../helpers/store-fixture.js";
 import { fakeFetch, RENFE_TU_TS } from "../realtime/helpers.js";
 import { sliceRegion } from "../stops/helpers.js";
@@ -215,8 +219,43 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
 
   it("api/mcp.js keeps FGC live data off by default (AMB on), below any explicit project setting", () => {
     const shim = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../api/mcp.js"), "utf8");
-    expect(shim).toMatch(/DEFAULTS = \{ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" \}/);
-    expect(shim).toMatch(/createVercelHandler\(\{ \.\.\.DEFAULTS, \.\.\.process\.env \}\)/);
+    expect(shim).toMatch(/createVercelHandler\(\{ \.\.\.deploymentDefaults\(process\.env\), \.\.\.process\.env \}\)/);
+    // Catalonia (explicit or unset region): exactly the defaults it had before regions were selectable.
+    expect(deploymentDefaults({})).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "catalonia" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+  });
+
+  it("api/mcp.js applies no Catalonia default to another region (an unknown operator id would stop startup)", () => {
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "madrid" })).toEqual({});
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "demo-region" })).toEqual({});
+  });
+
+  it("vercel.json builds the region named by TRANSIT_MCP_REGION, Catalonia when unset (Madrid first generates its Metro stations)", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+    const cfg = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as { buildCommand: string };
+    expect(cfg.buildCommand).toBe("sh scripts/vercel-build.sh");
+    // Run the real script with stub npm/node that only record their arguments (and the stations path they see).
+    const bin = mkdtempSync(join(tmpdir(), "vialo-build-"));
+    const log = join(bin, "log");
+    for (const cmd of ["npm", "node"]) {
+      writeFileSync(join(bin, cmd), `#!/bin/sh\necho "${cmd} $* [stations=\${TRANSIT_MCP_MADRID_METRO_STATIONS_PATH:-}]" >> "${log}"\n`, { mode: 0o755 });
+    }
+    const run = (env: Record<string, string>) => {
+      writeFileSync(log, "");
+      execFileSync("sh", [join(root, "scripts/vercel-build.sh")], { cwd: bin, env: { PATH: `${bin}:${process.env.PATH ?? ""}`, ...env } });
+      return readFileSync(log, "utf8").trim().split("\n");
+    };
+    const catalonia = ["npm run build [stations=]", "node dist/src/ingest.js --region catalonia [stations=]"];
+    expect(run({})).toEqual(catalonia);
+    expect(run({ TRANSIT_MCP_REGION: "" })).toEqual(catalonia);
+    expect(run({ TRANSIT_MCP_REGION: "catalonia" })).toEqual(catalonia);
+    const stations = join(realpathSync(bin), "data/downloads/madrid-metro-stations");
+    expect(run({ TRANSIT_MCP_REGION: "madrid" })).toEqual([
+      "npm run build [stations=]",
+      "node dist/src/regions/madrid-metro-stations.js data/downloads/madrid-metro-stations [stations=]",
+      `node dist/src/ingest.js --region madrid [stations=${stations}]`,
+    ]);
   });
 
   it("serves /mcp (all ten tools, real store) and /health, also when handed over as /api/mcp by a rewrite", async () => {
@@ -236,6 +275,15 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     }
     const viaRewrite = await raw(port, { method: "POST", path: "/api/mcp", headers: { ...MCP_HEADERS, Host: "127.0.0.1" }, body: JSON.stringify(INIT) });
     expect(viaRewrite.status).toBe(200);
+  });
+
+  it("a Madrid deployment never serves Catalonia's store: /health names the region, and with only Catalonia's data it is unavailable", async () => {
+    const cat = await raw(await serve(createVercelHandler(baseEnv())), { path: "/health", headers: { Host: "127.0.0.1" } });
+    expect(JSON.parse(cat.body)).toMatchObject({ region: "catalonia", store: { available: true } });
+    // Same data directory (it holds only data/store/catalonia): the Madrid region opens data/store/madrid or nothing.
+    const mad = await raw(await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_REGION: "madrid" })), { path: "/health", headers: { Host: "127.0.0.1" } });
+    expect(mad.status).toBe(503);
+    expect(JSON.parse(mad.body)).toMatchObject({ region: "madrid", status: "unavailable", store: { available: false } });
   });
 
   // The coverage report's operator status objects, by operator id.
