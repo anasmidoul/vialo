@@ -32,9 +32,23 @@ describe("composeRegion", () => {
   });
 
   it("refuses two modules defining the same feed, operator or credit", () => {
-    expect(() => composeRegion(base, [rodaliesNetwork, { ...rodaliesNetwork, id: "copy" }])).toThrow(
+    const reworded = { ...rodaliesNetwork, id: "copy", attribution: rodaliesNetwork.attribution!.map((a) => ({ ...a, text: "Other wording." })) };
+    expect(() => composeRegion(base, [rodaliesNetwork, reworded])).toThrow(
       /static feed 'renfe-cercanias' is defined by both module 'rodalies' and module 'copy'[\s\S]*operator 'renfe-rodalies'[\s\S]*credit 'renfe'/,
     );
+  });
+
+  it("merges a credit two modules give with the same wording, naming the feeds and operators of both", () => {
+    const a: NetworkModule = { id: "a", attribution: [{ id: "c", text: "T", url: null, staticFeedIds: ["fa"], realtimeOperatorIds: [] }] };
+    const b: NetworkModule = { id: "b", attribution: [{ id: "c", text: "T", url: null, staticFeedIds: ["fb"], realtimeOperatorIds: ["ob"] }] };
+    expect(composeRegion(base, [a, b]).attribution).toEqual([{ id: "c", text: "T", url: null, staticFeedIds: ["fa", "fb"], realtimeOperatorIds: ["ob"] }]);
+  });
+
+  it("a region vocabulary replaces the modules' (no merge, no conflict)", () => {
+    const a: NetworkModule = { id: "a", stopNameVocabulary: { folds: { pl: "placa" }, genericTokens: [] } };
+    const b: NetworkModule = { id: "b", stopNameVocabulary: { folds: { pl: "plaza" }, genericTokens: [] } };
+    const own = { folds: { pl: "placa", plaza: "placa" }, genericTokens: ["de"] };
+    expect(composeRegion({ ...base, stopNameVocabulary: own }, [a, b]).stopNameVocabulary).toEqual(own);
   });
 
   it("refuses a vocabulary fold with two meanings, and merges the rest", () => {

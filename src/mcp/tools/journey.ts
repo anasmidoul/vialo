@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserFacingError } from "../../core/types.js";
 import { addDays, isCalendarDate, localMidnightEpoch, serviceDayStartEpoch, toLocal } from "../../core/time.js";
-import { NO_FARE_DATA_REASON, planAndCompare } from "../../journey/compare.js";
+import { NO_FARE_DATA_REASON, operatorsWithoutFares, planAndCompare } from "../../journey/compare.js";
 import { noTripFeedReason } from "../../journey/csa.js";
 import { overlayInputs } from "../../realtime/overlay.js";
 import type { Place } from "../../journey/types.js";
@@ -273,8 +273,11 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
       const experimental = plan.alternatives.some((x) => x.experimental)
         ? "Experimental: some alternatives combine several operators; cross-operator stitching is experimental."
         : null;
-      const fareNote = s.fares ? null : `Fares: unknown — ${(s.region.fareUnavailable?.reason ?? NO_FARE_DATA_REASON).replace(/\.$/, "")}.`;
-      const journeyNotes = s.region.journeyNotes ?? [];
+      // A plan served only by operators without fare data (another network's fare system): their reason, as a region without fares.
+      const withoutFares = s.fares && plan.alternatives.length ? operatorsWithoutFares(plan.alternatives.flatMap((x) => x.itinerary.legs.flatMap((l) => (l.mode === "transit" ? [l.operatorId] : []))), s.region.fareUnavailableByOperator) : null;
+      const fareReason = s.fares ? withoutFares?.reason : (s.region.fareUnavailable?.reason ?? NO_FARE_DATA_REASON);
+      const fareNote = fareReason ? `Fares: unknown — ${fareReason.replace(/\.$/, "")}.` : null;
+      const journeyNotes = (s.region.journeyNotes ?? []).flatMap((n) => (typeof n === "string" ? [n] : n.operatorIds.some((o) => relevant({ operatorId: o })) ? [n.text] : []));
       return ok([plan.explanation, ...placeNotes, rtNote, ...(experimental ? [experimental] : []), ...(fareNote ? [fareNote] : []), ...journeyNotes].join("\n"), {
         plan,
         experimental: experimental !== null,

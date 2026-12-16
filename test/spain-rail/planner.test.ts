@@ -51,6 +51,8 @@ describe("transfer buffers (synthetic)", () => {
     expect(plain.notes.some((n) => n.code === "transfer-buffer-assumption")).toBe(false);
     const local = await new CsaPlanner(net().build(), BUFFERED).plan(req("SR_D", "SR_C", "09:40"));
     expect(rides(local.itineraries[0]!.legs).map((l) => l.tripId)).toEqual(["SR_K1", "SR_F1"]);
+    // The assumption is stated only where it applied.
+    expect(local.notes.some((n) => n.code === "transfer-buffer-assumption")).toBe(false);
   });
 });
 

@@ -107,6 +107,7 @@ export interface CsaRegion extends TripFeedRegion {
   operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[] }>;
   /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
   staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind">>;
+  fareUnavailableByOperator?: Record<string, { code: string; reason: string }>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */
@@ -507,7 +508,13 @@ export class CsaPlanner implements JourneyPlanner {
       });
     }
     const buffers = cfg.transferBuffers ?? [];
-    if (buffers.length && itineraries.some((it) => it.transfers > 0)) {
+    const res = buffers.map((b) => new RegExp(b.routeIdPattern));
+    // Stated only where it applied: a change after a ride on a buffered route (not every change in a region that has one).
+    const buffered = (it: Itinerary) => {
+      const rides = it.legs.filter((l): l is TransitLeg => l.mode === "transit");
+      return rides.slice(0, -1).some((l) => res.some((re) => re.test(l.routeId)));
+    };
+    if (buffers.length && itineraries.some(buffered)) {
       notes.push({
         code: "transfer-buffer-assumption",
         message: `Change times are assumptions, not published minimums: ${buffers.map((b) => `${Math.round(b.seconds / 60)} min ${b.reason}`).join("; ")}; ${Math.round(cfg.minTransferSeconds / 60)} min otherwise.`,

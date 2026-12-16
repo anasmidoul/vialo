@@ -466,7 +466,7 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
       } else {
         await alertsFor(alternative.itinerary);
         alternativeAlerts = matchAlerts(alternative.itinerary);
-        const fares = compareItineraries([original, alternative.itinerary], deps.fareEngine, deps.riderCategoryIds);
+        const fares = compareItineraries([original, alternative.itinerary], deps.fareEngine, deps.riderCategoryIds, undefined, deps.region.fareUnavailableByOperator);
         originalFare = fares.alternatives.find((a) => a.itinerary === original)!.fare;
         const altFare = fares.alternatives.find((a) => a.itinerary === alternative!.itinerary)!.fare;
         alternative = { ...alternative, fare: altFare };

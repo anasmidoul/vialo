@@ -102,7 +102,7 @@ async function feedAlerts(
 ): Promise<OperatorAlerts> {
   const { deps } = ctx;
   const tz = deps.region.timezone;
-  const langs = deps.region.languages ?? [];
+  const langs = deps.region.operatorLanguages?.[opId] ?? deps.region.languages ?? [];
   const op = deps.region.operators.find((o) => o.id === opId)!;
   const snap = await ctx.alerts(opId, feed?.id);
   const byText = new Map<string, StopAlert>();

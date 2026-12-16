@@ -28,7 +28,7 @@ export interface NetworkModule {
   fares?: FareRegionConfig;
   fareUnavailable?: { code: string; reason: string };
   coverageNotes?: string[];
-  journeyNotes?: string[];
+  journeyNotes?: RegionConfig["journeyNotes"];
   placeCatalogue?: PlaceCatalogueConfig;
   placeAliases?: Record<string, string>;
   trains?: TrainsConfig;
@@ -44,6 +44,13 @@ export interface RegionBase {
   languages?: string[];
   planner: PlannerConfig;
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
+  /**
+   * The region's own stop-name vocabulary, used instead of merging the modules' (a region spanning several
+   * languages whose module vocabularies fold the same abbreviation differently, e.g. "pl" → placa / plaza).
+   */
+  stopNameVocabulary?: StopNameVocabulary;
+  operatorLanguages?: RegionConfig["operatorLanguages"];
+  fareUnavailableByOperator?: RegionConfig["fareUnavailableByOperator"];
   /**
    * Ids listed here come first, in this order; the rest keep module order. Answers list operators,
    * feeds and credits in config order, so a composition can keep an existing region's order exactly.
@@ -96,6 +103,21 @@ function mergeVocabulary(modules: NetworkModule[], errors: string[]): StopNameVo
   return { folds, genericTokens: generic };
 }
 
+/**
+ * A credit that several modules give with the same wording (e.g. MITRAMS, for ATM's and the NAP's files) is one
+ * credit naming all their feeds and operators: kept at its first module, dropped from the later ones. A different
+ * wording under the same id is still refused.
+ */
+function mergeCredits(modules: NetworkModule[], own: SourceAttribution[] | undefined): SourceAttribution[] | undefined {
+  return own?.flatMap((a) => {
+    const same = modules.flatMap((m) => m.attribution ?? []).filter((b) => b.id === a.id && b.text === a.text && b.url === a.url);
+    if (same.length < 2) return [a];
+    if (same[0] !== a) return [];
+    const union = (pick: (b: SourceAttribution) => string[]) => [...new Set(same.flatMap(pick))];
+    return [{ ...a, staticFeedIds: union((b) => b.staticFeedIds), realtimeOperatorIds: union((b) => b.realtimeOperatorIds) }];
+  });
+}
+
 /** The region made of `modules`; throws one error listing every ambiguity. */
 export function composeRegion(base: RegionBase, modules: NetworkModule[]): RegionConfig {
   const errors: string[] = [];
@@ -105,8 +127,8 @@ export function composeRegion(base: RegionBase, modules: NetworkModule[]): Regio
   const staticFeeds = collect("static feed", (m) => m.staticFeeds);
   const realtimeFeeds = collect("real-time feed", (m) => m.realtimeFeeds);
   const operators = collect("operator", (m) => m.operators);
-  const attribution = collect("credit", (m) => m.attribution);
-  const vocabulary = mergeVocabulary(modules, errors);
+  const attribution = collect("credit", (m) => mergeCredits(modules, m.attribution));
+  const vocabulary = base.stopNameVocabulary ?? mergeVocabulary(modules, errors);
   const fares = single("fares", modules, errors);
   const fareUnavailable = single("fareUnavailable", modules, errors);
   const placeCatalogue = single("placeCatalogue", modules, errors);
@@ -122,15 +144,15 @@ export function composeRegion(base: RegionBase, modules: NetworkModule[]): Regio
   if (errors.length) throw new Error(`Cannot compose region '${base.id}':\n- ${errors.join("\n- ")}`);
 
   const buffers = [...(base.planner.transferBuffers ?? []), ...modules.flatMap((m) => m.transferBuffers ?? [])];
-  const notes = (pick: (m: NetworkModule) => string[] | undefined) => modules.flatMap((m) => pick(m) ?? []);
-  const coverageNotes = notes((m) => m.coverageNotes);
-  const journeyNotes = notes((m) => m.journeyNotes);
+  const coverageNotes = modules.flatMap((m) => m.coverageNotes ?? []);
+  const journeyNotes = modules.flatMap((m) => m.journeyNotes ?? []);
   return {
     id: base.id,
     name: base.name,
     timezone: base.timezone,
     bbox: base.bbox,
     ...(base.languages ? { languages: base.languages } : {}),
+    ...(base.operatorLanguages ? { operatorLanguages: base.operatorLanguages } : {}),
     ...(vocabulary ? { stopNameVocabulary: vocabulary } : {}),
     staticFeeds: ordered(staticFeeds, base.order?.staticFeeds),
     realtimeFeeds: ordered(realtimeFeeds, base.order?.realtimeFeeds),
@@ -145,5 +167,6 @@ export function composeRegion(base: RegionBase, modules: NetworkModule[]): Regio
     ...(trainsModules[0]?.trains ? { trains: trainsModules[0].trains } : {}),
     ...(journeyNotes.length ? { journeyNotes } : {}),
     ...(fareUnavailable ? { fareUnavailable } : {}),
+    ...(base.fareUnavailableByOperator ? { fareUnavailableByOperator: base.fareUnavailableByOperator } : {}),
   };
 }

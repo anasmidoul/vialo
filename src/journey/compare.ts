@@ -25,6 +25,16 @@ export const TIME_TOLERANCE_SECONDS = 5 * 60;
 /** Fare reason when the region configures no fare data (fares: null). */
 export const NO_FARE_DATA_REASON = "region has no fare data";
 
+/** The configured reason when every operator here has no fare data (RegionConfig.fareUnavailableByOperator): the first one's. */
+export function operatorsWithoutFares(
+  operatorIds: Array<string | null | undefined>,
+  byOperator: Record<string, { code: string; reason: string }> | undefined,
+): { code: string; reason: string } | null {
+  if (!byOperator || operatorIds.length === 0) return null;
+  const hits = operatorIds.map((o) => (o ? byOperator[o] : undefined));
+  return hits.every((h) => h !== undefined) ? hits[0]! : null;
+}
+
 /** How generated walking times are labelled wherever they are shown. */
 export const WALK_ESTIMATE_LABEL = "estimated from straight-line distance, not street-routed";
 
@@ -126,7 +136,12 @@ const hhmm = (s: number) => {
 };
 const minutes = (s: number) => `${Math.round(s / 60)} min`;
 
-function fareOf(it: Itinerary, engine: FareEngine | null, riderCategoryIds: string[] | null): { fare: AlternativeFare; quote: FareQuote | null } {
+function fareOf(
+  it: Itinerary,
+  engine: FareEngine | null,
+  riderCategoryIds: string[] | null,
+  noFares?: Record<string, { code: string; reason: string }>,
+): { fare: AlternativeFare; quote: FareQuote | null } {
   const rides = it.legs.filter((l): l is TransitLeg => l.mode === "transit");
   if (rides.length === 0) {
     return {
@@ -134,10 +149,11 @@ function fareOf(it: Itinerary, engine: FareEngine | null, riderCategoryIds: stri
       fare: { status: "no-fare-needed", reason: null, reference: null, titles: [], fareLegs: [], transferVerdicts: [], notes: [] },
     };
   }
-  if (!engine) {
+  const without = engine ? operatorsWithoutFares(rides.map((l) => l.operatorId), noFares) : null;
+  if (!engine || without) {
     return {
       quote: null,
-      fare: { status: "unknown", reason: NO_FARE_DATA_REASON, reference: null, titles: [], fareLegs: [], transferVerdicts: [], notes: [] },
+      fare: { status: "unknown", reason: without?.reason ?? NO_FARE_DATA_REASON, reference: null, titles: [], fareLegs: [], transferVerdicts: [], notes: [] },
     };
   }
   const quote = engine.legOptions(
@@ -200,8 +216,9 @@ export function compareItineraries(
   fareEngine: FareEngine | null,
   riderCategoryIds: string[] | null,
   legLabel?: (leg: TransitLeg) => string | null,
+  noFares?: Record<string, { code: string; reason: string }>,
 ): Omit<ComparedPlan, "notes" | "realtimeApplied"> {
-  const priced = itineraries.map((it) => fareOf(it, fareEngine, riderCategoryIds));
+  const priced = itineraries.map((it) => fareOf(it, fareEngine, riderCategoryIds, noFares));
   const defaultCategories = new Set((fareEngine?.riderCategories() ?? []).filter((c) => c.isDefault).map((c) => c.riderCategoryId));
   const isGeneral = (id: string | null) => id === null || defaultCategories.has(id);
   const referenceTitle = pickReferenceTitle(priced.map((p) => p.fare), isGeneral);
@@ -332,7 +349,7 @@ export function compareItineraries(
 /** Plan with the CSA planner, then compare. */
 export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promise<ComparedPlan> {
   const plan = await new CsaPlanner(deps.store, deps.region, deps.fetchConnections).plan(req);
-  const cmp = compareItineraries(plan.itineraries, deps.fareEngine, deps.riderCategoryIds, deps.legLabel);
+  const cmp = compareItineraries(plan.itineraries, deps.fareEngine, deps.riderCategoryIds, deps.legLabel, deps.region.fareUnavailableByOperator);
   const notes = [...plan.notes];
   const timing = timingNotes(req, deps);
   notes.push(...timing);
