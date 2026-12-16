@@ -2,7 +2,8 @@
 
 Vialo is becoming one national transport platform. It runs as **one region, `spain`**, in one process with one store,
 behind one MCP endpoint (`mcp.vialoo.es`). Catalonia, Madrid and national Renfe are modules of that region, not
-separate products. This document is the design and the migration record. Each stage lands as its own PR into the
+separate products. This document is the design and the migration record. What each operator offers, timetable vs
+real-time: [coverage-matrix.md](coverage-matrix.md). Each stage lands as its own PR into the
 integration branch `feat/spain`; only the final PR goes to `main`.
 
 ## Decisions (2026-12-16)
