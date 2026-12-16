@@ -96,7 +96,10 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
       }
       if (!canceled && delays.size === 0 && skipped.size === 0) continue;
       const key = `${tu.tripId}|${tu.startDate}`;
-      if (states.has(key)) continue;
+      // One trip published both as a bare cancellation and as an update (Renfe AV/LD does): the update wins,
+      // whatever the order, as on stop boards and in train_status.
+      const prev = states.get(key);
+      if (prev && !(prev.canceled && !canceled)) continue;
       const state: TripRealtimeState & PlatformChanges = {
         tripId: tu.tripId,
         serviceDate: tu.startDate,
