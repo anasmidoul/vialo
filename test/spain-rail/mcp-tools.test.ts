@@ -75,6 +75,24 @@ describe("spain-rail MCP tools", () => {
     expect(note).toMatch(/timetables, journeys or live data/);
   });
 
+  it("coverage_report: OUIGO and ALSA are timetable-only, never live, and the missing NAP key is named", async () => {
+    const r = await call(client, "coverage_report");
+    for (const name of ["OUIGO España", "ALSA"]) {
+      expect(r.text).toContain(`- ${name}: no verified live data source.`);
+      expect(r.text).not.toMatch(new RegExp(`${name}: live data`));
+    }
+    expect(r.text).toMatch(/Timetable 'ouigo' NOT loaded/);
+    expect(r.text).toMatch(/Timetable 'alsa' NOT loaded/);
+    expect(r.text).toMatch(/OUIGO \(NAP file 1766\) and ALSA \(NAP file 1133\): timetables only, and only when the server has NAP_API_KEY/);
+    expect(r.text).toMatch(/without it neither is loaded/);
+    for (const id of ["ouigo", "alsa"]) {
+      const op = r.s.operators.find((o: { operatorId: string }) => o.operatorId === id);
+      expect(Object.values(op.capabilities).every((c) => c === "none")).toBe(true);
+      expect(op.feeds).toEqual([]);
+      expect(op.noRealtimeReason).toMatch(/no open real-time data .*timetable only .*NAP_API_KEY/);
+    }
+  });
+
   it("resolve_stop text lists the town's stations", async () => {
     const r = await call(client, "resolve_stop", { query: "Lerida" });
     expect(r.text).toMatch(/Lleida-Pirineus/);
@@ -86,6 +104,21 @@ describe("region config", () => {
   it("spain-rail is registered and valid", () => {
     expect(getRegion("spain-rail")).toBe(spainRail);
     expect(() => validateRegion(spainRail)).not.toThrow();
+  });
+
+  it("OUIGO and ALSA: optional NAP timetables behind NAP_API_KEY, no live feed, no train-number claim", () => {
+    for (const id of ["ouigo", "alsa"]) {
+      const op = spainRail.operators.find((o) => o.id === id)!;
+      expect(op.realtimeFeedIds).toEqual([]);
+      expect(op.noRealtimeReason).toMatch(/^(OUIGO|ALSA) publishes no open real-time data/);
+      expect(spainRail.realtimeFeeds.filter((f) => f.operatorId === id)).toEqual([]);
+      const feed = spainRail.staticFeeds.find((f) => f.id === id)!;
+      expect(feed).toMatchObject({ optional: true, skipIfExpired: true });
+      expect(feed.tripShortNameIsNumber).toBeUndefined();
+      expect(feed.sources).toContainEqual(expect.objectContaining({ kind: "url", auth: expect.objectContaining({ envVar: "NAP_API_KEY" }) }));
+      expect(feed.description).toMatch(/needs NAP_API_KEY/);
+    }
+    expect(spainRail.trains!.operators.map((t) => t.operatorId)).not.toContain("ouigo");
   });
 
   it("bad train products, transfer buffers, trip-number patterns and catalogue ids are refused", () => {

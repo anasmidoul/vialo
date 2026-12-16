@@ -16,7 +16,7 @@ It stays selectable for development and tests; it is never deployed on its own.
 | Renfe AV/LD/MD GTFS (`Fichero_AV_LD`) | timetable, train numbers, products | trip updates + vehicle positions (`*_LD.pb`) | no |
 | Renfe Cercanías GTFS (`Fichero_CER_FOMENTO`) | all núcleos | trip updates, vehicle positions, alerts | no |
 | Renfe station register (`estaciones.csv`) | town, province, commercial group per station | – | no |
-| OUIGO (NAP file 1766), ALSA (NAP file 1133) | timetable only | never | `NAP_API_KEY` (optional) |
+| OUIGO (NAP file 1766), ALSA (NAP file 1133) | timetable only ([what exists](operators/ouigo-alsa.md)) | never | `NAP_API_KEY` (optional) |
 | iryo | **not covered**: no official open data; the unofficial community GTFS is not used ([details](operators/iryo.md)) | – | – |
 | Prices, seats, booking | **none**: no official open data. `fare_quote` answers `no-official-price-data` | – | – |
 
