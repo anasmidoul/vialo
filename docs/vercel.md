@@ -8,7 +8,7 @@ This guide covers running the remote MCP endpoint (`/mcp`) on Vercel without a s
 |---|---|
 | `api/mcp.js` | The Vercel Function. It is a two-line shim over `src/vercel.ts`, which builds the same HTTP server as `transit-mcp-http` and hands it each request. |
 | `vercel.json` | Holds the build command, the region (`cdg1`, Paris, close to the Catalan feed servers), the routes for `/mcp` and `/health`, and the rule that puts `data/store/**` in the function. |
-| Data snapshot | The build command, `scripts/vercel-build.sh`, runs `node dist/src/ingest.js --region <TRANSIT_MCP_REGION, default catalonia>`, the same ingest as everywhere else (for Madrid it first generates the Metro stations feed). The resulting SQLite store (Catalonia about 420 MB, Madrid about 383 MB) ships **inside** the function. |
+| Data snapshot | The build command, `scripts/vercel-build.sh`, runs `node dist/src/ingest.js --region <TRANSIT_MCP_REGION, default catalonia>`, the same ingest as everywhere else (for Madrid and spain it first generates the Metro stations feed). The resulting SQLite store (Catalonia about 420 MB, Madrid about 383 MB) ships **inside** the function. |
 | Refresh | Data is refreshed by redeploying. `.github/workflows/refresh-data.yml` calls a Vercel Deploy Hook once a day. |
 | Live data | Fetched on demand and cached in each running instance, as in the Docker deployment. |
 
@@ -85,7 +85,7 @@ One Vercel project serves one region. A second region is a second project on the
 - its own host in `TRANSIT_MCP_HTTP_ALLOWED_HOSTS`, its own deploy hook secret (`VERCEL_MADRID_DEPLOY_HOOK_URL` for
   Madrid) and its own monitor variable (`VIALO_MADRID_HEALTH_URL`);
 - `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` naming only that region's operators: `api/_defaults.js` applies the FGC
-  default to Catalonia only;
+  default to Catalonia and to spain (which includes Catalonia's operators) only;
 - its own firewall rule (one custom rule per project on Hobby).
 
 Each deployment ingests only its region, so it can never serve another region's store, and `/health` names the region.

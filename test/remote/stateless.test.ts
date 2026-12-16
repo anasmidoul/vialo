@@ -224,6 +224,8 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(deploymentDefaults({})).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
     expect(deploymentDefaults({ TRANSIT_MCP_REGION: "" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
     expect(deploymentDefaults({ TRANSIT_MCP_REGION: "catalonia" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
+    // spain composes Catalonia's operators: FGC's live data stays off there as well.
+    expect(deploymentDefaults({ TRANSIT_MCP_REGION: "spain" })).toEqual({ TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" });
   });
 
   it("api/mcp.js applies no Catalonia default to another region (an unknown operator id would stop startup)", () => {
@@ -231,7 +233,7 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(deploymentDefaults({ TRANSIT_MCP_REGION: "demo-region" })).toEqual({});
   });
 
-  it("vercel.json builds the region named by TRANSIT_MCP_REGION, Catalonia when unset (Madrid first generates its Metro stations)", () => {
+  it("vercel.json builds the region named by TRANSIT_MCP_REGION, Catalonia when unset (Madrid and spain first generate the Metro stations)", () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
     const cfg = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as { buildCommand: string };
     expect(cfg.buildCommand).toBe("sh scripts/vercel-build.sh");
@@ -255,6 +257,12 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
       "npm run build [stations=]",
       "node dist/src/regions/madrid-metro-stations.js data/downloads/madrid-metro-stations [stations=]",
       `node dist/src/ingest.js --region madrid [stations=${stations}]`,
+    ]);
+    // spain includes Madrid's network, Metro stations included.
+    expect(run({ TRANSIT_MCP_REGION: "spain" })).toEqual([
+      "npm run build [stations=]",
+      "node dist/src/regions/madrid-metro-stations.js data/downloads/madrid-metro-stations [stations=]",
+      `node dist/src/ingest.js --region spain [stations=${stations}]`,
     ]);
   });
 
