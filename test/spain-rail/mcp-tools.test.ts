@@ -49,6 +49,17 @@ describe("spain-rail MCP tools", () => {
     expect(near.isError).toBe(false);
   });
 
+  it("train_status cancelled_only: cancelled trains only; refused with filters a cancelled train cannot meet", async () => {
+    const r = await call(client, "train_status", { cancelled_only: true, limit: 50 });
+    expect(r.isError).toBe(false);
+    expect(r.s.trains.length).toBeGreaterThan(0);
+    expect(r.s.trains.every((t: { state: string }) => t.state === "cancelled")).toBe(true);
+    expect(r.s.feedAgeSeconds).toBeTypeOf("number");
+    const bad = await call(client, "train_status", { cancelled_only: true, delayed_only: true });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/cancelled_only/);
+  });
+
   it("fare_quote: an explicit 'no official price data' answer, never a number", async () => {
     const r = await call(client, "fare_quote", { from_stop_id: "ROD_60000", to_stop_id: "ROD_71801" });
     expect(r.isError).toBe(true);
