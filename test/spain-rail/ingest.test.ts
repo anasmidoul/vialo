@@ -84,7 +84,8 @@ describe("spain-rail ingest (Renfe fixture)", () => {
     const current = await ingestWithOuigo("20271231");
     expect(current.res.meta.skippedFeeds?.some((s) => s.feedId === "ouigo")).toBe(false);
     expect(current.store.getStop("OUIGO_SA")?.name).toBe("Synthetic A");
-    expect(current.store.getTrip("OUIGO_ST1")?.shortName).toBe("06001");
+    // trip_short_name is not taken as OUIGO's train number until verified on a current NAP file.
+    expect(current.store.getTrip("OUIGO_ST1")?.shortName).toBeNull();
   });
 
   it("calendarLastDate reads calendar end dates and added calendar_dates", async () => {

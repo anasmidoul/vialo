@@ -12,7 +12,8 @@
  *  - Renfe GTFS-RT: long-distance trip updates + vehicle positions through the `renfe-ld` adapter
  *    (clock offset, unreliable stop times, repeated ids); Cercanías trip updates, positions, alerts.
  *  - OUIGO and ALSA (NAP files 1766 and 1133): only with NAP_API_KEY (or a local copy); skipped
- *    when absent, and skipped when the bundle's calendar has expired. Scheduled only.
+ *    when absent, and skipped when the bundle's calendar has expired. Scheduled only: neither publishes
+ *    open real-time data (docs/operators/ouigo-alsa.md, checked 2026-12-16).
  *  - iryo: no official open feed. Not covered (an unofficial community GTFS exists; not used).
  */
 import type { OperatorConfig, RealtimeFeedConfig, StaticFeedConfig, TrainOperatorConfig } from "../../config/types.js";
@@ -22,7 +23,7 @@ const NAP_DOWNLOAD = "https://nap.transportes.gob.es/api/Fichero/download/";
 /** NAP API v2 needs this header on every call, downloads included (verified: 401 without it, 2026-12-16). */
 const NAP_AUTH = { kind: "header" as const, header: "ApiKey", envVar: "NAP_API_KEY" };
 
-function napFeed(id: string, fileId: number, description: string, idPrefix: string, localEnv: string, tripNumbers = false): StaticFeedConfig {
+function napFeed(id: string, fileId: number, description: string, idPrefix: string, localEnv: string): StaticFeedConfig {
   return {
     id,
     description,
@@ -38,7 +39,6 @@ function napFeed(id: string, fileId: number, description: string, idPrefix: stri
     filterRationale: null,
     optional: true,
     skipIfExpired: true,
-    ...(tripNumbers ? { tripShortNameIsNumber: true } : {}),
     nationalLayer: true,
   };
 }
@@ -192,8 +192,9 @@ export const renfeNetwork: NetworkModule = {
       // In the national layer too: a long trip's first or last leg is often a Cercanías train (and twins must meet).
       nationalLayer: true,
     },
-    // OUIGO's trip_short_name is the train number; ALSA's is not documented as one.
-    napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH", true),
+    // trip_short_name is not read as a train number for either: not verified for OUIGO (its current NAP file
+    // needs a key; docs/operators/ouigo-alsa.md), not documented as one for ALSA.
+    napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH"),
     napFeed("alsa", 1133, "ALSA coach GTFS (NAP file 1133) — needs NAP_API_KEY", "ALSA_", "TRANSIT_MCP_ALSA_GTFS_PATH"),
   ],
 
@@ -320,7 +321,8 @@ export const renfeNetwork: NetworkModule = {
       realtimeFeedIds: [],
       resolution: null,
       purchaseChannel: { label: "ouigo.com", url: "https://www.ouigo.com/es" },
-      noRealtimeReason: "OUIGO publishes no open real-time feed: timetable only (NAP GTFS, loaded only when NAP_API_KEY is configured).",
+      noRealtimeReason:
+        "OUIGO publishes no open real-time data (no live departures, delays, cancellations, positions or alerts): timetable only (NAP GTFS, loaded only when NAP_API_KEY is configured).",
     },
     {
       id: "alsa",
@@ -329,13 +331,14 @@ export const renfeNetwork: NetworkModule = {
       realtimeFeedIds: [],
       resolution: null,
       purchaseChannel: { label: "alsa.es", url: "https://www.alsa.es" },
-      noRealtimeReason: "ALSA publishes no open real-time feed: timetable only (NAP GTFS, loaded only when NAP_API_KEY is configured).",
+      noRealtimeReason:
+        "ALSA publishes no open real-time data (no live departures, delays, cancellations, positions or alerts): timetable only (NAP GTFS, loaded only when NAP_API_KEY is configured).",
     },
   ],
 
   coverageNotes: [
     "iryo: not covered. iryo trains are not in Vialo's timetables, journeys or live data: iryo publishes no official open timetable or live feed (none on the National Access Point or datos.gob.es, checked 2026-12-16; an unofficial community GTFS exists and is not used).",
-    "OUIGO and ALSA: timetables only, loaded from the National Access Point when the server has NAP_API_KEY; never live.",
+    "OUIGO (NAP file 1766) and ALSA (NAP file 1133): timetables only, and only when the server has NAP_API_KEY (both National Access Point downloads need it); without it neither is loaded and no OUIGO train or ALSA coach is answered. Never live: neither publishes open live departures, delays, cancellations, vehicle positions or alerts.",
     "Ex-FEVE lines outside the Renfe AV/LD/MD and Cercanías files (e.g. Bilbao–Santander) are not covered: their NAP file needs a key and its last public copy had expired.",
   ],
   fareUnavailable: {
