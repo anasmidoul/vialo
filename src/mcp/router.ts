@@ -222,7 +222,7 @@ export class RegionRouter implements ToolContext {
     const r = await this.within(ctx, call);
     if (tool !== "coverage_report") return r;
     const others = this.contexts.filter((c) => c !== ctx);
-    return withNote(r, `This server also covers ${others.map((c) => `${c.region.name} (region '${c.region.id}')`).join(" and ")}: call coverage_report with region for ${others.length > 1 ? "theirs" : "its"}.`);
+    return withNote(r, `This server also covers ${others.map((c) => `${c.region.name} (region '${c.region.id}')`).join(" and ")}: call coverage_report with region for ${others.length > 1 ? "their coverage" : "its coverage"}.`);
   }
 
   /** resolve_stop with only a name: ask every region (see the file header). */

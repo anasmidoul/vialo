@@ -239,7 +239,7 @@ describe("cross-region names and coverage messages", () => {
   it("coverage_report without region adds one line naming the other served regions", async () => {
     const own = await call(catOnly, "coverage_report");
     const r = await call(catMad, "coverage_report");
-    expect(r.s.summary).toBe(`${own.s.summary}\nThis server also covers ${MAD} (region 'madrid'): call coverage_report with region for its.`);
+    expect(r.s.summary).toBe(`${own.s.summary}\nThis server also covers ${MAD} (region 'madrid'): call coverage_report with region for its coverage.`);
     expect({ ...r.s, summary: own.s.summary }).toEqual(own.s);
   });
 

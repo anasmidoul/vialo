@@ -54,6 +54,13 @@ region alone. Stop ids, points and `region` are unaffected.
 (`resolve_stop "1075"`: AMB Pl Universitat, or EMT stop 1075) gives a cross-region question, because nothing in the
 call says which region's sign the rider is reading. An agent that knows the city passes `region` or `operator_id`.
 
+**Preview after the routing and Madrid fixes** (2026-12-16, `6dd9d97`, one instance for 64 calls):
+- Catalonia: 19 calls paired with production, all identical apart from feed ages; "Sagrada Família" now included.
+  CPU 6,395 ms (6,272 before these fixes).
+- Madrid: 17 calls, 3,766 ms CPU in total (4,078 before). Moncloa's board lists each bus run once.
+- A journey routed by its place names costs 24–43 ms CPU; a region-mismatch answer 2–5 ms.
+- Instance start 342 ms at 162 MB; peak memory 661 MB.
+
 **Checked on the real stores** (offline, fixed clock, 61 Catalonia and 39 Madrid calls across all tools):
 - one region: identical to `main` (61/61, 39/39);
 - two regions, Catalonia: 57/61 identical. The rest are Sol, Bilbao and the code 1075 (in both regions) and
