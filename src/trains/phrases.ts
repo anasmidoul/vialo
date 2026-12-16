@@ -162,10 +162,10 @@ const CA: Omit<TrainPhrases, "label"> = {
     estimates: () => "Arribades estimades = horari + retard actual (ESTIMACIÓ EN DIRECTE), no prediccions per estació.",
     "twin-live": () => "Dades en temps real del mateix tren sota el seu altre número.",
     "skipped-stops": (n) => `Segons el feed, el tren no farà parada a ${n} de les seves estacions (marcades com a suprimides).`,
-    "delay-outdated": (n) => `El retard del feed va amb una previsió d'estació de fa ${n} min: desfasat, no s'utilitza.`,
+    "delay-outdated": (n) => `El retard del feed porta una previsió d'estació de fa ${n} min: desfasat, no s'utilitza.`,
     "position-cancelled": () => "Encara es comunica una posició, però el feed indica que aquest tren està cancel·lat: no és la posició d'un tren en circulació.",
     "position-behind": () => "La posició comunicada va per darrere d'on el retard en directe situa el tren: no s'utilitza com a posició actual.",
-    "delay-conflict": (n) => `El retard del feed no quadra amb la posició comunicada (una estació que hauria d'haver deixat fa ${n} min): retard desconegut; si la posició és correcta, almenys ${n} min de retard.`,
+    "delay-conflict": (n) => `El retard del feed contradiu la posició comunicada (una estació que hauria d'haver deixat fa ${n} min): retard desconegut; si la posició és correcta, almenys ${n} min de retard.`,
   },
 };
 

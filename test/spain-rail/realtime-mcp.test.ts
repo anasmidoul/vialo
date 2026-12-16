@@ -53,7 +53,9 @@ describe("stop_board on Renfe live data", () => {
     expect(row).toMatchObject({ status: "live-propagated", delaySeconds: 1440, dataStatus: "ESTIMACIÓN EN VIVO" });
     expect(r.text).not.toMatch(/CANCEL/);
     const t = await call(client, "train_status", { train_number: "71852" });
-    expect(t.s.trains[0]).toMatchObject({ state: "running", delaySeconds: 1440 });
+    // Running, not cancelled. Its fresh position (Poo) is > 15 min behind timetable + 24 min, so train_status does
+    // not use that delay (delayConflict); the board, which reads no positions, shows it.
+    expect(t.s.trains[0]).toMatchObject({ state: "running", delayConflict: { reason: "position-behind", feedDelaySeconds: 1440 } });
   });
 
   it("at a stop that update skips, the train is 'not stopping here', listed once (Renfe 18035, four segment trips)", async () => {
