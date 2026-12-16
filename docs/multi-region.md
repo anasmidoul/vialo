@@ -56,7 +56,7 @@ Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare nam
 
 - **Vercel build** (`scripts/vercel-build.sh`): ingests every listed region, then runs the id check. Any failure
   fails the build, and production keeps its last good deployment.
-- **Startup:** only the default region's store opens. The others open on their first call.
+- **Startup:** only the default region's store opens. The others open on their first call, or on the first `/health` request, which reads every region's feed dates from its store.
 - **`/health`:**
   - the top level is the default region's (`region` stays `catalonia`, so the monitor's check holds);
   - `regions[]` gives each region's status, store and problems;
