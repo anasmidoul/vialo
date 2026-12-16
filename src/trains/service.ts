@@ -1,7 +1,7 @@
 /**
- * TrainService: numbered-train status and the shared map snapshot. Fetches each train operator's
- * trip updates and vehicle positions through RealtimeService (cached per feed TTL, so every viewer
- * and every tool call share one upstream fetch) and builds views with src/trains/build.ts.
+ * TrainService: numbered-train status and the running-train snapshot. Fetches each train operator's
+ * trip updates and vehicle positions through RealtimeService (cached per feed TTL, so every tool
+ * call shares one upstream fetch) and builds views with src/trains/build.ts.
  */
 import type { RegionConfig } from "../config/types.js";
 import { addDays, toLocal } from "../core/time.js";
@@ -37,14 +37,14 @@ export interface TrainStatusResult {
 }
 
 const MAX_LIMIT = 100;
-/** "Delayed" everywhere (counts, delayed_only, the map filter): at least 5 min late. */
+/** "Delayed" everywhere (counts, delayed_only): at least 5 min late. */
 export const DELAYED_SECONDS = 300;
 
 /** How long a built train list is reused while the live feeds it came from are unchanged (seconds). */
 const BUILD_REUSE_SECONDS = 10;
 type Built = ReturnType<typeof buildTrains>;
 // Per real-time service (one per running store): the last build, keyed by the feed payloads it used.
-// Viewers of the map and repeated train_status calls inside one feed TTL then share one build.
+// Repeated train_status calls inside one feed TTL then share one build.
 const lastBuild = new WeakMap<object, { store: StaticStore; at: number; key: unknown[]; built: Built }>();
 
 export class TrainService {

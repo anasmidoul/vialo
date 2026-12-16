@@ -10,12 +10,14 @@ integration branch `feat/spain`; only the final PR goes to `main`.
 | | Decision |
 |---|---|
 | D1 | Renfe data uses Catalonia's existing Rodalies ids (`ROD_<station code>`) as the canonical ids. ATM fare zones and every Catalan answer stay as they are. |
-| D2 | One physical train is one train: deduplicated across Renfe's long-distance and Cercanías files (and ATM's copies), on the map, in `train_status` and in the planner. The Cercanías copy is preferred for local services; live data from both sources is kept. |
+| D2 | One physical train is one train: deduplicated across Renfe's long-distance and Cercanías files (and ATM's copies), on boards, in `train_status` and in the planner. The Cercanías copy is preferred for local services; live data from both sources is kept. |
 | D3 | Madrid's shared implementation is merged (PR #12); its separate-deployment wiring (phase 10) is not used. There is no separate Madrid deployment. |
-| D4 | The map reads one shared cached snapshot refreshed every 60–120 s, never one computation per viewer. Billed CPU is measured. |
+| D4 | Superseded by the MCP-first scope (2026-12-16): no map and no public train JSON. Live data stays cached per feed TTL and shared by every tool call; billed CPU per tool is measured. |
 | D5 | The national store is built reproducibly from official feeds and versioned configuration, never from a local machine. Where it is built (Vercel build or a scheduled job) is decided from measured limits. |
 | D6 | Catalonia gains national rail (e.g. AVE at Sants). Its regional services, fares, ids and languages are preserved. Intentional coverage changes are listed explicitly and kept apart from regressions. |
 | D7 | Hobby during development and Preview. Production activation waits for measured CPU, memory, bundle size, build time and refresh cost, with an honest plan recommendation. |
+
+Vialo is an MCP server for AI agents: no train-tracking website, map or dashboard is part of this work.
 
 Production is not switched to `spain`, its environment is not changed and the unified system is not deployed
 without the owner's explicit approval.
@@ -44,7 +46,7 @@ without the owner's explicit approval.
 | 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL, schema `ws-a.9` | golden answers identical for Catalonia and Madrid (their configs do not change until stage 6); dedupe tests on recorded feeds |
 | 5 | Planning areas and the two-phase long-distance search | planner CPU per local query within +10 % of today; Barcelona–Madrid found |
 | 6 | The `spain` region: merged vocabulary, per-operator fares and languages, coverage by network | golden diff: only listed intentional changes |
-| 7 | The national map: shared snapshot, measured cost | billed CPU per refresh measured on a Preview |
+| 7 | MCP performance: CPU per tool, caching, ingestion | CPU per tool measured on a Preview; no tool slower than today in Catalonia |
 | 8 | Reproducible store build, Preview on the existing project, production plan | measurements; owner approval before any production change |
 
 ### The golden-answer gate

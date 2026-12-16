@@ -1,5 +1,5 @@
 /**
- * Numbered-train views (train_status, the national map). Region-neutral: operators, products and
+ * Numbered-train views (train_status). Region-neutral: operators, products and
  * wording of position sources come from RegionConfig.trains.
  *
  * Labels follow the rest of Vialo:

@@ -478,7 +478,7 @@ export interface RegionConfig {
    * or historical names → the name the timetable uses (e.g. "donostia" → "san sebastian").
    */
   placeAliases?: Record<string, string>;
-  /** Vehicle-level (numbered train) status and map; absent = the region offers no train_status. */
+  /** Vehicle-level (numbered train) status; absent = the region offers no train_status. */
   trains?: TrainsConfig;
   /** Statements appended to every journey plan (e.g. "timetable only, not a booking"). */
   journeyNotes?: string[];
