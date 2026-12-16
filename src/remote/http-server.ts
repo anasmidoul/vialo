@@ -20,7 +20,7 @@ import { BlockList, isIP, type AddressInfo } from "node:net";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
-import type { AppContext } from "../mcp/context.js";
+import type { ToolContext } from "../mcp/context.js";
 import { createServer as createMcpServer } from "../mcp/server.js";
 import type { HttpConfig } from "./config.js";
 import { health } from "./health.js";
@@ -110,7 +110,7 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
   });
 }
 
-export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: HttpServerOptions = {}): VialoHttpServer {
+export function createHttpServer(ctx: ToolContext, config: HttpConfig, opts: HttpServerOptions = {}): VialoHttpServer {
   const log =
     opts.log ??
     ((event: string, fields: Record<string, unknown> = {}) => console.error(`[transit-mcp] http ${event}${Object.keys(fields).length ? " " + JSON.stringify(fields) : ""}`));

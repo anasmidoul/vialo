@@ -4,7 +4,7 @@ import type { RegionConfig } from "../../config/types.js";
 import { explainFareQuote, explainRecommendation, recommendTitle, TRIPS_PER_MONTH_MAX, TRIPS_PER_MONTH_MIN, type FareEngine } from "../../fares/index.js";
 import { FARES_V1_WARNING_PREFIX, type StoreMeta } from "../../store/ingest.js";
 import { UserFacingError } from "../../core/types.js";
-import type { AppContext } from "../context.js";
+import type { ToolContext } from "../context.js";
 import { guarded, ok } from "../respond.js";
 
 const riderCategoriesParam = z
@@ -26,7 +26,7 @@ export function purchaseInfo(region: RegionConfig): { note: string; channels: Ar
  * If a static feed carried only GTFS-Fares v1 (fare_attributes.txt), say so: it explains why fares
  * are unknown. Read from the ingest warnings recorded in the store meta (stores that expose it).
  */
-export function faresV1Note(ctx: AppContext): string | null {
+export function faresV1Note(ctx: ToolContext): string | null {
   const meta = (ctx.get().store as { meta?: StoreMeta }).meta;
   const feeds = (meta?.feeds ?? []).filter((f) => (f.warnings ?? []).some((w) => w.startsWith(FARES_V1_WARNING_PREFIX)));
   return feeds.length
@@ -34,7 +34,7 @@ export function faresV1Note(ctx: AppContext): string | null {
     : null;
 }
 
-function requireFares(ctx: AppContext) {
+function requireFares(ctx: ToolContext) {
   const s = ctx.get();
   if (!s.fares) {
     const v1 = faresV1Note(ctx);
@@ -54,20 +54,20 @@ function checkRiderCategories(engine: FareEngine, ids: string[] | undefined): vo
   }
 }
 
-function checkRoute(ctx: AppContext, routeId: string | undefined): void {
+function checkRoute(ctx: ToolContext, routeId: string | undefined): void {
   if (routeId === undefined) return;
   if (!ctx.get().store.getRoute(routeId)) {
     throw new UserFacingError("unknown-route", `Unknown route id '${routeId}'. Omit route_id if the route is not known.`);
   }
 }
 
-function stopLabel(ctx: AppContext, stopId: string): string {
+function stopLabel(ctx: ToolContext, stopId: string): string {
   const st = ctx.get().store.getStop(stopId);
   if (!st) throw new UserFacingError("unknown-stop", `Unknown stop id '${stopId}'. Use resolve_stop to find the right id.`);
   return `${st.name} (${st.stopId})`;
 }
 
-export function registerFareTools(server: McpServer, ctx: AppContext): void {
+export function registerFareTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "fare_quote",
     {

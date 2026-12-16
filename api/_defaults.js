@@ -5,9 +5,12 @@
 const CATALONIA = { TRANSIT_MCP_REALTIME_DISABLED_OPERATORS: "fgc" };
 
 /**
- * The defaults for the region this deployment serves (TRANSIT_MCP_REGION, Catalonia when unset). Another region
- * gets none: its operator ids differ, and an unknown id in TRANSIT_MCP_REALTIME_DISABLED_OPERATORS stops startup.
+ * The defaults for the regions this deployment serves (TRANSIT_MCP_REGIONS, else TRANSIT_MCP_REGION, Catalonia when
+ * unset). Catalonia's apply whenever Catalonia is served: with several regions a bare operator id applies only to
+ * the regions that have it. Without Catalonia there are none: an unknown id in TRANSIT_MCP_REALTIME_DISABLED_OPERATORS
+ * stops startup.
  */
 export function deploymentDefaults(env) {
-  return (env.TRANSIT_MCP_REGION || "catalonia") === "catalonia" ? CATALONIA : {};
+  const regions = (env.TRANSIT_MCP_REGIONS || env.TRANSIT_MCP_REGION || "catalonia").split(",").map((s) => s.trim());
+  return regions.includes("catalonia") ? CATALONIA : {};
 }

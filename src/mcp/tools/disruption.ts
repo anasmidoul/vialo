@@ -5,7 +5,7 @@ import { isCalendarDate, serviceDayStartEpoch } from "../../core/time.js";
 import type { Itinerary, Place } from "../../journey/types.js";
 import { expiredTimetables } from "../../store/index.js";
 import type { StaticStore } from "../../store/types.js";
-import type { AppContext } from "../context.js";
+import type { ToolContext } from "../context.js";
 import { failure, guarded, ok } from "../respond.js";
 import { consentParam } from "./stops.js";
 import { candidateList, placeShape, resolvePlaces, riderCategoriesParam, whenOf } from "./journey.js";
@@ -88,7 +88,7 @@ export function itineraryProblem(it: z.infer<typeof itinerarySchema>, tz: string
   return null;
 }
 
-export function registerDisruptionTools(server: McpServer, ctx: AppContext): void {
+export function registerDisruptionTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "check_journey_disruptions",
     {

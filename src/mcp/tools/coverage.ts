@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { AppContext } from "../context.js";
+import type { ToolContext } from "../context.js";
 import { guarded, ok } from "../respond.js";
 
-export function registerCoverageTools(server: McpServer, ctx: AppContext): void {
+export function registerCoverageTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "coverage_report",
     {

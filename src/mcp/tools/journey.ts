@@ -9,7 +9,7 @@ import type { Place } from "../../journey/types.js";
 import { resolveStop } from "../../stops/index.js";
 import { CO_LOCATED_M, type NearPoint } from "../../stops/resolve.js";
 import { expiredTimetables } from "../../store/index.js";
-import type { AppContext } from "../context.js";
+import type { ToolContext } from "../context.js";
 import { failure, guarded, ok } from "../respond.js";
 import { purchaseInfo } from "./fares.js";
 import { consentParam, stopsDeps } from "./stops.js";
@@ -28,7 +28,7 @@ type PlaceArgs = Record<string, unknown>;
 
 /** Resolve one side of a journey. Returns a Place, or a candidate list the user must choose from. */
 export function resolvePlace(
-  ctx: AppContext,
+  ctx: ToolContext,
   a: PlaceArgs,
   side: "from" | "to",
   consent: boolean | undefined,
@@ -87,7 +87,7 @@ function sharedLocation(a: PlaceArgs, side: "from" | "to", r: ReturnType<typeof 
  * Both sides of a journey. When one side is a user-shared location and the other is ambiguous, the
  * ambiguous side's candidates are listed nearest to that location first. It stays ambiguous: never auto-picked.
  */
-export function resolvePlaces(ctx: AppContext, a: PlaceArgs, consent: boolean | undefined) {
+export function resolvePlaces(ctx: ToolContext, a: PlaceArgs, consent: boolean | undefined) {
   let from = resolvePlace(ctx, a, "from", consent);
   let to = resolvePlace(ctx, a, "to", consent);
   const fromAnchor = sharedLocation(a, "from", from);
@@ -132,7 +132,7 @@ export function wallClockToEpoch(date: string, wallSeconds: number, tz: string):
  * service times as given (up to 47:59, as in timetables). Invalid input is rejected, never normalized:
  * a date that is not a real calendar day, or a time with minutes ≥ 60 or hours ≥ 48.
  */
-export function whenOf(ctx: AppContext, date?: string, time?: string): { date: string; seconds: number } {
+export function whenOf(ctx: ToolContext, date?: string, time?: string): { date: string; seconds: number } {
   const tz = ctx.region.timezone;
   const nowEpoch = Math.floor(ctx.now() / 1000);
   const now = toLocal(nowEpoch, tz);
@@ -170,7 +170,7 @@ export const riderCategoriesParam = z
   .optional()
   .describe("Rider categories the USER confirmed (omit if not asked — never infer; [] = none apply).");
 
-export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
+export function registerJourneyTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "plan_journey",
     {
