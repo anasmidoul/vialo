@@ -141,3 +141,104 @@ route_id,route_short_name,route_long_name,route_type,route_color,route_text_colo
 62T0006C3  ,C3  ,Liérganes                               -Santander                               ,2,0060A9,FFFFFF
 70T0001C1  ,C1  ,Casetas                                 -Miraflores                              ,2,D90724,FFFFFF
 70T0002C1  ,C1  ,Miraflores                              -Casetas                                 ,2,D90724,FFFFFF
+10T0011C4  ,C4  ,Chamartín - Clara Campoamor             -Parla                                   ,2,2C2A86,FFFFFF
+10T0012C4  ,C4  ,Parla                                   -Chamartín - Clara Campoamor             ,2,2C2A86,FFFFFF
+10T0027C8a ,C8a ,Atocha                                  -El Escorial                             ,2,868584,FFFFFF
+10T0047C5  ,C5  ,Atocha                                  -Fuenlabrada                             ,2,FECB00,FFFFFF
+10T0048C5  ,C5  ,Fuenlabrada                             -Atocha                                  ,2,FECB00,FFFFFF
+10T0050C2  ,C2  ,Atocha                                  -Guadalajara                             ,2,00943D,FFFFFF
+10T0053C7  ,C7  ,Principe Pio                            -Atocha                                  ,2,E5202A,FFFFFF
+10T0054C7  ,C7  ,Atocha                                  -Principe Pio                            ,2,E5202A,FFFFFF
+10T0059C7  ,C7  ,Chamartín - Clara Campoamor             -Alcala de Henares                       ,2,E5202A,FFFFFF
+10T0060C7  ,C7  ,Alcala de Henares                       -Chamartín - Clara Campoamor             ,2,E5202A,FFFFFF
+10T0064C10 ,C10 ,Principe Pio                            -El Escorial                             ,2,BCCF00,FFFFFF
+10T0085C8a ,C8a ,                                        -El Escorial                             ,2,868584,FFFFFF
+10T0097C8b ,C8b ,                                        -Cercedilla                              ,2,868584,FFFFFF
+10T0111C9  ,C9  ,Cercedilla                              -Cotos                                   ,3,915419,FFFFFF
+30T0004C2  ,C2  ,Cartuja                                 -Santa Justa                             ,2,067B34,FFFFFF
+30T0005C3  ,C3  ,Santa Justa                             -Cazalla-Constantina                     ,2,E4242D,FFFFFF
+30T0034C3  ,C3  ,                                        -Santa Justa                             ,3,E4242D,FFFFFF
+30T0035C3  ,C3  ,Cazalla-Constantina                     -Los Rosales                             ,3,E4242D,FFFFFF
+30T0036C3  ,C3  ,Los Rosales                             -Cazalla-Constantina                     ,3,E4242D,FFFFFF
+32T0003C2  ,C2  ,Málaga-Centro Alameda                   -Álora                                   ,2,0fcf34,FFFFFF
+32T0019C2  ,C2  ,Álora                                   -                                        ,2,0fcf34,FFFFFF
+32T0020C2  ,C2  ,                                        -Álora                                   ,2,0fcf34,FFFFFF
+40T0007C3  ,C3  ,Valencia Nord                           -Utiel                                   ,2,7A2780,FFFFFF
+40T0008C3  ,C3  ,Utiel                                   -Valencia Nord                           ,2,7A2780,FFFFFF
+40T0011C5  ,C5  ,Valencia Nord                           -Caudiel                                 ,2,018A27,FFFFFF
+40T0012C5  ,C5  ,Caudiel                                 -Valencia Nord                           ,2,018A27,FFFFFF
+40T0016C6  ,C6  ,Castello de la Plana                    -Valencia Nord                           ,2,0D3386,FFFFFF
+40T0017C3  ,C3  ,Valencia Nord                           -Utiel                                   ,2,7A2780,FFFFFF
+40T0019C5  ,C5  ,Valencia Nord                           -Caudiel                                 ,2,018A27,FFFFFF
+40T0020C5  ,C5  ,Caudiel                                 -Valencia Nord                           ,2,018A27,FFFFFF
+40T0021C6  ,C6  ,Valencia Nord                           -Castello de la Plana                    ,2,0D3386,FFFFFF
+40T0022C6  ,C6  ,Castello de la Plana                    -Valencia Nord                           ,2,0D3386,FFFFFF
+40T0029C2  ,C2  ,Benifaio - Almussafes                   -Xativa                                  ,2,F79529,FFFFFF
+40T0030C2  ,C2  ,Xativa                                  -Benifaio - Almussafes                   ,2,F79529,FFFFFF
+40T0031C5  ,C5  ,                                        -                                        ,2,018A27,FFFFFF
+40T0043C3  ,C3  ,Valencia Nord                           -Buñol                                   ,2,7A2780,FFFFFF
+40T0044C3  ,C3  ,Buñol                                   -Valencia Nord                           ,2,7A2780,FFFFFF
+40T0050C2  ,C2  ,Moixent                                 -Xativa                                  ,3,F79529,FFFFFF
+40T0051C2  ,C2  ,L'Alcudia de Crespins                   -Moixent                                 ,3,F79529,FFFFFF
+40T0054C3  ,C3  ,Utiel                                   -Buñol                                   ,3,7A2780,FFFFFF
+41T0024C2  ,C2  ,Aguilas                                 -Lorca-Sutullena                         ,3,E93CAC,FFFFFF
+41T0027C2  ,C2  ,Murcia del Carmen                       -Aguilas                                 ,3,E93CAC,FFFFFF
+51T0010R2S ,R2S ,Barcelona-Estació de França             -Sant Vicenc de Calders                  ,2,146520,FFFFFF
+51T0016R3  ,R3  ,Puigcerdà                               -L'Hospitalet de Llobregat               ,2,E54A3C,FFFFFF
+51T0025R2  ,R2  ,Sant Vicenc de Calders                  -Castelldefels                           ,2,26A741,FFFFFF
+51T0026R2  ,R2  ,Castelldefels                           -Sant Vicenc de Calders                  ,2,26A741,FFFFFF
+51T0039R3  ,R3  ,Vic                                     -Montcada Ripollet                       ,2,E54A3C,FFFFFF
+51T0040R3  ,R3  ,Montcada Ripollet                       -Vic                                     ,2,E54A3C,FFFFFF
+51T0041R4  ,R4  ,Molins de Rei                           -Montcada Bifurcació                     ,2,F7A30D,FFFFFF
+51T0042R4  ,R4  ,Montcada Bifurcació                     -Molins de Rei                           ,2,F7A30D,FFFFFF
+51T0045R3  ,R3  ,La Molina                               -Ribes de Freser                         ,2,E54A3C,FFFFFF
+51T0097R15 ,R15 ,Riba-roja d'Ebre                        -Caspe                                   ,2,978571,FFFFFF
+51T0098R15 ,R15 ,Caspe                                   -Riba-roja d'Ebre                        ,2,978571,FFFFFF
+51T0099RL3 ,RL3 ,Lleida                                  -Cervera                                 ,2,B6AE33,FFFFFF
+51T0100RL3 ,RL3 ,Cervera                                 -Lleida                                  ,2,B6AE33,FFFFFF
+51T0101R14 ,R14 ,La Plana-Picamoixons                    -Tarragona                               ,2,6C60A8,FFFFFF
+51T0102R14 ,R14 ,Tarragona                               -La Plana-Picamoixons                    ,2,6C60A8,FFFFFF
+51T0105R16 ,R16 ,Ulldecona-Alcanar-La Sénia              -                                        ,2,B52B46,FFFFFF
+51T0106R16 ,R16 ,                                        -Ulldecona-Alcanar-La Sénia              ,2,B52B46,FFFFFF
+51T0107R17 ,R17 ,Salou-Port Aventura                     -Barcelona-Estació de França             ,2,F3B12E,FFFFFF
+51T0108R17 ,R17 ,Barcelona-Estació de França             -Salou-Port Aventura                     ,2,F3B12E,FFFFFF
+51T0109RT2 ,RT2 ,Salou-Port Aventura                     -Tarragona                               ,2,F965DE,FFFFFF
+51T0110RT2 ,RT2 ,Tarragona                               -Salou-Port Aventura                     ,2,F965DE,FFFFFF
+51T0114R15 ,R15 ,Riba-roja d'Ebre                        -Cunit                                   ,2,978571,FFFFFF
+51T0115R14 ,R14 ,Lleida                                  -Cunit                                   ,2,6C60A8,FFFFFF
+51T0116R14 ,R14 ,Cunit                                   -Lleida                                  ,2,6C60A8,FFFFFF
+51T0127R3  ,R3  ,Ripoll                                  -La Garriga                              ,2,E54A3C,FFFFFF
+51T0137RT1 ,RT1 ,La Plana-Picamoixons                    -Tarragona                               ,2,39D4CC,FFFFFF
+51T0138RT1 ,RT1 ,Tarragona                               -La Plana-Picamoixons                    ,2,39D4CC,FFFFFF
+51T0139R13 ,R13 ,Lleida                                  -Vinaixa                                 ,2,146520,FFFFFF
+51T0140R13 ,R13 ,Vinaixa                                 -Lleida                                  ,2,146520,FFFFFF
+51T0163R15 ,R15 ,                                        -Mora la Nova                            ,2,978571,FFFFFF
+51T0164R15 ,R15 ,Mora la Nova                            -                                        ,2,978571,FFFFFF
+51T0171R15 ,R15 ,Sant Vicenc de Calders                  -El Prat de Llobregat                    ,2,978571,FFFFFF
+51T0187R15 ,R15 ,Flix                                    -Barcelona-Estació de França             ,2,978571,FFFFFF
+51T0188R15 ,R15 ,Barcelona-Estació de França             -Flix                                    ,2,978571,FFFFFF
+51T0193R13 ,R13 ,La Plana-Picamoixons                    -Lleida                                  ,3,146520,FFFFFF
+51T0194R3  ,R3  ,Granollers-Canovelles                   -Barcelona-Fabra i Puig                  ,3,E54A3C,FFFFFF
+51T0195R3  ,R3  ,La Garriga                              -Vic                                     ,3,E54A3C,FFFFFF
+51T0196R3  ,R3  ,La Garriga                              -Ripoll                                  ,3,E54A3C,FFFFFF
+51T0197R3  ,R3  ,La Garriga                              -Barcelona-Fabra i Puig                  ,3,E54A3C,FFFFFF
+51T0199R3  ,R3  ,Centelles                               -Barcelona-Fabra i Puig                  ,3,E54A3C,FFFFFF
+51T0200R3  ,R3  ,Vic                                     -La Garriga                              ,3,E54A3C,FFFFFF
+51T0202R3  ,R3  ,Vic                                     -Puigcerdà                               ,3,E54A3C,FFFFFF
+51T0204R3  ,R3  ,Vic                                     -Barcelona-Fabra i Puig                  ,3,E54A3C,FFFFFF
+51T0205R3  ,R3  ,Ripoll                                  -La Garriga                              ,3,E54A3C,FFFFFF
+51T0206R3  ,R3  ,Ripoll                                  -Vic                                     ,3,E54A3C,FFFFFF
+51T0208R3  ,R3  ,Planoles                                -La Tor de Querol-Enveig                 ,3,E54A3C,FFFFFF
+51T0209R3  ,R3  ,La Molina                               -Planoles                                ,3,E54A3C,FFFFFF
+51T0211R3  ,R3  ,La Tor de Querol-Enveig                 -Vic                                     ,3,E54A3C,FFFFFF
+51T0212R3  ,R3  ,La Tor de Querol-Enveig                 -Ripoll                                  ,3,E54A3C,FFFFFF
+51T0213R13 ,R13 ,Lleida                                  -La Plana-Picamoixons                    ,3,146520,FFFFFF
+51T0214R4  ,R4  ,Terrassa Estació del Nord               -Manresa                                 ,3,F7A30D,FFFFFF
+51T0215R3  ,R3  ,Barcelona-Fabra i Puig                  -Granollers-Canovelles                   ,3,E54A3C,FFFFFF
+51T0216R3  ,R3  ,Barcelona-Fabra i Puig                  -La Garriga                              ,3,E54A3C,FFFFFF
+51T0217R3  ,R3  ,Barcelona-Fabra i Puig                  -Centelles                               ,3,E54A3C,FFFFFF
+51T0218R3  ,R3  ,Barcelona-Fabra i Puig                  -Vic                                     ,3,E54A3C,FFFFFF
+60T0019C5  ,C5  ,                                        -Bilbao La Concordia                     ,2,2C2A86,FFFFFF
+60T0025C5  ,C5  ,                                        -                                        ,2,2C2A86,FFFFFF
+61T0005C1  ,C1  ,                                        -Donostia-San Sebastian                  ,2,DA001C,FFFFFF
+61T0006C1  ,C1  ,Donostia-San Sebastian                  -                                        ,2,DA001C,FFFFFF
