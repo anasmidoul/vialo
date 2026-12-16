@@ -6,7 +6,10 @@
  *  - Header clock: the vehicle-positions header runs a whole number of hours (seen: 1 h) behind the
  *    fetch time while the trip-updates header of the same moment is current. When NO entity carries
  *    its own timestamp and the lag is within RENFE_HEADER_TOLERANCE_S of 1 h or 2 h, the header is
- *    moved forward by that amount. Any other lag is left alone (a really stale feed stays stale).
+ *    moved forward by that amount. Any other lag is left alone (a really stale feed stays stale). A feed stalled
+ *    for an hour looks the same, so the header is NOT moved when the raw header has not advanced for longer than
+ *    the feed's staleAfterSeconds, or when it disagrees with the trip-updates header fetched just before (both
+ *    files are written together: same Last-Modified on 2026-12-16).
  *  - Stop-time arrival/departure `time` values are not usable (they disagree with the delay and the
  *    timetable): they are dropped, the delays are kept. Each trip's own `delay` is the usable signal.
  *  - Repeated entity ids: identical repeats are dropped; vehicle positions that share an id but differ
@@ -24,14 +27,29 @@ export interface RenfeCorrection {
   corrections: string[];
 }
 
-export function correctRenfeLd(feed: DecodedFeed, fetchedAtMs: number): RenfeCorrection {
+export interface RenfeHeaderHistory {
+  /** Header of the LD trip-updates file (current clock) fetched within the last 2 minutes, if any. */
+  companionHeader?: number | null;
+  /** How long this feed's raw header has stayed the same, in seconds (null: not seen before). */
+  unchangedForS?: number | null;
+  /** The feed's staleAfterSeconds. */
+  staleAfterS?: number;
+}
+
+export function correctRenfeLd(feed: DecodedFeed, fetchedAtMs: number, history: RenfeHeaderHistory = {}): RenfeCorrection {
   const corrections: string[] = [];
   let timestamp = feed.timestamp;
   const ownStamps = feed.vehiclePositions.some((v) => v.timestamp !== null) || feed.tripUpdates.some((t) => t.timestamp !== null);
   if (timestamp !== null && !ownStamps) {
     const lag = Math.round(fetchedAtMs / 1000) - timestamp;
     const offset = RENFE_HEADER_OFFSETS_S.find((o) => Math.abs(lag - o) <= RENFE_HEADER_TOLERANCE_S);
-    if (offset !== undefined) {
+    const stalled = history.unchangedForS != null && history.staleAfterS !== undefined && history.unchangedForS > history.staleAfterS;
+    const disagrees = offset !== undefined && history.companionHeader != null && Math.abs(timestamp + offset - history.companionHeader) > RENFE_HEADER_TOLERANCE_S;
+    if (offset !== undefined && (stalled || disagrees)) {
+      corrections.push(
+        `header-clock: the feed header is ${lag} s behind the fetch time and was NOT moved forward: ${stalled ? `it has not changed for ${history.unchangedForS} s` : "it disagrees with the trip-updates header of the same moment"} (the feed may have stopped).`,
+      );
+    } else if (offset !== undefined) {
       timestamp += offset;
       corrections.push(
         `header-clock: the feed header was ${lag} s behind the fetch time; moved forward ${offset} s (known whole-hour offset of this feed).`,
@@ -87,13 +105,27 @@ export function correctRenfeLd(feed: DecodedFeed, fetchedAtMs: number): RenfeCor
   return { feed: { ...feed, timestamp, tripUpdates, vehiclePositions }, corrections };
 }
 
+// Per process: the last raw header of each feed and since when it has stayed the same; the last trip-updates header.
+const rawHeaders = new Map<string, { ts: number; sinceMs: number }>();
+let tripUpdatesHeader: { ts: number; atMs: number } | null = null;
+
 export const renfeLdAdapter: RealtimeAdapter = {
   name: "renfe-ld",
   unverified: false,
   async fetch(feed, ctx, req): Promise<AdapterOutcome> {
     const out = await gtfsRtAdapter.fetch(feed, ctx, req);
     if (!out.ok || out.kind !== "gtfs-rt") return out;
-    const { feed: fixed, corrections } = correctRenfeLd(out.feed, out.fetchedAtMs);
+    const raw = out.feed.timestamp;
+    const seen = rawHeaders.get(feed.id);
+    if (raw !== null && (!seen || seen.ts !== raw)) rawHeaders.set(feed.id, { ts: raw, sinceMs: out.fetchedAtMs });
+    if (feed.kind === "trip-updates" && raw !== null) tripUpdatesHeader = { ts: raw, atMs: out.fetchedAtMs };
+    const since = rawHeaders.get(feed.id);
+    const companion = feed.kind !== "trip-updates" && tripUpdatesHeader && Math.abs(out.fetchedAtMs - tripUpdatesHeader.atMs) <= 120_000 ? tripUpdatesHeader.ts : null;
+    const { feed: fixed, corrections } = correctRenfeLd(out.feed, out.fetchedAtMs, {
+      companionHeader: companion,
+      unchangedForS: since && raw === since.ts ? Math.round((out.fetchedAtMs - since.sinceMs) / 1000) : null,
+      staleAfterS: feed.staleAfterSeconds,
+    });
     return { ...out, feed: fixed, corrections };
   },
 };
