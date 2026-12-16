@@ -87,9 +87,12 @@ Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare nam
 
 ## National rail (`feat/spain-rail`)
 
-`~/Desktop/vialo-spain` (branch `feat/spain-rail`) holds a complete national Renfe region, built as a separate
-deployment and **not committed**. It is uncommitted work on `4de2542`, before PR #12; it was only read for this
-page.
+`~/Desktop/vialo-spain` (branch `feat/spain-rail`, local, not pushed) holds a complete national Renfe region, built as a
+separate deployment. It was read, never changed, for this page.
+
+- First read: uncommitted work on `4de2542`, before PR #12.
+- Second read: committed as `6a190cc` on top of `main` (`1c1ab1e`), with more uncommitted edits, so work on it is
+  still in progress.
 
 **What it adds:**
 - region `spain-rail` (`src/regions/spain-rail.ts`): Renfe AV/LD/MD with prefix `LD_`, every Cercanías núcleo
@@ -115,10 +118,11 @@ its code reads `ctx.get()` and `ctx.region`.
 
 | Item | Finding | Adaptation |
 |---|---|---|
-| Overlap with PR #12 | 20 files changed on both sides; a trial `git apply --3way` on `1c1ab1e` conflicts in 8: `api/mcp.js`, `src/config/types.ts`, `src/mcp/tools/coverage.ts`, `src/realtime/adapters/index.ts`, `src/regions/index.ts`, `src/stops/resolve.ts`, `src/store/ingest.ts`, `test/remote/stateless.test.ts` | Port onto main by hand, with its own tests rerun on main |
-| `SCHEMA_VERSION` | Both branches set `ws-a.6` for **different** layouts (trip short names and `stop_places` there; PR #12's changes here) | Bump to `ws-a.7` when merging |
-| `RegionConfig.coverageNotes` | Added by both, with the same meaning | Keep one definition |
-| `api/mcp.js` | Its own Catalonia check, written before `api/_defaults.js` existed | Use `_defaults.js` |
+| Overlap with PR #12 | The first snapshot conflicted with `1c1ab1e` in 8 files. `6a190cc` is already rebased on main. | Done in `6a190cc` |
+| `SCHEMA_VERSION` | Both branches had set `ws-a.6` for different layouts | Done: `6a190cc` uses `ws-a.7` |
+| `RegionConfig.coverageNotes` | Added by both, with the same meaning | Done: one definition |
+| `api/mcp.js` | Its own Catalonia check, written before `api/_defaults.js` existed | Done: uses `_defaults.js` |
+| Overlap with this PR | `git merge-tree` of `feat/multi-region` and `6a190cc`: one conflict, in `src/mcp/server.ts` (the instructions line in `createServer`) | Combine: regions line when routing, trains line when a served region has trains |
 | `train_status` and the map JSON | Enabled when `ctx.region.trains` is set. With the router, `ctx.region` outside a call is the default region (Catalonia, no trains), so both would stay off. | Register `train_status` when any served region has `trains`. Route it, and the public JSON paths, to that region. Add the four rewrites from `vercel.spain-rail.json` to `vercel.json`. |
 | Instructions | `TRAIN_INSTRUCTIONS` appended when the region has trains | Append when any served region has trains |
 | Separate deployment | `docs/spain-rail.md` plans a separate Vercel project | Dropped: same project, `TRANSIT_MCP_REGIONS=catalonia,madrid,spain-rail` |
