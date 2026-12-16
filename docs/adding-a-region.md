@@ -22,6 +22,16 @@ the live and scheduled-only status of each leg, a disruption verdict, the live s
 It also checks that the stop board attributes bus departures to the second agency's operator, and
 that `resolve_stop` with `operator_id` only returns stops where that operator runs a line.
 
+### Regions are compositions of network modules
+
+The shipped regions are built with `composeRegion` (`src/regions/compose.ts`) from network modules in
+`src/regions/networks/`: a module owns its feeds, operators, credits, vocabulary, notes and (at most one
+per region) fare system or station register; the region adds the shared settings (id, timezone,
+planner, languages, coverage baseline). `composeRegion` refuses two modules defining the same feed,
+operator or credit id, one vocabulary fold with two meanings, or two fare systems. A new network
+that belongs to an existing region is a new module added to that region's composition; Vialo's
+unified Spain region is the composition of every module (docs/spain.md).
+
 ### Operator identity (`staticIdPrefixes` and `agencyIds`)
 
 - A **route** (and its trips) belongs to the operator whose `agencyIds` contains the route's
