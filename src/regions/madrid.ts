@@ -323,6 +323,11 @@ export const madrid: RegionConfig = {
 
   fares: null,
   realtimeCoverageBaseline: coverageBaseline as RealtimeCoverageBaseline,
+  coverageNotes: [
+    "Metro de Madrid: no valid timetable (CRTM's Metro GTFS expired on 2026-05-27) and no open live data, so there are no Metro departures or journey legs; stations and entrances (static step-free data) only.",
+    "EMT Madrid timetable times are nominal: EMT runs its lines by frequency.",
+    "Not in this region's data: fares (CRTM publishes none), BiciMAD, EMT Fuenlabrada (licence unresolved).",
+  ],
 
   planner: {
     walkSpeedMps: 1.2,

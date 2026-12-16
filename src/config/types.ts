@@ -415,6 +415,8 @@ export interface RegionConfig {
    * scripts/measure-coverage.ts --region <id>). null/absent = never measured.
    */
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
+  /** (optional) Plain-language lines coverage_report adds after the operators (e.g. a network with no valid timetable, data not in this region). */
+  coverageNotes?: string[];
   /**
    * Source credits the publishers' terms ask for (see NOTICE). Each tool answer lists the entries
    * whose static feed answered or whose operator's real-time data was fetched. Absent = none.

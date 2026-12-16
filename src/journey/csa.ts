@@ -505,7 +505,10 @@ export class CsaPlanner implements JourneyPlanner {
         notes.push({ code: `unknown-${role}-stop`, message: `Unknown ${role} stop id '${place.stopId}'.` });
         return out;
       }
-      const ids = stop.locationType === 1 ? this.store.childStops(stop.stopId).map((c) => c.stopId) : [stop.stopId];
+      const children = stop.locationType === 1 ? this.store.childStops(stop.stopId) : [];
+      const ids = children.map((c) => c.stopId);
+      // A station without platforms (e.g. a stops-only feed of stations and entrances) routes through its own footpaths.
+      if (!children.some((c) => c.locationType === 0)) ids.push(stop.stopId);
       for (const id of ids) {
         const idx = this.store.stopIndexOf(id);
         if (idx !== undefined) out.push({ stop: idx, walkSeconds: 0 });

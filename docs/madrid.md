@@ -94,6 +94,7 @@ What riders get instead, chosen among the three options of the plan:
 | Feed | `crtm-metro-stations`, local source `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`. `scripts/vercel-build.sh` generates it before the Madrid ingest. |
 | Operator | `metro-madrid` (prefixes of CRTM's Metro GTFS: `4__`, `par_4_`, `est_4_`, `acc_4_`) |
 | Rider-facing | `resolve_stop` (`access` field and one summary line); `stop_board` says why there are no departures (es/en/ca) |
+| Journeys | A Metro station has no platforms, so `plan_journey` starts or ends there on foot, through its walking links to the nearby Cercanías, bus and light-rail stops (for example Aranjuez → Chamartín: C3, then a walk). There is never a Metro leg. |
 
 Real output on 2026-12-16:
 - 277 stations, of which 13 are interchanges (`est_90_<code>`).
@@ -146,3 +147,14 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
    values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
 3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
 4. Re-check the 90% join and the calendar before enabling it.
+
+## Journey planner performance
+
+`scripts/planner-bench-madrid.ts` runs the same method as the Catalonia bench (10 O/D pairs × 2 departures, full
+store, Apple M1). On 2026-12-16 it measured:
+
+- median 179 ms, p95 220 ms, peak RSS 364 MB, 20/20 queries with a journey;
+- Catalonia's recorded baseline is median 250 ms, p95 289 ms, peak RSS 364 MB (2026-12-12).
+
+Madrid fetches more connections per window (344k against 272k at 08:00), but its median query is faster. Details are in
+`docs/perf-baselines.md`, section "Journey planner — Madrid".

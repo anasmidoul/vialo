@@ -188,6 +188,8 @@ export interface OperatorRealtimeStatus {
     credentials: "not-required" | "present" | "missing";
     /** Env var names the user must set (never values). */
     credentialEnvVars: string[];
+    /** (additive) Auth kind "login": the alternative credential sets (any one is enough), env var names only. */
+    credentialSets?: string[][];
   }>;
   resolutionStrategy: string | null;
   /** online = live sources; offline = nothing fetched; replay = recorded snapshots served as feeds. */
