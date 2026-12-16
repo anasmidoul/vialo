@@ -133,7 +133,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 - Ticket purchase, payment or account management. Buy titles at the official channel (https://t-mobilitat.cat).
 - Collecting credentials, reading cards or NFC.
-- Background monitoring, polling or notifications. An MCP server answers when asked.
+- Background monitoring, polling or notifications on the public server (mcp.vialoo.es). An MCP server answers when asked. Optional reminders exist only for a local or single-owner server (below).
 - Location tracking. A location is used for one request, only when the user explicitly shares it, and is never stored.
 
 ## Quick start

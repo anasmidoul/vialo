@@ -73,6 +73,32 @@ How it works:
 - **A failed or untrustworthy read changes nothing.** The reminders keep their last verified date, and the sync records the error. A snapshot is rejected when it is for another provider or account, when its fixture flag is wrong, when a title pending initialization has an expiry date, or when a date or a trip count is malformed.
 - **The user stays in charge.** `reminder_update` refuses to change the date, title or pass name of a linked reminder (`account-linked`), because the account owns the date; its channels can be changed. `reminder_cancel` deletes it and records that, so the next read does not create it again.
 - The user's own reminders are never touched by the sync, even for the same pass and date.
+- **All or nothing.** Each read is applied in one database transaction: if saving any reminder fails, none of that read's changes are kept.
+
+### Dates and time zones
+
+What the code does, tested with fictional data:
+
+- A provider hands over each date as a plain calendar day, `YYYY-MM-DD`, meaning **the last day the support, title or profile is valid**, in the region's time zone (Europe/Madrid). Anything else (a date-time, an offset, an impossible day) is rejected before any reminder changes.
+- "3 days before" counts calendar days back from that last valid day, and fires at the rule's wall-clock time (09:00) in Europe/Madrid. It stays 09:00 across DST changes; a time inside the spring-forward gap moves to the nearest real instant.
+- `verifiedAt` is the provider's read time in epoch seconds, shown in Europe/Madrid.
+- The moment is fixed in Madrid time: a webhook fires at 09:00 Madrid wherever the rider is, and a calendar app shows that same moment in the device's own zone.
+
+What cannot be settled until real, authorised account responses can be tested:
+
+| Open question | Why it matters | What the code assumes until then |
+|---|---|---|
+| The format of TMB's date fields (`endValidate`, `endValidateDate`, `endValidity`): a date, a date-time with an offset, a UTC date-time, epoch milliseconds | A real provider must turn each into the last valid local day | Nothing: the conversion belongs in the real provider, which does not exist |
+| Whether a date-time means the end of the last day (e.g. 23:59:59 local) or the start of the next one (local midnight, written as 23:00 or 22:00 UTC) | Reading it the wrong way moves the reminder by one day | TMB's frontend treats a title as spent once `endValidateDate` plus one day has passed, so the field is taken as the last valid day. Unconfirmed on real data |
+| Whether those values are in UTC or local time | Local midnight in Madrid is 22:00 or 23:00 UTC of the day before, so cutting the date out of a UTC string gives the wrong day | Must be converted in Europe/Madrid, never by cutting a UTC string |
+| How trip-based titles, titles with several recharges, and profiles without an end appear | Which date, if any, is the title's | Latest recharge by `reloadDate`; no date means no reminder |
+| When a newly validated title gets its end date in the account | A title pending initialization gets its reminder only once a read shows the date | The next read after first use (up to 6 hours later) |
+
+Other timing limits:
+
+- **Up to 6 hours late.** A recharge is seen at the next read (every 6 hours by default). A reminder due in that window can still go out on the old date. Its text says when the account was last verified.
+- **A failed read is retried at the next interval**, not sooner. Until then the reminders keep their last verified date and time.
+- **The provider's clock is trusted for `verifiedAt`.** It is checked to be a whole number of seconds, not compared with the server's clock.
 
 ## Delivery channels
 
