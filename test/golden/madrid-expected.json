@@ -1,0 +1,9 @@
+{
+  "_comment": "Intended changes of the madrid region's own golden answers (test/golden/madrid.json) against the recorded baseline; ifChanged entries may be unchanged (e.g. before the PR that causes them is merged).",
+  "answers": {
+    "alerts:atocha": {
+      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
+      "ifChanged": true
+    }
+  }
+}
