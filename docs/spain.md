@@ -182,8 +182,13 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
   `journeyNotes`):
   - scoped `journeyNotes`: Renfe's booking note now appears only with an LD/OUIGO/ALSA leg;
   - the transfer-buffer note appears only when an itinerary changes after a buffered ride;
-  - the board merges segment variants of one numbered train (LD 18035 was listed twice at Atocha);
-  - transfer-buffer lookups are kept across plans (below).
+  - a test that segment variants of one numbered train are one board row (LD 18035 was listed twice at Atocha;
+    PR #23's train dedup already merges them);
+  - transfer-buffer lookups are kept per store, so they outlive the per-request planner (below);
+  - `resolve_stop` lists each operator's lines when one stop id carries several operators' lines (Sants: AV/LD/MD
+    and Rodalies). The same bug put interurban lines under the urban operator at shared CRTM stops: 11 `madrid`
+    answers change and are listed in `test/golden/madrid-expected.json`. A copy with no lines and no operator (the
+    `AVE_` station) is not shown.
 
 **Golden answers**
 - `catalonia` and `madrid` (120 and 67 answers): identical to the baseline, offline and with recorded GTFS-RT.
@@ -241,7 +246,8 @@ settings. It also checks that a Barcelona search reads only the Catalan area.
 | Long Barcelona–Madrid plans | 1.2–2.2 s CPU, 1.8–2.2 M connections |
 
 - Before the memo, spain was +17 %. The difference was the transfer-buffer lookup: two store queries per alighted
-  trip, memoized per plan, about 100 ms per plan. A cold planner still pays it once per trip.
+  trip, memoized per plan, about 100 ms per plan. The memo lives on the store: a planner is built per request, so a
+  memo on the planner would never have outlived one plan outside the benchmark. A new store pays it once per trip.
 - In a long search, the destination layer is most of the work: Madrid's area over the 16 h horizon is 1.73 M of
   2.25 M connections (720 ms of fetch). Starting it 4 h later would leave 1.28 M.
 - The tighter destination window (stage 5's leftover) is **not done**. It is the first item for stage 7, together
@@ -250,8 +256,6 @@ settings. It also checks that a Barcelona search reads only the Catalan area.
   the area.
 
 **Open issues**
-- A grouped station's operator label is that of its first sorted line. Barcelona Sants reads "Renfe AV/LD/MD: …,
-  R1, R2 …", and its `AVE_` copy reads "unknown operator: no lines in the timetable".
 - AV/LD/MD trains in Renfe's own file can duplicate each other: at Girona, an AVE and an AVANT to Figueres-Vilafant
   leave at the same minute.
 - `fareUnavailableByOperator` gives the first listed operator's reason when an itinerary mixes networks without
