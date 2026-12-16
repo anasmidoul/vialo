@@ -2,7 +2,7 @@
 
 Vialo Abonos is the planned part of Vialo that manages transport passes through a conversation: see a rider's cards and titles, buy and recharge titles, handle the changes the rules allow, and verify each operation.
 
-**Status on 16 Dec 2026: in preparation. Nothing here is live.** Vialo has no access to T-mobilitat accounts, and no such access exists for third parties today. The first goal is to obtain official integration access from ATM. No code for Abonos exists yet; this folder holds the product and integration preparation.
+**Status on 16 Dec 2026: in preparation. Nothing here is live.** Vialo has no access to T-mobilitat accounts, and no such access exists for third parties today ([read-only connection research](../research/t-mobilitat-read-only-connection.md): no today, conditional on ATM). The one part built is [reminders](reminders.md) on dates the user gives: off by default, not offered by the public server.
 
 ## Documents
 
@@ -13,6 +13,7 @@ Vialo Abonos is the planned part of Vialo that manages transport passes through 
 | [architecture.md](architecture.md): how it fits Vialo, the account module, the ATM adapter, linking, transactions | Vialo team | English |
 | [security-compliance.md](security-compliance.md): security and legal requirements | Vialo team | English |
 | [roadmap.md](roadmap.md): the MVP sequence, and where it may need to change | Vialo team | English |
+| [reminders.md](reminders.md): pass reminders (built): tools, delivery channels, where they run, limits | Vialo team, server operators | English |
 | [atm/email.md](atm/email.md): first-contact email, ready to send after review | ATM | Spanish |
 | [atm/propuesta.md](atm/propuesta.md): technical and product proposal | ATM | Spanish |
 | [atm/preguntas-reunion.md](atm/preguntas-reunion.md): questions for a technical meeting | ATM meeting | Spanish |

@@ -22,6 +22,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { AppContext } from "../mcp/context.js";
 import { createServer as createMcpServer } from "../mcp/server.js";
+import type { RemindersRuntime } from "../reminders/config.js";
 import type { HttpConfig } from "./config.js";
 import { health } from "./health.js";
 import { clientAddress, RateLimiter } from "./rate-limit.js";
@@ -40,6 +41,8 @@ interface Session {
 export interface HttpServerOptions {
   realtimeMode?: "online" | "offline" | "replay";
   refresh?: RefreshScheduler | null;
+  /** Reminder tools for this server's owner (stateful mode only; src/reminders/config.ts decides). */
+  reminders?: RemindersRuntime | null;
   /** node:http connection-timeout check interval (tests shorten it; default 30 s). */
   connectionsCheckingIntervalMs?: number;
   /** How long close() waits for in-flight POSTs before closing sessions (default 10 s). */
@@ -324,7 +327,7 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       return send(res, 429, rpcError(-32000, "Too many sessions from this client"), { "Retry-After": "60" });
     }
 
-    const server = createMcpServer(ctx);
+    const server = createMcpServer(ctx, { reminders: opts.reminders ?? null });
     const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (id) => {

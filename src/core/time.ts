@@ -33,7 +33,7 @@ export function toLocal(epochSeconds: number, tz: string): { date: string; secon
 }
 
 /** Offset (seconds) of tz from UTC at a given instant. */
-function tzOffsetSeconds(epochSeconds: number, tz: string): number {
+export function tzOffsetSeconds(epochSeconds: number, tz: string): number {
   const { date, seconds } = toLocal(epochSeconds, tz);
   const asUtc = Date.UTC(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6, 8))) / 1000 + seconds;
   return asUtc - epochSeconds;

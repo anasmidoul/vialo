@@ -9,6 +9,8 @@ import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
 import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
+import { REMINDERS_INSTRUCTION, registerReminderTools } from "./tools/reminders.js";
+import type { RemindersRuntime } from "../reminders/config.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
 fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full").
@@ -37,8 +39,14 @@ export const PACKAGE_VERSION: string = (() => {
   return "0.0.0-unknown";
 })();
 
-export function createServer(ctx: AppContext): McpServer {
-  const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+const NO_NOTIFICATIONS_LINE = "- The server does not sell tickets, does not monitor journeys and cannot send notifications.";
+
+/** `reminders`: the reminders runtime when this server has one (src/reminders/config.ts); without it the tools are not offered. */
+export function createServer(ctx: AppContext, opts: { reminders?: RemindersRuntime | null } = {}): McpServer {
+  const instructions = opts.reminders ? SERVER_INSTRUCTIONS.replace(NO_NOTIFICATIONS_LINE, REMINDERS_INSTRUCTION) : SERVER_INSTRUCTIONS;
+  const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions });
+  // Before the lease wrapper: reminders use neither the transport store nor its source credits.
+  if (opts.reminders) registerReminderTools(server, opts.reminders);
   leaseEveryTool(server, ctx);
   registerFareTools(server, ctx);
   registerStopTools(server, ctx);

@@ -7,12 +7,27 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createServer } from "./mcp/server.js";
 import { logStartupNotes, runtimeFromEnv } from "./mcp/runtime.js";
+import { remindersFromEnv } from "./reminders/config.js";
+import { ConfigError } from "./remote/config.js";
 
 async function main(): Promise<void> {
   const runtime = runtimeFromEnv();
   logStartupNotes(runtime);
-  const server = createServer(runtime.ctx);
+  let reminders;
+  try {
+    reminders = remindersFromEnv(process.env, { mode: "stdio", timezone: runtime.ctx.region.timezone });
+  } catch (e) {
+    if (e instanceof ConfigError) {
+      console.error(`[transit-mcp] configuration error: ${e.message}`);
+      process.exit(2);
+    }
+    throw e;
+  }
+  if (reminders.note) console.error(`[transit-mcp] ${reminders.note}`);
+  const server = createServer(runtime.ctx, { reminders: reminders.runtime });
   await server.connect(new StdioServerTransport());
+  // Due reminders are sent only while this process runs (the MCP client keeps it open).
+  reminders.runtime?.dispatcher.start();
   console.error(`[transit-mcp] ready (region ${runtime.ctx.region.id})`);
 }
 
