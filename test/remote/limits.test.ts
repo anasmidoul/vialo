@@ -119,7 +119,7 @@ describe("operator logs", () => {
     await call(c.client, "coverage_report");
     const calls = lines.filter(([e]) => e === "call").map(([, f]) => f);
     expect(calls.map((f) => f.tool)).toEqual(["resolve_stop", "coverage_report"]);
-    expect(calls.every((f) => typeof f.ms === "number" && typeof f.cpuMs === "number" && (f.cpuMs as number) >= 0 && f.status === 200)).toBe(true);
+    expect(calls.every((f) => typeof f.ms === "number" && typeof f.cpuMs === "number" && (f.cpuMs as number) >= 0 && typeof f.rssMb === "number" && (f.rssMb as number) > 0 && f.status === 200)).toBe(true);
     expect(JSON.stringify(lines)).not.toContain("SECRET-QUERY");
     expect(lines.filter(([e]) => e === "warning")).toHaveLength(1);
     await srv.app.close();
