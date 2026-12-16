@@ -1,0 +1,3 @@
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+991_9__9__991_,1,1,1,1,1,0,0,20261201,20271231
+991_9_i_1__991_,1,1,1,1,1,0,0,20261201,20271231

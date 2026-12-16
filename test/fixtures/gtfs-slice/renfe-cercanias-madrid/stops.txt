@@ -1,0 +1,48 @@
+stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding                                                                                               
+17000,Madrid-Chamartín-Clara Campoamor,40.4711789,-3.6829524,1                                                                                        
+17001,Fuencarral,40.5015603,-3.6825042,1                                                                                                              
+17003,El Goloso,40.5588966,-3.7139714,2                                                                                                               
+17004,Tres Cantos,40.5987417,-3.7155585,1                                                                                                             
+17005,Colmenar Viejo,40.6452094,-3.7766142,1                                                                                                          
+17009,Universidad-Cantoblanco,40.5438416,-3.7001551,1                                                                                                 
+18000,Madrid-Atocha Cercanías,40.4066191,-3.6894391,1                                                                                                 
+18002,Madrid-Nuevos Ministerios,40.4466271,-3.6923468,1                                                                                               
+18003,Méndez Álvaro P.V.,40.3957768,-3.6778440,1                                                                                                      
+18101,Sol,40.4168665,-3.7028765,1                                                                                                                     
+19001,Universidad Pontificia de Comillas,40.5539697,-3.6836997,1                                                                                      
+19002,Valdelasfuentes,40.5474339,-3.6543237,1                                                                                                         
+19003,Alcobendas-San Sebastián de los Reyes,40.5465765,-3.6351731,1                                                                                   
+35001,Leganés,40.3286430,-3.7713161,1                                                                                                                 
+35002,Fuenlabrada,40.2833784,-3.7994429,1                                                                                                             
+35009,Zarzaquemada,40.3408526,-3.7482632,1                                                                                                            
+35010,La Serna-Fuenlabrada,40.2968173,-3.7926235,2                                                                                                    
+35011,Parque Polvoranca,40.3125738,-3.7834937,1                                                                                                       
+35012,Humanes,40.2558101,-3.8287055,1                                                                                                                 
+35600,Aluche,40.3856677,-3.7607343,2                                                                                                                  
+35601,Maestra Justa Freire-Polidep. Aluche,40.3836379,-3.7686869,2                                                                                    
+35602,Las Águilas,40.3810220,-3.7801636,2                                                                                                             
+35603,Cuatro Vientos,40.3777651,-3.7915100,1                                                                                                          
+35604,San José de Valderas,40.3566130,-3.8155730,1                                                                                                    
+35605,Alcorcón,40.3502269,-3.8317018,1                                                                                                                
+35606,Móstoles,40.3286626,-3.8636221,1                                                                                                                
+35607,Móstoles-El Soto,40.3310640,-3.8824560,2                                                                                                        
+35608,Laguna,40.3990603,-3.7442305,2                                                                                                                  
+35609,Embajadores,40.4046484,-3.7025790,1                                                                                                             
+35610,Las Retamas,40.3421153,-3.8424636,1                                                                                                             
+35702,Doce de Octubre,40.3789210,-3.6986988,2                                                                                                         
+35703,Orcasitas,40.3671021,-3.7042307,1                                                                                                               
+35704,Puente Alcocer,40.3504482,-3.7051154,2                                                                                                          
+37001,Madrid-Villaverde Alto,40.3415895,-3.7123508,1                                                                                                  
+37002,Getafe-Centro,40.3100045,-3.7339878,1                                                                                                           
+37010,Las Margaritas,40.3230989,-3.7272863,1                                                                                                          
+37011,Getafe-Sector 3,40.2883893,-3.7374991,1                                                                                                         
+37012,Parla,40.2410986,-3.7692699,1                                                                                                                   
+60100,Madrid-Villaverde Bajo,40.3526762,-3.6838977,1                                                                                                  
+60101,San Cristóbal Industrial,40.3318587,-3.6989600,1                                                                                                
+60102,Getafe-Industrial,40.3057176,-3.7078359,2                                                                                                       
+60103,Pinto,40.2428555,-3.7035303,1                                                                                                                   
+60104,Valdemoro,40.1960779,-3.6649372,1                                                                                                               
+60105,Ciempozuelos,40.1592011,-3.6101851,2                                                                                                            
+60107,San Cristóbal de los Ángeles,40.3424144,-3.6839795,2                                                                                            
+60109,El Casar,40.3185223,-3.7098062,1                                                                                                                
+60200,Aranjuez,40.0350257,-3.6182534,1                                                                                                                

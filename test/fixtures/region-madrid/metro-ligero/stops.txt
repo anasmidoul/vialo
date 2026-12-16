@@ -1,0 +1,6 @@
+stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,parent_station,stop_timezone,wheelchair_boarding
+est_10_991,,Prueba Norte,,40.44000,-3.66000,,,1,,,1
+par_10_991,,Prueba Norte,,40.44005,-3.66005,,,0,est_10_991,,1
+acc_10_991_1,,Prueba Norte - Ascensor,,40.44010,-3.66010,,,2,est_10_991,,1
+acc_10_991_2,,Prueba Norte - Escalera,,40.43990,-3.65990,,,2,est_10_991,,2
+par_10_992,,Prueba Final,,40.45000,-3.65000,,,0,,,1

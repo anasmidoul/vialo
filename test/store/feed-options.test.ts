@@ -172,6 +172,16 @@ describe("two feeds sharing ids", () => {
   });
 });
 
+describe("fare_attributes.txt (GTFS-Fares v1)", () => {
+  it("a header-only file is not reported as Fares v1 data", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tmcp-faresv1-"));
+    const feed = variant(dir, "f");
+    writeFileSync(join(feed, "fare_attributes.txt"), "fare_id,price,currency_type,payment_method,transfers\n");
+    const r = await ingestRegion({ region: regionOf([feedCfg("f")]), dataDir: dir, offline: true, feedOverrides: { f: feed } });
+    expect(r.meta.feeds[0]!.warnings.some((w) => w.startsWith("fares-v1-unsupported"))).toBe(false);
+  });
+});
+
 describe("wheelchair_boarding", () => {
   it("is stored as published (0/1/2), NULL when absent or invalid", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tmcp-wheelchair-"));

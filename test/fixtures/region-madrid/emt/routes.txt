@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,route_url,route_color,route_text_color
+001,EMT,1,Prueba Final - Atocha,,3,,0178BC,FFFFFF
+361,EMT,001,Atocha - Prueba Final,,3,,0178BC,FFFFFF

@@ -2,7 +2,9 @@
  * Cut a small, REAL, deterministic subset of the ATM and Renfe Cercanías feeds for tests.
  *
  *   npx tsx scripts/make-fixture-slice.ts [--atm <dir>] [--renfe <dir>] [--out test/fixtures/gtfs-slice]
- *     [--atmOut test/maintainer/fixtures/restricted/gtfs-slice]
+ *     [--atmOut test/maintainer/fixtures/restricted/gtfs-slice] [--feeds atm,renfe-cercanias,renfe-cercanias-madrid]
+ * `--feeds` picks the slices to (re)write; default atm,renfe-cercanias. renfe-cercanias-madrid cuts the Cercanías
+ * Madrid lines (10T…) from the same Renfe file.
  * The ATM subset is written to the maintainer-only tree: its redistribution terms are not
  * established (docs/data-licensing.md), so it must never land in the public test/fixtures/.
  *
@@ -37,12 +39,15 @@ const ATM_ROUTES = new Set([
 ]);
 const ATM_EXCLUDED_ROUTE_TRIP_CAP = 6;
 const RENFE_LINES = new Set(["R2", "R2N", "R2S", "R4", "RT2"]);
+/** Cercanías Madrid: C3 and C4 (Atocha, Sol, Getafe), C5 (Móstoles); thinned like urban modes. */
+const RENFE_MADRID_LINES = new Set(["C3", "C4a", "C4b", "C5"]);
 
 interface Args {
   atm: string;
   renfe: string;
   out: string;
   atmOut: string;
+  feeds: string;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -51,13 +56,14 @@ function parseArgs(argv: string[]): Args {
     renfe: "data/downloads/renfe/static/extracted",
     out: "test/fixtures/gtfs-slice",
     atmOut: "test/maintainer/fixtures/restricted/gtfs-slice",
+    feeds: "atm,renfe-cercanias",
   };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i]!.replace(/^--/, "") as keyof Args;
     if (!(k in a) || argv[i + 1] === undefined) throw new Error(`bad argument ${argv[i]}`);
     a[k] = argv[i + 1]!;
   }
-  return { atm: resolve(a.atm), renfe: resolve(a.renfe), out: resolve(a.out), atmOut: resolve(a.atmOut) };
+  return { atm: resolve(a.atm), renfe: resolve(a.renfe), out: resolve(a.out), atmOut: resolve(a.atmOut), feeds: a.feeds };
 }
 
 interface RawRow {
@@ -263,9 +269,12 @@ async function sliceFeed(opts: {
 }
 
 const args = parseArgs(process.argv.slice(2));
+const wanted = new Set(args.feeds.split(","));
+const written: string[] = [];
 // Only the feed folders are replaced; the README next to them stays.
+if (wanted.has("atm")) {
 rmSync(join(args.atmOut, "atm"), { recursive: true, force: true });
-rmSync(join(args.out, "renfe-cercanias"), { recursive: true, force: true });
+written.push(join(args.atmOut, "atm"));
 await sliceFeed({
   name: "atm",
   dir: args.atm,
@@ -274,6 +283,10 @@ await sliceFeed({
   idPrefixForRules: "",
   fareFiles: true,
 });
+}
+if (wanted.has("renfe-cercanias")) {
+rmSync(join(args.out, "renfe-cercanias"), { recursive: true, force: true });
+written.push(join(args.out, "renfe-cercanias"));
 await sliceFeed({
   name: "renfe-cercanias",
   dir: args.renfe,
@@ -282,8 +295,21 @@ await sliceFeed({
   idPrefixForRules: "ROD_",
   fareFiles: false,
 });
+}
+if (wanted.has("renfe-cercanias-madrid")) {
+  rmSync(join(args.out, "renfe-cercanias-madrid"), { recursive: true, force: true });
+  written.push(join(args.out, "renfe-cercanias-madrid"));
+  await sliceFeed({
+    name: "renfe-cercanias-madrid",
+    dir: args.renfe,
+    out: join(args.out, "renfe-cercanias-madrid"),
+    routeSelected: (r) => r.get("route_id").startsWith("10T") && RENFE_MADRID_LINES.has(r.get("route_short_name")),
+    idPrefixForRules: "REN_",
+    fareFiles: false,
+  });
+}
 let total = 0;
-for (const dir of [join(args.atmOut, "atm"), join(args.out, "renfe-cercanias")]) {
+for (const dir of written) {
   for (const f of readdirSync(dir)) total += statSync(join(dir, f)).size;
 }
 console.log(`slice total ${(total / 1e6).toFixed(2)} MB: ATM in ${args.atmOut} (maintainer-only), Renfe in ${args.out}`);

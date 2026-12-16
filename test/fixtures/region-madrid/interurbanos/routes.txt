@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,route_url,route_color,route_text_color
+8__991___,CRTM,991,MÓSTOLES (EL SOTO)-GETAFE,,3,,8EBF42,FFFFFF
+8_N_991___,CRTM,N991,GETAFE-MÓSTOLES (EL SOTO),,3,,8EBF42,FFFFFF

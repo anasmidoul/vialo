@@ -755,7 +755,13 @@ class StoreBuilder {
       c.transfersUsed++;
     }
 
-    if (src.has("fare_attributes.txt")) {
+    // An empty (header-only) fare_attributes.txt carries no fares: nothing to warn about.
+    let faresV1 = false;
+    for await (const _ of rows("fare_attributes.txt")) {
+      faresV1 = true;
+      break;
+    }
+    if (faresV1) {
       warnings.push(`${FARES_V1_WARNING_PREFIX}: feed has fare_attributes.txt (GTFS-Fares v1), which is not supported; only Fares v2 is evaluated.`);
     }
     if (feed.hasFares) await this.ingestFares(rows, P, c, warnings);
