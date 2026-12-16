@@ -1,0 +1,13 @@
+{
+  "_comment": "Intended changes of the catalonia region's own golden answers (test/golden/catalonia.json) against the recorded baseline; ifChanged entries may be unchanged (e.g. before the PR that causes them is merged).",
+  "answers": {
+    "alerts:sants": {
+      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
+      "ifChanged": true
+    },
+    "alerts:near-plcat": {
+      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
+      "ifChanged": true
+    }
+  }
+}

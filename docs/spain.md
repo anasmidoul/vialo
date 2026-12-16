@@ -141,3 +141,123 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
   - generating footpaths on the union of feeds at shared stations;
   - listing the French coaches in ATM's feed, which local Barcelona searches stop reading, as an intentional change.
 
+
+### Stage 6 (2026-12-17)
+
+**The `spain` region** (`src/regions/spain.ts`) is `composeRegion` over `renfeNetwork`, `cataloniaNetwork` and
+`madridNetwork`. The `catalonia`, `madrid` and `spain-rail` regions are unchanged.
+
+- **Renfe once.** Cercanías (every núcleo) and AV/LD/MD come from Renfe's national files, under the `ROD_`
+  station namespace (D1). Catalonia's and Madrid's own Cercanías slices (`rodalies`, `cercanias-madrid`) are not
+  part of the region, so Madrid's `REN_` stations are `ROD_` ones. Train identity (stage 4) shows each train once on
+  boards, in the planner and in `train_status` (D2).
+- **ATM's copies of Renfe trains** (measured with ATM's and Renfe's 2026-12-16 files):
+  - `AVE_` (agency `AVE_1071`, route `LAV`) is **filtered**. On the 2026-12-17 service day, 115 of its 116 trips
+    have a twin in Renfe's AV/LD/MD file (88 of 89 on 2026-12-19). The remaining one is the same train number on the
+    previous timetable, 1 min earlier: 03102 on the 17th, 03192 in the golden query of the 16th. `LAV` is in no
+    ATM fare network, and Renfe's copy joins Renfe live data. The `AVE_` stops and their fare areas stay.
+  - `REG_` (R11–R17, RL4) is **kept**. Every trip has a Renfe twin. But `REG_` stops carry ATM fare zones and
+    municipality areas that the `ROD_` station lacks or has differently, at 34 stations (785xx zones 57/58; 654xx
+    only TJOVE), and `route_networks` puts `REG_R11`–`R17` in `STI_Barcelona`. Dropping them would change
+    Catalonia's fares. Boards already list them once, and `train_status` does not list them.
+  - Effect: every `fare_quote` and `recommend_fare_title` answer is identical to Catalonia's, and journey fares
+    differ only where an `AVE_` leg became Renfe's own train.
+- **Madrid without phase 10 (D3)**, and each network keeps its services, ids, fares and languages (D6):
+  - fares are ATM's (`fares.feedId: atm`);
+  - Madrid's operators answer "No fare data for Madrid's networks …" (`fareUnavailableByOperator`), in plans,
+    comparisons and `fare_quote`, instead of ATM's "no fare area for this stop". Renfe's networks keep their "no
+    official open price data";
+  - alert languages per operator (`operatorLanguages`): Catalan operators `ca, es, en`, Madrid's `es, en`.
+- **One vocabulary** for Catalan, Spanish and Renfe names. It folds to the Catalan forms, so Catalan names index as
+  before. It adds Renfe's exonyms (Lérida → Lleida, Gerona → Girona …). MITRAMS is one credit naming ATM's and the
+  NAP's feeds (`mergeCredits`).
+- **Planning areas.** `catalonia` and `madrid` (their regions' boxes, `localMaxKm` 400), with Renfe Cercanías and
+  AV/LD/MD as the national layer.
+- **Footpaths.** The radius stays 400 m. Every national station in the areas with a local stop within 500 m already
+  has one within 400 m, except Illescas (458 m). Examples:
+  - Madrid-Puerta de Atocha: EMT at 63 m, 34 footpaths;
+  - Barcelona Sants: `REG_` at 0 m, 25 footpaths;
+  - Camp de Tarragona: a bus stop at 57 m.
+- **Shared code changes** (the regional compositions stay deep-equal; spain-rail's composition differs only in
+  `journeyNotes`):
+  - scoped `journeyNotes`: Renfe's booking note now appears only with an LD/OUIGO/ALSA leg;
+  - the transfer-buffer note appears only when an itinerary changes after a buffered ride;
+  - a test that segment variants of one numbered train are one board row (LD 18035 was listed twice at Atocha;
+    PR #23's train dedup already merges them);
+  - transfer-buffer lookups are kept per store, so they outlive the per-request planner (below);
+  - `resolve_stop` lists each operator's lines when one stop id carries several operators' lines (Sants: AV/LD/MD
+    and Rodalies). The same bug put interurban lines under the urban operator at shared CRTM stops: 11 `madrid`
+    answers change and are listed in `test/golden/madrid-expected.json`. A copy with no lines and no operator (the
+    `AVE_` station) is not shown.
+
+**Golden answers**
+- `catalonia` and `madrid` (120 and 67 answers): identical to the baseline, offline and with recorded GTFS-RT.
+- `spain` on both question sets (Madrid's queries run with `--rename-args 'REN_=ROD_'`): 0 unexplained
+  differences in either mode. The listed changes are in `test/golden/spain-catalonia-expected.json` (75) and
+  `spain-madrid-expected.json` (46), with renames (region id, `REN_` → `ROD_`, the national Cercanías feed id) and
+  region-wide keys (credits, provenance, purchase channels, live operators). Those keys must still contain the
+  regional entries.
+
+```sh
+npx tsx scripts/golden-answers.ts --compare cbase-off.json spain-c-off.json --expected test/golden/spain-catalonia-expected.json
+npx tsx scripts/golden-answers.ts --compare cbase-off.json catalonia-off.json --expected test/golden/catalonia-expected.json
+```
+
+- The regional files `test/golden/{catalonia,madrid}-expected.json` list PR #23's alert wording as `ifChanged`:
+  a configured but unreachable alert feed reads "alert feed not usable now" ("failed alert feed is not 'no feed'").
+  The answers concerned are catalonia `alerts:sants` and `alerts:near-plcat`, and madrid `alerts:atocha`. The gate
+  therefore holds before and after that PR.
+
+Intentional changes, by kind:
+- **Rodalies and Cercanías legs** are labelled with product and train number ("Rodalies R11 15732",
+  "Cercanías C2 75630"; `tripShortName`).
+- **AV/LD/MD trains**:
+  - they appear on boards (and push rows past the cut-off), lines, nearby and resolve answers;
+  - Rodalies rows name their twin ("also runs as Regional → Figueres");
+  - plans find faster AVE/Avant/Alvia options (Sants → Girona 40 min instead of 79);
+  - `renfe-ld` joins the live-data line, and the booking note comes with an LD leg;
+  - Renfe AV/LD/MD's lack of an alert feed is stated.
+- **Name search is national**:
+  - the other region's stops and Renfe stations across Spain are candidates ("plaza cataluña" finds EMT's Plaza de
+    Cataluña, "aeropuerto" is ambiguous, "Madrid Atocha" reaches both Atocha stations);
+  - Renfe's register groups `ROD_` + `AVE_` + `REG_` copies of a station;
+  - "Lérida" and "Gerona" now resolve.
+- **Madrid's fare wording** (above); `coverage_report` describes the spain region and has no measured baseline yet.
+
+**Barcelona–Madrid** (2026-12-17, real store; `scripts/spain-journeys.mts` checks them against
+`test/golden/spain-journeys-expected.json`):
+- Sagrada Família → Puerta del Sol, 07:00: L5 07:11 → Sants, AVE 03270 07:27 → Puerta de Atocha 10:37, walk,
+  C4b 20455 11:00 → Sol 11:02.
+- Plaza de Castilla → Plaça de Catalunya, 08:00: walk 13 min (Metro de Madrid has no timetable), C3 08:24
+  Chamartín → Atocha, AVE 03091 08:57 → Sants 12:06, R1 12:25 → Plaça de Catalunya 12:29.
+- Sant Cugat Centre (FGC) → EMT 49, 06:30: S1, L5, AVE 03270, C2 75613 → Nuevos Ministerios 11:06.
+- Alcalá de Henares → Girona, 09:00: C7 → Atocha, AVE 03103 10:27 → Sants 13:44, R11 15812 → Girona 15:35.
+
+A synthetic test (`test/regions/spain.test.ts`) plans bus → AVE → Cercanías → EMT on spain's own planner
+settings. It also checks that a Barcelona search reads only the Catalan area.
+
+**Measurements** (this Mac, shared with other jobs; absolute times are higher than in stage 5, ratios are what count):
+
+| | |
+|---|---|
+| Ingest (8 feeds; OUIGO and ALSA skipped, no key) | 168 s wall, peak RSS 390 MB |
+| Store | 917 MB: 55,438 stops, 508,445 trips, 9.60 M connections, 517,512 footpaths, 10,693 twin pairs |
+| Planner CPU, 36 golden local queries × 9 interleaved runs | regional 6,063 ms, spain 5,991 ms (sum of medians, −1.2 %) |
+| Long Barcelona–Madrid plans | 1.2–2.2 s CPU, 1.8–2.2 M connections |
+
+- Before the memo, spain was +17 %. The difference was the transfer-buffer lookup: two store queries per alighted
+  trip, memoized per plan, about 100 ms per plan. The memo lives on the store: a planner is built per request, so a
+  memo on the planner would never have outlived one plan outside the benchmark. A new store pays it once per trip.
+- In a long search, the destination layer is most of the work: Madrid's area over the 16 h horizon is 1.73 M of
+  2.25 M connections (720 ms of fetch). Starting it 4 h later would leave 1.28 M.
+- The tighter destination window (stage 5's leftover) is **not done**. It is the first item for stage 7, together
+  with a cap on the destination window's end.
+- ATM's French coaches: no golden answer changed. A local Barcelona search still reads every service that calls in
+  the area.
+
+**Open issues**
+- AV/LD/MD trains in Renfe's own file can duplicate each other: at Girona, an AVE and an AVANT to Figueres-Vilafant
+  leave at the same minute.
+- `fareUnavailableByOperator` gives the first listed operator's reason when an itinerary mixes networks without
+  fares (Madrid's and Renfe's).
+- No measured coverage baseline for `spain`.

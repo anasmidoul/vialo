@@ -1,0 +1,42 @@
+{
+  "_comment": "Intended changes of the madrid region's own golden answers (test/golden/madrid.json) against the recorded baseline; ifChanged entries may be unchanged (e.g. before the PR that causes them is merged).",
+  "answers": {
+    "alerts:atocha": {
+      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
+      "ifChanged": true
+    },
+    "resolve:Sol": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Alcalá de Henares": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Getafe": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Fuenlabrada": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Pozuelo": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Las Rozas": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Móstoles": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "resolve:Leganés": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "plan:q:Atocha>Alcalá de Henares": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "plan:q:Sol>Aeropuerto T4": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "plan:q:Moncloa>Getafe": {
+      "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    }
+  }
+}

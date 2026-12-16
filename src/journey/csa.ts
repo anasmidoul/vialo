@@ -107,6 +107,7 @@ export interface CsaRegion extends TripFeedRegion {
   operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[] }>;
   /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
   staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind">>;
+  fareUnavailableByOperator?: Record<string, { code: string; reason: string }>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */
@@ -351,6 +352,13 @@ function dayDiff(from: string, to: string): number {
   return Math.round((d(to) - d(from)) / 86400000);
 }
 
+/**
+ * Per store, per trip index: its change buffer after alighting, -1 = not looked up yet (two store lookups per trip).
+ * Kept on the store, not the planner: a planner is built per request, the store lives until it is replaced. A store
+ * serves one region, so the region's buffer rules are fixed for it.
+ */
+const bufferMemos = new WeakMap<StaticStore, Int32Array>();
+
 export class CsaPlanner implements JourneyPlanner {
   readonly name = "csa";
 
@@ -365,7 +373,12 @@ export class CsaPlanner implements JourneyPlanner {
     const cfg = this.region.planner;
     const rules = (cfg.transferBuffers ?? []).map((r) => ({ re: new RegExp(r.routeIdPattern), seconds: r.seconds }));
     if (rules.length === 0) return cfg.minTransferSeconds;
-    const memo = new Int32Array(tripCount).fill(-1);
+    let memo = bufferMemos.get(this.store);
+    if (!memo || memo.length < tripCount) {
+      const grown = new Int32Array(tripCount).fill(-1);
+      if (memo) grown.set(memo);
+      bufferMemos.set(this.store, (memo = grown));
+    }
     return (t: number) => {
       let v = memo[t]!;
       if (v === -1) {
@@ -507,7 +520,13 @@ export class CsaPlanner implements JourneyPlanner {
       });
     }
     const buffers = cfg.transferBuffers ?? [];
-    if (buffers.length && itineraries.some((it) => it.transfers > 0)) {
+    const res = buffers.map((b) => new RegExp(b.routeIdPattern));
+    // Stated only where it applied: a change after a ride on a buffered route (not every change in a region that has one).
+    const buffered = (it: Itinerary) => {
+      const rides = it.legs.filter((l): l is TransitLeg => l.mode === "transit");
+      return rides.slice(0, -1).some((l) => res.some((re) => re.test(l.routeId)));
+    };
+    if (buffers.length && itineraries.some(buffered)) {
       notes.push({
         code: "transfer-buffer-assumption",
         message: `Change times are assumptions, not published minimums: ${buffers.map((b) => `${Math.round(b.seconds / 60)} min ${b.reason}`).join("; ")}; ${Math.round(cfg.minTransferSeconds / 60)} min otherwise.`,

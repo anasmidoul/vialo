@@ -1,6 +1,7 @@
 import type { RegionConfig } from "../config/types.js";
 import { catalonia } from "./catalonia.js";
 import { madrid } from "./madrid.js";
+import { spain } from "./spain.js";
 import { spainRail } from "./spain-rail.js";
 
 /** Region served when TRANSIT_MCP_REGION is unset. */
@@ -11,6 +12,7 @@ const REGIONS: Record<string, RegionConfig> = {
   [catalonia.id]: catalonia,
   [madrid.id]: madrid,
   [spainRail.id]: spainRail,
+  [spain.id]: spain,
 };
 
 /**

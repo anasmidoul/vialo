@@ -394,8 +394,12 @@ export const renfeNetwork: NetworkModule = {
     },
   },
 
+  // Only with a long-distance, OUIGO or ALSA leg: elsewhere (e.g. Rodalies in Catalonia) the region's own fares answer.
   journeyNotes: [
-    "Timetable data, not a booking: seat availability and prices are not known (no official open data). Check with the operator before travelling.",
+    {
+      text: "Timetable data, not a booking: seat availability and prices are not known (no official open data). Check with the operator before travelling.",
+      operatorIds: ["renfe-ld", "ouigo", "alsa"],
+    },
   ],
 
   attribution: [

@@ -51,6 +51,20 @@ describe("transfer buffers (synthetic)", () => {
     expect(plain.notes.some((n) => n.code === "transfer-buffer-assumption")).toBe(false);
     const local = await new CsaPlanner(net().build(), BUFFERED).plan(req("SR_D", "SR_C", "09:40"));
     expect(rides(local.itineraries[0]!.legs).map((l) => l.tripId)).toEqual(["SR_K1", "SR_F1"]);
+    // The assumption is stated only where it applied.
+    expect(local.notes.some((n) => n.code === "transfer-buffer-assumption")).toBe(false);
+  });
+
+  it("each trip's route is looked up once per store, not once per planner (a planner is built per request)", async () => {
+    const store = net().build();
+    let lookups = 0;
+    const getTrip = store.getTrip.bind(store);
+    store.getTrip = (id) => (lookups++, getTrip(id));
+    await new CsaPlanner(store, BUFFERED).plan(req("SR_A", "SR_C", "07:50"));
+    const first = lookups;
+    await new CsaPlanner(store, BUFFERED).plan(req("SR_A", "SR_C", "07:50"));
+    // Leg building still reads trips on every plan; only the buffer rule's lookups are kept.
+    expect(lookups - first).toBeLessThan(first);
   });
 });
 

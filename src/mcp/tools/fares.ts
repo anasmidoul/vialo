@@ -4,6 +4,8 @@ import type { RegionConfig } from "../../config/types.js";
 import { explainFareQuote, explainRecommendation, recommendTitle, TRIPS_PER_MONTH_MAX, TRIPS_PER_MONTH_MIN, type FareEngine } from "../../fares/index.js";
 import { FARES_V1_WARNING_PREFIX, type StoreMeta } from "../../store/ingest.js";
 import { UserFacingError } from "../../core/types.js";
+import { operatorsWithoutFares } from "../../journey/compare.js";
+import { stopOperatorIds } from "../../stops/util.js";
 import type { AppContext } from "../context.js";
 import { guarded, ok } from "../respond.js";
 
@@ -90,6 +92,10 @@ export function registerFareTools(server: McpServer, ctx: AppContext): void {
       const from = stopLabel(ctx, a.from_stop_id);
       const to = stopLabel(ctx, a.to_stop_id);
       checkRoute(ctx, a.route_id);
+      // Both stops served only by operators without fare data (another network's fare system): say so, as a region without fares.
+      const ops = new Set([a.from_stop_id, a.to_stop_id].flatMap((id) => [...stopOperatorIds(s.region, s.store, s.store.getStop(id)!)]));
+      const without = ops.size ? operatorsWithoutFares(s.region.operators.map((o) => o.id).filter((id) => ops.has(id)), s.region.fareUnavailableByOperator) : null;
+      if (without) throw new UserFacingError(without.code, without.reason);
       checkRiderCategories(s.fares!, a.rider_categories);
       const quote = s.fares!.fareBetweenStops(a.from_stop_id, a.to_stop_id, a.route_id ?? null, {
         riderCategoryIds: a.rider_categories ?? null,

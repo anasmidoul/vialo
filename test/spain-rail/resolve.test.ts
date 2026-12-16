@@ -29,6 +29,17 @@ describe("national stations", () => {
     expect(new Set(cer[0]!.operatorStops.map((o) => o.stopId))).toEqual(new Set(["ROD_18000"]));
   });
 
+  it("a station id served by several operators lists each operator's own lines, not all under the first", async () => {
+    const r = await resolve("Atocha");
+    const stop = r.candidates.find((c) => c.name === "Madrid-Atocha Cercanías")!.operatorStops[0]!;
+    const groups = new Map(stop.lineGroups!.map((g) => [g.operatorName, g.lines]));
+    const cercanias = groups.get("Cercanías Madrid (Renfe)")!;
+    expect(cercanias.length).toBeGreaterThan(0);
+    expect(cercanias.every((l) => /^C/.test(l))).toBe(true);
+    expect(groups.size).toBeGreaterThan(1);
+    expect(r.summary).toMatch(/Madrid-Atocha Cercanías \[ROD_18000\] — [^;]+; Cercanías Madrid \(Renfe\): C/);
+  });
+
   it("a town with several stations: the town list and Renfe's commercial group (with its caveat)", async () => {
     const r = await resolve("Zaragoza");
     expect(r.status).toBe("ambiguous");

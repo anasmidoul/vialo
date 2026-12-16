@@ -493,10 +493,24 @@ export interface RegionConfig {
   placeAliases?: Record<string, string>;
   /** Vehicle-level (numbered train) status; absent = the region offers no train_status. */
   trains?: TrainsConfig;
-  /** Statements appended to every journey plan (e.g. "timetable only, not a booking"). */
-  journeyNotes?: string[];
+  /**
+   * Statements appended to journey plans (e.g. "timetable only, not a booking"). A scoped note is added only when a
+   * returned alternative has a leg run by one of its operators (or when none is returned).
+   */
+  journeyNotes?: Array<string | { text: string; operatorIds: string[] }>;
+  /**
+   * Preferred alert languages of particular operators, instead of `languages` (a region spanning several
+   * language areas: Catalan operators prefer Catalan, the rest Spanish).
+   */
+  operatorLanguages?: Record<string, string[]>;
   /** Why there are no fares (region without fare data): an explicit answer instead of a generic one. */
   fareUnavailable?: { code: string; reason: string };
+  /**
+   * Operators without fare data in a region whose fare system belongs to another network (e.g. Madrid's in spain,
+   * where the fares are ATM's): a journey or fare question served only by them gets this reason, not the fare
+   * system's "no fare area for this stop".
+   */
+  fareUnavailableByOperator?: Record<string, { code: string; reason: string }>;
 }
 
 /** A delimited station register (e.g. an operator's station list). */

@@ -85,6 +85,14 @@ describe("train twins", () => {
     expect((await board("Regional")).departures.map((d) => d.tripId)).toContain("ROD_5149X15876R11");
   });
 
+  it("stop_board: segment variants of one numbered train (one trip per variant) are one row", async () => {
+    const { store } = await buildSpainRailStore();
+    const realtime = new RealtimeService(spainRail, store, { fetch: snapshotFetch().fetch, env: {}, now: () => SPAIN_RAIL_FETCHED_AT });
+    // LD 00192 runs as trips 0019212026-12-16 and 0019222026-12-16, both calling at Madrid-Atocha at 16:38.
+    const b = await stopBoard({ store, realtime, region: spainRail }, { stopId: "ROD_18000", now: Date.parse("2026-12-16T15:30:00Z") / 1000, windowMinutes: 30, language: "en" });
+    expect(b.departures.filter((d) => d.tripId.startsWith("LD_00192"))).toHaveLength(1);
+  });
+
   it("train_status: every physical train listed once; the kept view names the other number and its live state", async () => {
     const { svc } = await spainRailTrains();
     const snap = await svc.snapshot();
