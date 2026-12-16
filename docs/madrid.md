@@ -2,8 +2,113 @@
 
 `TRANSIT_MCP_REGION=madrid`. Region config: [src/regions/madrid.ts](../src/regions/madrid.ts).
 
-The full guide (sources, licences, decisions, limitations, deployment and cost) is completed in a later section of
-this branch. This page starts with the data-quality pass.
+## What riders get
+
+| Network | Timetable | Live | Disruptions |
+|---|---|---|---|
+| Cercanías Madrid (Renfe, C1–C10) | Renfe's own GTFS | **EN TIEMPO REAL / ESTIMACIÓN EN VIVO** from Renfe GTFS-RT (trip updates, cancellations, vehicle positions with platform hints) | Renfe alerts |
+| EMT Madrid buses | EMT's GTFS, times **nominal** ("Horario aproximado": EMT runs by frequency) | None by default. Arrivals adapter built, **unverified**, used only with EMT credentials and even then never shown as live | EMT alerts (live, open feed) |
+| Interurban buses (CRTM) | CRTM M89 | None: CRTM publishes no open real-time data | None: "could not be checked", never "no disruptions" |
+| Urban buses of other towns (CRTM) | CRTM M9 | None | None (as above) |
+| Metro Ligero / Tranvía de Parla | CRTM M10 | None | None (as above) |
+| Metro de Madrid | **None**: CRTM's Metro GTFS expired on 2026-05-27 | None | None (as above) |
+| Metro stations and entrances | CRTM ArcGIS `M4_Red` (static step-free data) | — | — |
+
+Never in this region's data: fares (`fare_quote` and `recommend_fare_title` answer "no fare data"), BiciMAD, EMT
+Fuenlabrada.
+
+## Sources and licences (re-validated 2026-12-16)
+
+Terms as recorded on 2026-12-16 in the research report (VERIFIED from each publisher's page). Not legal advice.
+
+| Feed | Source | Licence and credit | Checked 2026-12-16 |
+|---|---|---|---|
+| `renfe-cercanias-madrid` | `ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip`, route ids `10T…` | CC BY 4.0. "Origen de los datos: Renfe Operadora (CC BY 4.0)." | Last-Modified 2026-12-16; rolling horizon of 2–4 weeks |
+| Renfe GTFS-RT | `gtfsrt.renfe.com` trip updates, alerts, vehicle positions (the national feeds Catalonia uses) | CC BY 4.0 | Live. 3 snapshots: 381/381 trips and 389/389 stop updates match the timetable; 97.6 % of running trips carry an update |
+| `crtm-interurbanos`, `crtm-urbanos`, `crtm-metro-ligero` | CRTM open-data GTFS (ArcGIS items for M89, M9, M10) | CRTM "Licencia de datos abiertos y estáticos": reuse allowed, cite CRTM and say the data is processed, "Powered by CRTM" with a link, share-alike for redistributed data. "Powered by CRTM (www.crtm.es) — datos explotados (procesados)." | Last-Modified 2026-12-11 (M89, M9) and 2026-12-10 (M10); calendars valid |
+| CRTM Metro GTFS (M4) | CRTM open data | as above | **Not ingested**: calendar ended 2026-05-27, Line 3 has no trips |
+| `crtm-metro-stations` | CRTM ArcGIS FeatureServer `M4_Red` (layers Estaciones, Accesos) | as above | Edited 2026-12-14; 277 stations, 802 entrances |
+| `emt` | datos.emtmadrid.es GTFS | EMT MobilityLabs terms plus ODC-BY on the dataset. "Powered by EMT de Madrid (www.emtmadrid.es)." | Last-Modified 2026-12-15 |
+| `emt-alerts` | `openapi.emtmadrid.es/v1/bus/servicealerts/proto`, no key | MobilityLabs terms plus ODbL on the dataset; answers are produced works with attribution | Live: 109 alerts, 109/109 selectors match the timetable |
+| `emt-arrivals` | MobilityLabs REST (`openapi.emtmadrid.es`), login | MobilityLabs terms: a personal identifier that EMT may block; data deleted when the agreement ends (Vialo keeps live data in memory only) | No credentials: **not verified** ([emt-credentials.md](emt-credentials.md)) |
+| EMT Fuenlabrada | Optibus GTFS + GTFS-RT | **No licence published** (the NAP copy falls under the NAP licence) | Not used (D2) |
+
+Not used, by rule: CRTM's widgets service, Metro de Madrid's app backend, any scraping. No account was created and no key
+requested for this work.
+
+## Decisions (defaults of 2026-12-16; none answered yet)
+
+| | Question | Applied default |
+|---|---|---|
+| D1 | EMT MobilityLabs credentials | None. The arrivals adapter is built and tested on synthetic responses; it makes no call without credentials and is never labelled live until real responses are captured with your credentials (`npm run verify:emt`). |
+| D2 | EMT Fuenlabrada | Off: its licence is unresolved. |
+| D3 | Deployment | Prepared up to a preview; nothing created on Vercel, no DNS change. |
+| D4 | Research report in the repository | Kept out of this branch. |
+| D5 | Figures derived from non-Renfe data | Outcomes and aggregate counts only (as for AMB). |
+| D6 | Metro in journey planning | No Metro legs. A Metro station is reached on foot through its walking links. |
+
+## Known limitations
+
+- **Metro:** no departures, no journey legs, no disruptions. Stations, entrances and static step-free flags only, which
+  say nothing about lifts working now.
+- **Interurban, urban and light-rail buses:** timetable only, never live, no alert source.
+- **EMT:** times are nominal; no live arrivals without verified credentials.
+- **Fares:** none (CRTM publishes empty fare files).
+- **Geography:** CRTM interurban lines reach stops in Guadalajara, Toledo, Segovia and Ávila; the bbox includes them.
+  Fuenlabrada's municipal buses (EMTF) are missing.
+- **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
+  (e.g. "Atocha") answers ambiguous and lists EMT stops before Renfe's station. Pass `operator_id` to narrow it.
+- **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
+
+## Deployment (prepared, not done)
+
+Nothing below has been created. Each step needs the maintainer's approval.
+
+- **Build.** `scripts/vercel-build.sh` (the project's `buildCommand`) reads `TRANSIT_MCP_REGION`. With `madrid` it
+  generates the Metro stations feed, then ingests Madrid. Each build starts clean, so `includeFiles: data/store/**` holds
+  only Madrid's store. A Madrid deployment opens `data/store/madrid` or nothing: with only Catalonia's data it answers
+  503 and `/health` reports `region: "madrid"`, `unavailable` (`test/remote/stateless.test.ts`).
+- **Project environment variables:**
+
+  | Variable | Value | Secret |
+  |---|---|---|
+  | `TRANSIT_MCP_REGION` | `madrid` (build and runtime) | no |
+  | `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` | the Madrid host | no |
+  | `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | empty, or Madrid operator ids only (an unknown id stops startup) | no |
+  | `VERCEL_SUPPORT_LARGE_FUNCTIONS` | `1` if the project is not enrolled automatically (store about 383 MB) | no |
+  | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY` (+ optional `EMT_API_KEY`) | only after D1 and after deciding a personal key may serve the public | **yes** |
+
+  `api/_defaults.js` applies no default to Madrid.
+- **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. Repository secret
+  `VERCEL_MADRID_DEPLOY_HOOK_URL` (the refresh workflow calls it when set). `/health` reports `degraded` past
+  `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out.
+- **Monitoring:** repository variable `VIALO_MADRID_HEALTH_URL`. The monitor fails when `/health` is not ok, older than
+  48 h, or reports another region than `madrid`. The Catalonia check now asserts `region: "catalonia"` too.
+- **Firewall:** a per-IP rate-limit rule like Catalonia's (Hobby: one custom rule per project, [vercel.md](vercel.md)).
+
+## Cost
+
+CPU per call on the Madrid store, measured locally (Apple M1, offline, median of 5) against Catalonia on the same
+machine:
+
+| Tool | Madrid | Catalonia |
+|---|---|---|
+| `plan_journey` | 297 ms | 407 ms |
+| `check_journey_disruptions` | 174 ms | 344 ms |
+| `lines_at_stop` | 21 ms | 29 ms |
+| `nearby` | 11 ms | 13 ms |
+| `stop_board` | 8 ms | 9 ms |
+| `resolve_stop` | 6 ms | 6 ms |
+| `service_alerts`, `coverage_report`, `fare_quote` | ≤ 4 ms | ≤ 1 ms |
+
+Madrid costs about 0.7× Catalonia per call. Vercel bills about 2.5× the laptop time ([vercel.md](vercel.md)), so expect
+roughly 0.6–0.8 s of Active CPU per `plan_journey` on Vercel. Not measured on a Vercel preview yet.
+
+**Risk to the other projects.** On 2026-12-16 the `vialo` project shares the Hobby team "Anas's Project" with
+`vialo-web`, `portfolio`, `milo` and `nextjs-dashboard`. A Madrid project in that team draws on the **same** 4 CPU-hours a
+month, and when they run out Hobby pauses **every** project in the team, the portfolio included. The current Active CPU
+use could not be read through the API (Hobby has no billing records); check the team's Usage tab before creating the
+project. Prefer a separate Hobby team for the Madrid project, and keep the firewall rule.
 
 ## Data quality (CRTM, EMT, Renfe): measured 2026-12-16
 

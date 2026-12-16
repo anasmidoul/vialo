@@ -1,6 +1,8 @@
-# Daily data refresh for the Vercel deployment (docs/vercel.md): a new deployment ingests the current
+# Daily data refresh for the Vercel deployments (docs/vercel.md): a new deployment ingests the current
 # public feeds in its build. A failed ingest fails the build, and production keeps the last good snapshot.
-# Without the VERCEL_DEPLOY_HOOK_URL secret (forks, Docker-only deployments) this does nothing.
+# Each deployment is refreshed only when its deploy hook secret is set (forks, Docker-only: nothing to do):
+#   VERCEL_DEPLOY_HOOK_URL         Catalonia
+#   VERCEL_MADRID_DEPLOY_HOOK_URL  Madrid (mandatory once deployed: Renfe's timetable covers only 2–4 weeks)
 name: Refresh data snapshot
 
 on:
@@ -15,10 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Trigger the Vercel deploy hook
+      - name: Trigger the Vercel deploy hooks
         env:
-          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          CATALONIA_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          MADRID_HOOK: ${{ secrets.VERCEL_MADRID_DEPLOY_HOOK_URL }}
         run: |
-          if [ -z "$HOOK" ]; then echo "VERCEL_DEPLOY_HOOK_URL is not set: nothing to refresh."; exit 0; fi
-          curl -fsS --max-time 60 -X POST "$HOOK" -o /dev/null
-          echo "Deployment requested."
+          failed=0
+          for pair in "catalonia:CATALONIA_HOOK" "madrid:MADRID_HOOK"; do
+            region="${pair%%:*}"; hook=$(printenv "${pair#*:}" || true)
+            if [ -z "$hook" ]; then echo "$region: no deploy hook set, nothing to refresh."; continue; fi
+            if curl -fsS --max-time 60 -X POST "$hook" -o /dev/null; then echo "$region: deployment requested."; else echo "$region: deploy hook failed."; failed=1; fi
+          done
+          exit $failed

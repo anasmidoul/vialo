@@ -277,6 +277,15 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(viaRewrite.status).toBe(200);
   });
 
+  it("a Madrid deployment never serves Catalonia's store: /health names the region, and with only Catalonia's data it is unavailable", async () => {
+    const cat = await raw(await serve(createVercelHandler(baseEnv())), { path: "/health", headers: { Host: "127.0.0.1" } });
+    expect(JSON.parse(cat.body)).toMatchObject({ region: "catalonia", store: { available: true } });
+    // Same data directory (it holds only data/store/catalonia): the Madrid region opens data/store/madrid or nothing.
+    const mad = await raw(await serve(createVercelHandler({ ...baseEnv(), TRANSIT_MCP_REGION: "madrid" })), { path: "/health", headers: { Host: "127.0.0.1" } });
+    expect(mad.status).toBe(503);
+    expect(JSON.parse(mad.body)).toMatchObject({ region: "madrid", status: "unavailable", store: { available: false } });
+  });
+
   // The coverage report's operator status objects, by operator id.
   const operatorStatus = (structured: unknown): Map<string, { mode: string; summary: string }> => {
     const status = new Map<string, { mode: string; summary: string }>();
