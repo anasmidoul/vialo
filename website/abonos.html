@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Abonos · Vialo</title>
+<meta name="description" content="Vialo Abonos: tus abonos de transporte, gestionados en una conversación. En preparación: la conexión con cuentas de T-mobilitat todavía no está disponible y depende de una integración oficial.">
+<meta name="theme-color" content="#05071A">
+<script>document.documentElement.classList.add("js")</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-322 -322 644 644%22%3E%3Cstyle%3Eg%7Bfill:%2305071A%7D%40media (prefers-color-scheme:dark)%7Bg%7Bfill:%23F4F1EA%7D%7D%3C/style%3E%3Cg%3E%3Cpath transform=%22translate(-22 -35)%22 d=%22M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z%22/%3E%3Cpath transform=%22translate(22 35)%22 d=%22M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&text=Vialo&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05071A;--card:#0D1026;--ink:#F4F1EA;--muted:rgba(244,241,234,.66);--line:rgba(244,241,234,.16);--red:#E24A2E;--gold:#F2D548;
+  --serif:"Instrument Serif",Georgia,serif;--gap:10px;--me:#3D5BF0}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;font-family:"Inter Tight","Helvetica Neue",Arial,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,p{margin:0;font-weight:400}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:6px}
+.serif{font-family:var(--serif);letter-spacing:-.005em;line-height:1.02}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:40px;padding:0 20px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(244,241,234,.4);font-size:14.5px;white-space:nowrap;transition:background .25s,color .25s,box-shadow .25s}
+.pill:hover{background:var(--ink);color:var(--bg)}
+.pill svg{width:16px;height:16px;fill:currentColor}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.45;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 1 1 0 -1  1 1 1 0 -1  1 1 1 0 -1  0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.wm{justify-self:start;display:inline-flex;align-items:center;gap:10px;font-family:Syne,var(--serif);font-weight:700;font-size:22px;letter-spacing:-.045em}
+.wm svg{height:22px;width:auto;fill:currentColor}
+
+/* status chips: sentence case, normal tracking (never uppercase spaced labels on this site) */
+.chip{display:inline-flex;align-items:center;gap:8px;width:fit-content;height:28px;padding:0 12px;border-radius:999px;font-size:13px;line-height:1;white-space:nowrap;background:rgba(244,241,234,.07);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.chip::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--c,#9AA3C7)}
+.chip.today{--c:#7BD88F}.chip.plan{--c:var(--gold)}.chip.wait{--c:#9AA3C7}
+
+/* ---------- hero: the home page's frame and sky, without the train; text left, a pass card right ---------- */
+.hero{position:relative;margin:var(--gap);border-radius:32px;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;min-height:min(max(calc(100svh - 2*var(--gap)),620px),860px);
+  --glow:244 214 110;background:
+  radial-gradient(38% 55% at 78% 88%,rgb(var(--glow) / .55),rgb(var(--glow) / .18) 40%,rgb(var(--glow) / 0) 100%),
+  radial-gradient(70% 90% at 80% 95%,rgb(var(--glow) / .22),rgb(var(--glow) / 0) 100%),
+  linear-gradient(#0E1450,#2338A8 92%)}
+.hero::before{content:"";position:absolute;inset:0 0 auto;height:55%;z-index:0;pointer-events:none;background:linear-gradient(rgba(10,18,90,.38),rgba(10,18,90,0))}
+.top{position:relative;z-index:1;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:64px;padding:0 28px;font-size:14px}
+.top nav{display:flex;gap:30px}
+.top nav a{transition:opacity .2s}.top nav a:hover{opacity:.62}
+.top nav a[aria-current="page"]{opacity:1;box-shadow:0 1px 0 currentColor}
+.top .pill{justify-self:end;height:34px;padding:0 16px;font-size:13.5px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.top .pill:hover,.lead .pill.solid:hover{background:rgba(255,255,255,.24);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(244,241,234,.6)}
+.lead{position:relative;z-index:1;flex:1;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;gap:clamp(28px,5vw,80px);width:100%;max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,48px) clamp(22px,4vw,56px) clamp(48px,6vw,80px)}
+.lead h1{margin-top:22px;font-size:clamp(46px,min(5.8vw,9svh),88px);text-shadow:0 1px 24px rgba(10,18,90,.35)}
+.lead p{max-width:31em;margin-top:22px;font-size:17px;line-height:1.5;color:rgba(255,255,255,.86)}
+.lead .acts{display:flex;flex-wrap:wrap;align-items:center;gap:22px;margin-top:30px}
+.lead .pill.solid{background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.lead .go{font-size:14.5px;color:rgba(255,255,255,.82);transition:opacity .2s}.lead .go:hover{opacity:.62}
+.lead .chip{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+
+/* the pass: a generic transport card drawn in CSS (no operator brand), holding no data because no account is connected */
+.stack{position:relative;justify-self:center;width:min(100%,440px);aspect-ratio:1.586;perspective:1400px}
+.pass{position:absolute;inset:0;border-radius:22px;padding:clamp(18px,2.4vw,26px);display:flex;flex-direction:column;overflow:hidden;color:#F4F1EA;
+  background:radial-gradient(120% 90% at 100% 0%,rgba(242,213,72,.20),rgba(242,213,72,0) 55%),linear-gradient(145deg,#1B2470,#0B0F38 70%);
+  box-shadow:0 30px 60px -20px rgba(3,5,30,.7),inset 0 0 0 1px rgba(244,241,234,.16);transform:rotate(-4deg) translateY(-4%);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.pass.back{background:linear-gradient(145deg,#2B3590,#141A55);transform:rotate(5deg) translate(9%,6%) scale(.96);opacity:.55;box-shadow:0 20px 50px -20px rgba(3,5,30,.6),inset 0 0 0 1px rgba(244,241,234,.12)}
+.stack:hover .pass.front{transform:rotate(-2deg) translateY(-6%)}
+.pass .row1{display:flex;align-items:center;justify-content:space-between}
+.pass .row1 .wm{font-size:17px}.pass .row1 .wm svg{height:16px}
+.pass .nfc{width:26px;height:26px;fill:none;stroke:rgba(244,241,234,.7);stroke-width:1.6;stroke-linecap:round}
+.pass .chipc{width:46px;height:34px;margin-top:clamp(14px,2.2vw,22px);border-radius:7px;background:linear-gradient(135deg,#E9D27A,#B38F3C);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.pass .sk{display:grid;gap:9px;margin-top:auto}
+.pass .sk i{display:block;height:10px;border-radius:6px;background:linear-gradient(90deg,rgba(244,241,234,.10) 0%,rgba(244,241,234,.22) 40%,rgba(244,241,234,.10) 80%) 0 0/200% 100%;animation:shim 2.4s linear infinite}
+.pass .sk i:nth-child(1){width:62%}.pass .sk i:nth-child(2){width:38%}
+@keyframes shim{to{background-position:-200% 0}}
+.pass .foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;font-size:13px;color:rgba(244,241,234,.78)}
+.pass .foot b{font-weight:500;color:#F4F1EA}
+.caption{position:absolute;left:50%;bottom:-46px;transform:translateX(-50%);font-size:13px;color:rgba(255,255,255,.72);white-space:nowrap}
+
+/* ---------- shared section scaffolding ---------- */
+.sec{max-width:1240px;margin:0 auto;padding:clamp(72px,9vw,120px) var(--gap) 0}
+.sec>h2{max-width:16em;font-size:clamp(34px,min(4vw,7svh),56px)}
+.sec>.intro{max-width:38em;margin-top:16px;font-size:16.5px;line-height:1.55;color:var(--muted)}
+
+/* what you will be able to do: six cards, three across */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:clamp(28px,4vw,48px)}
+.card{position:relative;display:flex;flex-direction:column;gap:14px;min-height:270px;padding:clamp(24px,2.6vw,34px);border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(244,241,234,.06);transition:box-shadow .3s,transform .3s}
+.card:hover{box-shadow:inset 0 0 0 1px rgba(244,241,234,.16)}
+.card .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}
+.card .ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.card h3{margin-top:8px;font-size:clamp(28px,2.4vw,34px);line-height:1.05}
+.card p{font-size:15.5px;line-height:1.5;color:var(--muted)}
+.card .chip{margin-top:auto}
+.card.now{background:linear-gradient(160deg,#141a44,var(--card) 60%)}
+
+/* the planned flow: explanation left, an illustrative conversation right (static, light, like the home page chat) */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-top:clamp(28px,4vw,48px)}
+.feat{display:flex;flex-direction:column;justify-content:center;gap:18px;min-height:520px;padding:clamp(28px,4vw,56px);border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(244,241,234,.06)}
+.feat h3{font-size:clamp(34px,3vw,44px)}
+.feat p{max-width:28em;font-size:15.5px;line-height:1.55;color:var(--muted)}
+.feat ol{display:grid;gap:12px;margin:6px 0 0;padding:0;list-style:none;counter-reset:s}
+.feat li{display:flex;gap:14px;align-items:baseline;font-size:15.5px;line-height:1.45;counter-increment:s}
+.feat li::before{content:counter(s);flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;color:var(--muted);transform:translateY(-1px)}
+.feat li span{color:var(--muted)}
+.chat{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:520px;padding:58px 22px 30px;border-radius:18px;overflow:hidden;background:#fff;color:#0B0B0F;--ai:#E9E9EB;
+  font:15px/1.32 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Tight",system-ui,sans-serif;letter-spacing:-.01em}
+.demo{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:4px 11px;border-radius:999px;background:#F2F2F7;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:12px;line-height:1.3;color:#55555B;white-space:nowrap}
+.b{max-width:82%;padding:8px 13px;border-radius:19px}
+.b.me{align-self:flex-end;margin-right:4px;background:var(--me);color:#fff}
+.b.ai{align-self:flex-start;margin-left:4px;background:var(--ai)}
+.gap{height:10px}
+.tool{align-self:flex-start;display:flex;align-items:center;gap:8px;height:34px;margin:6px 0 8px 2px;padding:0 13px;border:1.5px solid rgba(61,91,240,.24);border-radius:17px;background:#FAFBFF;font-size:14px;white-space:nowrap}
+.tool svg{flex:none;height:12px;width:auto;fill:var(--me)}
+.tool code{font:13px ui-monospace,"SF Mono",Menlo,monospace;color:#8E8E93}
+.conf{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;width:fit-content;margin:8px 0 2px;padding:10px 12px;border-radius:12px;background:#fff;font-size:14px;line-height:1.45}
+.conf dt{color:#6E6E73}.conf dd{margin:0;font-weight:500}
+.conf dd.soft{font-weight:400;color:#55555B}
+.pend{display:flex;align-items:center;gap:8px;width:fit-content;margin:8px 0 2px;padding:7px 11px;border-radius:12px;background:#fff;font-size:14px}
+.pend i{width:14px;height:14px;border:2px solid #DCE2FC;border-top-color:var(--me);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+/* every operation has a state: the main path as a track, the other outcomes below */
+.track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--gap);margin-top:clamp(28px,4vw,48px);padding:0;list-style:none}
+.st{position:relative;display:flex;flex-direction:column;gap:10px;min-height:190px;padding:22px 20px;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(244,241,234,.06)}
+.st .n{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;color:var(--muted)}
+.st h3{font-size:25px;line-height:1.05}
+.st p{font-size:14.5px;line-height:1.45;color:var(--muted)}
+.st:not(:last-child)::after{content:"";position:absolute;top:36px;right:calc(-1*var(--gap) - 1px);width:calc(var(--gap) + 2px);height:1px;background:var(--line)}
+.st.end{background:linear-gradient(160deg,#16204f,var(--card) 70%);box-shadow:inset 0 0 0 1px rgba(123,216,143,.28)}
+.st.end .n{box-shadow:none;background:#7BD88F;color:#05071A}
+.st.end .n svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.others{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-top:var(--gap)}
+.oth{padding:18px 20px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line)}
+.oth h3{font-size:16px;font-weight:500}
+.oth p{margin-top:6px;font-size:14px;line-height:1.45;color:var(--muted)}
+.rule{display:flex;gap:14px;align-items:flex-start;max-width:52em;margin-top:22px;font-size:15.5px;line-height:1.55;color:var(--muted)}
+.rule strong{color:var(--ink);font-weight:500}
+.rule svg{flex:none;width:20px;height:20px;margin-top:2px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* where it stands: three columns, honest */
+.status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:clamp(28px,4vw,48px)}
+.col{padding:clamp(24px,2.6vw,32px);border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(244,241,234,.06)}
+.col h3{margin-top:16px;font-size:30px}
+.col ul{display:grid;gap:12px;margin:18px 0 0;padding:0;list-style:none}
+.col li{font-size:15.5px;line-height:1.45}
+.col li span{display:block;margin-top:2px;font-size:14px;color:var(--muted)}
+
+/* principles */
+.princ{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-top:clamp(28px,4vw,48px)}
+.pr{padding:24px 22px;border-radius:18px;box-shadow:inset 0 0 0 1px var(--line)}
+.pr svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pr h3{margin-top:16px;font-size:24px;line-height:1.1}
+.pr p{margin-top:8px;font-size:14.5px;line-height:1.5;color:var(--muted)}
+.note{max-width:60em;margin-top:28px;padding:18px 22px;border-radius:16px;background:rgba(242,213,72,.07);box-shadow:inset 0 0 0 1px rgba(242,213,72,.22);font-size:15px;line-height:1.55;color:rgba(244,241,234,.86)}
+
+/* reveal on scroll */
+.js .rv{opacity:0;transform:translateY(14px);transition:opacity .7s,transform .8s cubic-bezier(.2,.8,.2,1)}
+.js .rv.in{opacity:1;transform:none}
+
+/* ---------- closing: the home page's last panel and footer ---------- */
+.join{position:relative;display:flex;flex-direction:column;margin:clamp(72px,9vw,120px) var(--gap) var(--gap);--px:clamp(20px,9.4vw,136px);padding:clamp(56px,7.9vw,114px) var(--px) 0;border-radius:32px;overflow:hidden;clip-path:inset(0 round 32px);isolation:isolate;background:#0A0E2C}
+.beam{position:absolute;inset:0;z-index:-1;transform:scaleX(-1)}
+.beam i{position:absolute;inset:0}
+.beam i:nth-child(1){background:radial-gradient(50% 44% at 80% 92%,rgba(60,84,210,.55),rgba(60,84,210,0)),radial-gradient(40% 36% at 6% 70%,rgba(60,84,210,.32),rgba(60,84,210,0))}
+.beam i:nth-child(n+2){inset:-8% -12%;will-change:transform;animation:drift 11s ease-in-out infinite alternate}
+.beam i:nth-child(2){filter:blur(7px);background:radial-gradient(100.8% 63.8% at 27.4% 103.4%,rgba(4,6,26,0) 57%,rgba(255,234,190,.95) 59.5%,rgba(242,160,60,.9) 61.5%,rgba(226,74,46,.75) 64.5%,rgba(110,40,110,.45) 70%,rgba(30,40,130,.3) 77%,rgba(4,6,26,0) 86%)}
+.beam i:nth-child(3){filter:blur(34px);background:radial-gradient(100.8% 63.8% at 27.4% 103.4%,rgba(4,6,26,0) 54%,rgba(242,150,60,.55) 62%,rgba(226,74,46,0) 74%)}
+@keyframes drift{from{transform:translate(-6%,3%)}to{transform:translate(6%,-1.5%)}}
+.join h2{font-size:clamp(44px,4.6vw,68px);line-height:1}
+.join p{max-width:40em;margin:14px 0 0;font-size:16px;line-height:1.5;color:rgba(244,241,234,.8)}
+.cta{display:flex;align-items:center;gap:26px;margin-top:24px}.cta .pill{height:34px}
+.gh{gap:9px;padding:0 18px 0 14px;background:#fff;color:#05071A;box-shadow:none;font-weight:500}.gh:hover{background:#DCDDE6}
+.go{font-size:14.5px;color:rgba(244,241,234,.8);transition:opacity .2s}.go:hover{opacity:.62}
+.legal::before{content:"";position:absolute;z-index:-1;inset:-90px calc(-1*var(--px)) 0;background:linear-gradient(rgba(10,14,44,0),rgba(10,14,44,.82) 55%)}
+.legal{position:relative;margin-top:42px;padding:26px 0 54px;border-top:1px solid var(--line);text-align:left;font-size:15px;line-height:1.5}
+.legal .wm{font-size:30px}.legal .wm svg{height:30px}
+.legal>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px 28px}
+.legal .brand{display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.legal nav{display:flex;flex-wrap:wrap;gap:8px 30px;padding-top:6px;font-size:16px}.legal a{transition:opacity .2s}.legal nav a:hover,.legal p a:hover{opacity:.62}
+.legal p{margin:0;font-size:15px;color:var(--muted)}.legal p a{text-decoration:underline}
+
+@media (max-width:1020px){
+  .grid,.status{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .track{grid-template-columns:repeat(2,minmax(0,1fr))}.st::after{display:none}
+  .princ,.others{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:860px){
+  .top{grid-template-columns:1fr auto;padding:0 18px}
+  .top nav{display:none}
+  .lead{grid-template-columns:1fr;text-align:left;padding-bottom:96px}
+  .stack{width:min(100%,380px);margin-top:12px}
+  .pair{grid-template-columns:1fr}
+  .feat,.chat{min-height:0}
+  .join{padding-top:90px}
+}
+@media (max-width:560px){
+  .grid,.status,.track,.princ,.others{grid-template-columns:1fr}
+  .card,.st{min-height:0}
+  .sec>h2,.sec>.intro,.rule{padding:0 8px}
+  .demo{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.beam i,.pass .sk i,.pend i{animation:none}.js .rv{opacity:1;transform:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <i class="grain" aria-hidden="true"></i>
+  <div class="top">
+    <a class="wm" href="/"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>Vialo</a>
+    <nav aria-label="Principal">
+      <a href="/">Inicio</a>
+      <a href="#que">Qué podrás hacer</a>
+      <a href="#estados">Cada operación</a>
+      <a href="#estado">Dónde estamos</a>
+    </nav>
+    <a class="pill" href="https://github.com/anasmidoul/vialo#quick-start">Instalar Vialo</a>
+  </div>
+  <div class="lead">
+    <div>
+      <span class="chip plan">En preparación · pendiente de integración oficial</span>
+      <h1 class="serif">Tus abonos, gestionados en una conversación</h1>
+      <p>Vialo Abonos es la próxima pieza de Vialo: consultar tus soportes y títulos, comprarlos y recargarlos, y comprobar cada operación hablando con tu asistente. Todavía no está disponible: necesita una integración oficial con la T-mobilitat que aún no existe.</p>
+      <div class="acts">
+        <a class="pill solid" href="#estado">Qué hay disponible hoy</a>
+        <a class="go" href="#principios">Cómo lo haremos</a>
+      </div>
+    </div>
+    <div class="stack" role="img" aria-label="Ilustración de una tarjeta de transporte sin datos: ninguna cuenta conectada">
+      <div class="pass back" aria-hidden="true"></div>
+      <div class="pass front" aria-hidden="true">
+        <div class="row1">
+          <span class="wm"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>Vialo</span>
+          <svg class="nfc" viewBox="0 0 24 24"><path d="M8.5 7.5a6.5 6.5 0 0 1 0 9M12 5a10 10 0 0 1 0 14M5 10a2.6 2.6 0 0 1 0 4"/></svg>
+        </div>
+        <i class="chipc"></i>
+        <div class="sk"><i></i><i></i></div>
+        <div class="foot"><span>Título y validez</span><b>Sin cuenta conectada</b></div>
+      </div>
+      <p class="caption" aria-hidden="true">Ilustración · sin datos reales</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="sec" id="que" aria-labelledby="que-t">
+    <h2 class="serif rv" id="que-t">Todo lo de tu abono, sin buscar en menús.</h2>
+    <p class="intro rv">Pídeselo a tu asistente como se lo pedirías a una persona. Vialo prepararía la operación exacta, te la enseñaría y solo la haría con tu confirmación, siempre por los canales oficiales.</p>
+    <div class="grid">
+      <article class="card rv">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 14h4"/></svg></span>
+        <h3 class="serif">Gestiona tus abonos</h3>
+        <p>Qué títulos tienes, en qué tarjeta o móvil están y hasta cuándo valen, en una sola respuesta.</p>
+        <span class="chip wait">Pendiente de integración oficial</span>
+      </article>
+      <article class="card rv">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></span>
+        <h3 class="serif">Compra y recarga</h3>
+        <p>El título correcto en el soporte correcto. Antes de pagar ves el título, las zonas y el importe oficial, y decides tú.</p>
+        <span class="chip wait">Pendiente de integración oficial</span>
+      </article>
+      <article class="card rv">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17h2"/></svg></span>
+        <h3 class="serif">Tus soportes, a la vista</h3>
+        <p>Tarjetas y móvil, cuáles están activos y si un título está pendiente de cargarse en la tarjeta.</p>
+        <span class="chip wait">Pendiente de integración oficial</span>
+      </article>
+      <article class="card rv">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></span>
+        <h3 class="serif">Cambios y trámites</h3>
+        <p>Cambiar un título agotado, una devolución dentro de plazo o las personas a tu cargo, cuando las normas y la integración lo permitan.</p>
+        <span class="chip wait">Pendiente de integración oficial</span>
+      </article>
+      <article class="card rv">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></svg></span>
+        <h3 class="serif">Comprueba cada operación</h3>
+        <p>El estado de cada compra o cambio, de principio a fin. «Hecho» solo cuando el sistema oficial lo confirma.</p>
+        <span class="chip wait">Pendiente de integración oficial</span>
+      </article>
+      <article class="card now rv">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></span>
+        <h3 class="serif">Qué título te conviene</h3>
+        <p>Vialo ya compara los títulos del Sistema Tarifario Integrado con las tarifas oficiales y te dice cuál te sale más a cuenta según cómo viajas.</p>
+        <span class="chip today">Disponible hoy</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="flujo" aria-labelledby="flujo-t">
+    <h2 class="serif rv" id="flujo-t">Tú confirmas. El sistema oficial decide.</h2>
+    <div class="pair">
+      <div class="feat rv">
+        <h3 class="serif">Así funcionará una recarga</h3>
+        <ol>
+          <li><div>Le dices qué necesitas. <span>Vialo comprueba las normas: un título solo se cambia cuando está agotado, y una devolución solo es posible en 24 horas y sin validar.</span></div></li>
+          <li><div>Te enseña la operación exacta. <span>Título, zonas, soporte, inicio de validez e importe oficial, antes de pagar.</span></div></li>
+          <li><div>Confirmas, y se hace por el canal oficial. <span>El pago ocurre en un entorno de la T-mobilitat o autorizado por ella. Vialo no ve los datos de tu tarjeta.</span></div></li>
+          <li><div>Vialo te dice el resultado real. <span>Solo «completada» si el sistema oficial lo confirma. Si no lo sabe, te lo dice.</span></div></li>
+        </ol>
+      </div>
+      <div class="chat rv" role="img" aria-labelledby="chat-sum">
+        <p class="demo" aria-hidden="true">Ilustración del flujo previsto · aún no disponible</p>
+        <p class="b me" aria-hidden="true">Recarga mi T-usual en la tarjeta para enero.</p>
+        <p class="tool" aria-hidden="true"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg><span>Vialo Abonos</span><code>preparar operación</code></p>
+        <div class="b ai" aria-hidden="true">Esto es lo que haría. ¿Lo confirmas?
+          <dl class="conf">
+            <dt>Título</dt><dd>T-usual · 1 zona</dd>
+            <dt>Soporte</dt><dd>Tarjeta personalizada</dd>
+            <dt>Validez</dt><dd>Desde la primera validación</dd>
+            <dt>Importe</dt><dd class="soft">El precio oficial, antes de pagar</dd>
+          </dl>
+        </div>
+        <div class="gap"></div>
+        <p class="b me" aria-hidden="true">Sí, adelante.</p>
+        <div class="b ai" aria-hidden="true">Confirmado por tu parte. Ahora falta el canal oficial:
+          <span class="pend"><i></i>Pendiente en el canal oficial</span>
+          Solo te diré que está completada cuando la T-mobilitat lo confirme.
+        </div>
+        <p id="chat-sum" hidden>Ilustración del flujo previsto, aún no disponible: la persona pide recargar su T-usual en la tarjeta, Vialo muestra título, soporte, validez e importe oficial y pide confirmación, y tras la confirmación la operación queda pendiente en el canal oficial hasta que la T-mobilitat la confirme.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="estados" aria-labelledby="estados-t">
+    <h2 class="serif rv" id="estados-t">Cada operación, con su estado.</h2>
+    <p class="intro rv">Una compra o un cambio no es «más o menos hecho». Cada operación tiene un estado claro en cada momento, y Vialo te lo dice tal cual.</p>
+    <ol class="track">
+      <li class="st rv"><span class="n">1</span><h3 class="serif">Preparada</h3><p>La operación exacta está lista y comprobada con las normas.</p></li>
+      <li class="st rv"><span class="n">2</span><h3 class="serif">Esperando tu confirmación</h3><p>Nada se hace hasta que dices que sí. Si cambias algo, se vuelve a preparar.</p></li>
+      <li class="st rv"><span class="n">3</span><h3 class="serif">Pendiente en el canal oficial</h3><p>La operación sigue en la T-mobilitat o en un canal autorizado.</p></li>
+      <li class="st rv"><span class="n">4</span><h3 class="serif">Pago pendiente</h3><p>El sistema oficial la ha aceptado y espera el pago.</p></li>
+      <li class="st end rv"><span class="n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg></span><h3 class="serif">Completada</h3><p>Solo con la confirmación del sistema oficial y su referencia.</p></li>
+    </ol>
+    <div class="others">
+      <div class="oth rv"><h3>Fallida</h3><p>Un error técnico o un pago rechazado.</p></div>
+      <div class="oth rv"><h3>Rechazada</h3><p>Las normas no lo permiten, por ejemplo un título aún no agotado.</p></div>
+      <div class="oth rv"><h3>Caducada</h3><p>No se confirmó o completó a tiempo.</p></div>
+      <div class="oth rv"><h3>Desconocida</h3><p>No hay respuesta clara. Se consulta antes de reintentar, para no cobrar dos veces.</p></div>
+    </div>
+    <p class="rule rv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><strong>Vialo nunca dirá que una operación ha salido bien sin una confirmación del sistema oficial.</strong> Que vuelvas al chat y digas «ya está» no basta: te dirá qué ha podido comprobar y qué no.</span></p>
+  </section>
+
+  <section class="sec" id="estado" aria-labelledby="estado-t">
+    <h2 class="serif rv" id="estado-t">Dónde estamos.</h2>
+    <p class="intro rv">Sin letra pequeña: esto es lo que hay y lo que no.</p>
+    <div class="status">
+      <div class="col rv">
+        <span class="chip today">Disponible hoy</span>
+        <h3 class="serif">En Vialo</h3>
+        <ul>
+          <li>Qué título te conviene<span>Según tus viajes al mes, con las tarifas oficiales del Sistema Tarifario Integrado.</span></li>
+          <li>Cuánto cuesta cada trayecto<span>Con cada título, y qué parte del dato es oficial.</span></li>
+          <li>Rutas, llegadas e incidencias<span>Para que el abono acompañe al viaje.</span></li>
+        </ul>
+      </div>
+      <div class="col rv">
+        <span class="chip plan">En preparación</span>
+        <h3 class="serif">Diseño</h3>
+        <ul>
+          <li>Producto y conversación<span>Qué se puede pedir y cómo se confirma.</span></li>
+          <li>Seguridad y privacidad<span>Sin contraseñas, sin datos de pago, mínimos datos personales.</span></li>
+          <li>Ciclo de vida de las operaciones<span>Los estados de arriba, con sus reglas.</span></li>
+        </ul>
+      </div>
+      <div class="col rv">
+        <span class="chip wait">Pendiente de integración oficial</span>
+        <h3 class="serif">Tu cuenta</h3>
+        <ul>
+          <li>Conectar tu cuenta de T-mobilitat</li>
+          <li>Ver soportes, títulos y validez</li>
+          <li>Comprar y recargar títulos</li>
+          <li>Cambios, devoluciones y personas a cargo</li>
+          <li>Verificar cada operación</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="principios" aria-labelledby="principios-t">
+    <h2 class="serif rv" id="principios-t">Las reglas no cambian.</h2>
+    <div class="princ">
+      <div class="pr rv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><h3 class="serif">Sin contraseñas</h3><p>Vialo nunca te pedirá ni guardará la contraseña de la T-mobilitat. Si un día conectas tu cuenta, será en una página oficial.</p></div>
+      <div class="pr rv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10h18"/></svg><h3 class="serif">Sin datos de pago</h3><p>El pago ocurre en un entorno oficial o autorizado. Vialo no ve ni guarda los datos de tu tarjeta.</p></div>
+      <div class="pr rv"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></svg><h3 class="serif">Tú confirmas todo</h3><p>Ninguna compra ni ningún cambio sin tu sí explícito a la operación exacta.</p></div>
+      <div class="pr rv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/></svg><h3 class="serif">Solo canales oficiales</h3><p>Nada de atajos ni accesos no autorizados. Si no hay una vía oficial, Vialo no lo hace.</p></div>
+    </div>
+    <p class="note rv">Vialo Abonos está en preparación. La conexión con cuentas de T-mobilitat no está disponible y depende de una integración oficial que todavía no existe. Vialo no es un producto oficial de la ATM ni de la T-mobilitat, y ninguno de ellos lo respalda.</p>
+  </section>
+</main>
+
+<section class="join" aria-labelledby="join-t">
+  <div class="beam" aria-hidden="true"><i></i><i></i><i></i></div>
+  <i class="grain" aria-hidden="true"></i>
+  <h2 class="serif" id="join-t">Mientras tanto, pregunta qué título te conviene</h2>
+  <p>Instala Vialo, conéctalo a tu cliente MCP y pregúntale qué título te sale más a cuenta para tu forma de viajar. Disponible únicamente en Cataluña. España entera, próximamente.</p>
+  <div class="cta">
+    <a class="pill gh" href="https://github.com/anasmidoul/vialo#quick-start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Instalar Vialo</a>
+    <a class="go" href="/">Volver al inicio</a>
+  </div>
+  <footer class="legal">
+    <div>
+      <div class="brand"><a class="wm" href="/"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>Vialo</a>
+        <p>© 2026 Vialo contributors · <a href="https://github.com/anasmidoul/vialo/blob/main/LICENSE">Licencia MIT</a></p>
+      </div>
+      <nav aria-label="Pie de página">
+      <a href="https://github.com/anasmidoul/vialo#coverage-across-catalonia">Cobertura</a>
+      <a href="https://github.com/anasmidoul/vialo#the-ten-tools">Herramientas</a>
+      <a href="/abonos" aria-current="page">Abonos</a>
+      <a href="https://github.com/anasmidoul/vialo#readme">Docs</a>
+      <a href="/privacidad">Privacidad</a>
+      </nav>
+    </div>
+  </footer>
+</section>
+
+<script>
+(() => {
+  // fade sections in as they enter the viewport; everything is visible without JS or with reduced motion
+  const els = document.querySelectorAll(".rv");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("in")); return; }
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  els.forEach((e) => io.observe(e));
+})();
+</script>
+</body>
+</html>
