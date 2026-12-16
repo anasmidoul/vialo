@@ -78,7 +78,7 @@ export const madrid: RegionConfig = {
       excludeAgencyIds: [],
       hasFares: false,
       filterRationale: null,
-      // Checked 2026-12-16: 5,787 trips repeat an earlier one field for field (headsign, shape, stops, times; only the
+      // Checked 2026-12-16: 5,787 trips repeat an earlier one field for field (route, service, headsign, direction, stops, times; only the
       // trip_id differs), so boards listed e.g. two 628 buses at Moncloa at 22:05.
       dropIdenticalTrips: true,
     },
