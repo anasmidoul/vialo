@@ -292,6 +292,7 @@ export function normalizeVehiclePositions(
       vehicleId: v.vehicleId,
       vehicleLabel: v.vehicleLabel,
       platformHint: parsePlatformHint(v.vehicleLabel, opts.platformPattern ?? null),
+      ...(res?.ok ? { startDate: res.startDate } : {}),
     });
   }
   return { items, stats: stats.build() };

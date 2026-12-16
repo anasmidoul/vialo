@@ -35,6 +35,9 @@ export function registerCoverageTools(server: McpServer, ctx: AppContext): void 
         return `- ${"headline" in o ? o.headline : o.summary}${sets.length ? ` Server setup: set ${sets[0]}${sets.length > 1 ? ` (or ${sets.slice(1).join(", or ")})` : ""} in the server environment.` : ""}`;
       });
       lines.push("- Any other operator in the timetable (e.g. intercity buses): static timetables only, no live data source.");
+      for (const f of staticProvenance?.skippedFeeds ?? []) {
+        lines.push(`- Timetable '${f.feedId}' NOT loaded (${f.reason === "expired" ? `expired: calendar ends ${f.lastServiceDate}` : "no usable source, e.g. a missing credential"}): nothing from it is answered.`);
+      }
       for (const n of region.coverageNotes ?? []) lines.push(`- ${n}`);
       const outOfScope = region.fares?.outOfScope ?? [];
       const modes = operators.map((o) => ("mode" in o ? o.mode : "online"));

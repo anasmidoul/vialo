@@ -67,6 +67,8 @@ export type AdapterOutcome =
       fetchedAtMs: number;
       /** Redacted: never carries secrets. */
       sourceUrl: string;
+      /** Corrections an operator-specific adapter applied to the decoded feed (empty/absent = none). */
+      corrections?: string[];
     }
   | {
       ok: true;

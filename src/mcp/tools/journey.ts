@@ -7,6 +7,7 @@ import { noTripFeedReason } from "../../journey/csa.js";
 import { overlayInputs } from "../../realtime/overlay.js";
 import type { Place } from "../../journey/types.js";
 import { resolveStop } from "../../stops/index.js";
+import { trainLegLabel } from "../../trains/build.js";
 import { CO_LOCATED_M, type NearPoint } from "../../stops/resolve.js";
 import { expiredTimetables } from "../../store/index.js";
 import type { AppContext } from "../context.js";
@@ -189,6 +190,12 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
         apply_realtime: z.boolean().optional().describe("Default true"),
         rider_categories: riderCategoriesParam,
         max_alternatives: z.number().int().min(1).max(5).optional(),
+        arrival_horizon_hours: z
+          .number()
+          .min(1)
+          .max(20)
+          .optional()
+          .describe("Long journeys: consider arrivals up to this many hours after the departure time (default: the region's setting); departures stay within the departure window"),
       },
     },
     guarded(async (a: PlaceArgs) => {
@@ -215,6 +222,7 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
           date: when.date,
           departSeconds: when.seconds,
           ...(a.max_alternatives ? { maxAlternatives: a.max_alternatives as number } : {}),
+          ...(a.arrival_horizon_hours ? { arrivalHorizonSeconds: Math.round((a.arrival_horizon_hours as number) * 3600) } : {}),
           ...(overlay ? { overlay, applyRealtime: true } : { applyRealtime: false }),
         },
         {
@@ -224,6 +232,7 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
           riderCategoryIds: (a.rider_categories as string[] | undefined) ?? null,
           expiredTimetables: (d) => expiredTimetables(s.store, s.region, d),
           now: ctx.now,
+          ...(s.region.trains ? { legLabel: trainLegLabel(s.region, s.store) } : {}),
         },
       );
       const placeNotes = [from, to].map((r) => ("note" in r ? r.note : null)).filter(Boolean);
@@ -264,8 +273,9 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
       const experimental = plan.alternatives.some((x) => x.experimental)
         ? "Experimental: some alternatives combine several operators; cross-operator stitching is experimental."
         : null;
-      const fareNote = s.fares ? null : `Fares: unknown — ${NO_FARE_DATA_REASON}.`;
-      return ok([plan.explanation, ...placeNotes, rtNote, ...(experimental ? [experimental] : []), ...(fareNote ? [fareNote] : [])].join("\n"), {
+      const fareNote = s.fares ? null : `Fares: unknown — ${(s.region.fareUnavailable?.reason ?? NO_FARE_DATA_REASON).replace(/\.$/, "")}.`;
+      const journeyNotes = s.region.journeyNotes ?? [];
+      return ok([plan.explanation, ...placeNotes, rtNote, ...(experimental ? [experimental] : []), ...(fareNote ? [fareNote] : []), ...journeyNotes].join("\n"), {
         plan,
         experimental: experimental !== null,
         realtimeOperators: [...realtimeOperators, ...(overlay ? noTripFeed : [])],

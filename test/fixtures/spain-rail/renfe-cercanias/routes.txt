@@ -1,0 +1,143 @@
+route_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+10T0001C1  ,C1  ,Principe Pio                            -Aeropuerto-T4                           ,2,75B6E0,FFFFFF
+10T0002C1  ,C1  ,Aeropuerto-T4                           -Principe Pio                            ,2,75B6E0,FFFFFF
+10T0003C10 ,C10 ,Villalba                                -Aeropuerto-T4                           ,2,BCCF00,FFFFFF
+10T0004C10 ,C10 ,Aeropuerto-T4                           -Villalba                                ,2,BCCF00,FFFFFF
+10T0005C2  ,C2  ,Guadalajara                             -Chamartín - Clara Campoamor             ,2,00943D,FFFFFF
+10T0006C2  ,C2  ,Chamartín - Clara Campoamor             -Guadalajara                             ,2,00943D,FFFFFF
+10T0007C3  ,C3  ,Chamartín - Clara Campoamor             -Aranjuez                                ,2,952585,FFFFFF
+10T0008C3  ,C3  ,Aranjuez                                -Chamartín - Clara Campoamor             ,2,952585,FFFFFF
+10T0013C4a ,C4a ,Alcobendas-S.Sebast. de los Reyes       -Parla                                   ,2,2C2A86,FFFFFF
+10T0014C4a ,C4a ,Parla                                   -Alcobendas-S.Sebast. de los Reyes       ,2,2C2A86,FFFFFF
+10T0015C4b ,C4b ,Colmenar Viejo                          -Parla                                   ,2,2C2A86,FFFFFF
+10T0016C4b ,C4b ,Parla                                   -Colmenar Viejo                          ,2,2C2A86,FFFFFF
+10T0017C5  ,C5  ,Mostoles el Soto                        -Humanes                                 ,2,FECB00,FFFFFF
+10T0018C5  ,C5  ,Humanes                                 -Mostoles el Soto                        ,2,FECB00,FFFFFF
+10T0051C7  ,C7  ,Principe Pio                            -Chamartín - Clara Campoamor             ,2,E5202A,FFFFFF
+10T0052C7  ,C7  ,Chamartín - Clara Campoamor             -Principe Pio                            ,2,E5202A,FFFFFF
+10T0061C8a ,C8a ,El Escorial                             -Chamartín - Clara Campoamor             ,2,868584,FFFFFF
+10T0062C8a ,C8a ,Chamartín - Clara Campoamor             -El Escorial                             ,2,868584,FFFFFF
+10T0075C10 ,C10 ,Torrelodones                            -Chamartín - Clara Campoamor             ,2,BCCF00,FFFFFF
+10T0076C10 ,C10 ,Chamartín - Clara Campoamor             -Torrelodones                            ,2,BCCF00,FFFFFF
+10T0087C8b ,C8b ,Chamartín - Clara Campoamor             -Cercedilla                              ,2,868584,FFFFFF
+10T0088C8b ,C8b ,Cercedilla                              -Chamartín - Clara Campoamor             ,2,868584,FFFFFF
+10T0098C8b ,C8b ,Cercedilla                              -                                        ,2,868584,FFFFFF
+10T0112C9  ,C9  ,Cotos                                   -Cercedilla                              ,3,915419,FFFFFF
+20T0001C1  ,C1  ,Gijon (Sanz Crespo)                     -Puente L.Fierros                        ,2,EC3541,FFFFFF
+20T0002C1  ,C1  ,Puente L.Fierros                        -Gijon (Sanz Crespo)                     ,2,EC3541,FFFFFF
+20T0003C2  ,C2  ,Oviedo                                  -El Entrego                              ,2,009746,FFFFFF
+20T0004C2  ,C2  ,El Entrego                              -Oviedo                                  ,2,009746,FFFFFF
+20T0005C3  ,C3  ,Llamaquique                             -San Juan de Nieva                       ,2,0060C4,FFFFFF
+20T0006C3  ,C3  ,San Juan de Nieva                       -Llamaquique                             ,2,0060C4,FFFFFF
+20T0009C4  ,C4  ,Gijon (Sanz Crespo)                     -Cudillero                               ,2,E93CAC,FFFFFF
+20T0010C4  ,C4  ,Cudillero                               -Gijon (Sanz Crespo)                     ,2,E93CAC,FFFFFF
+20T0011C5  ,C5  ,Gijon (Sanz Crespo)                     -La Pola De Llaviana/Pola De Laviana     ,2,C4D600,FFFFFF
+20T0012C5  ,C5  ,La Pola De Llaviana/Pola De Laviana     -Gijon (Sanz Crespo)                     ,2,C4D600,FFFFFF
+20T0015C6  ,C6  ,Oviedo                                  -L'infiestu Apd                          ,2,579BE2,FFFFFF
+20T0016C6  ,C6  ,L'infiestu Apd                          -Oviedo                                  ,2,579BE2,FFFFFF
+20T0017C7  ,C7  ,Gijon (Sanz Crespo)                     -San Esteban                             ,2,ED7D31,FFFFFF
+20T0018C7  ,C7  ,San Esteban                             -Gijon (Sanz Crespo)                     ,2,ED7D31,FFFFFF
+20T0019C8  ,C8  ,Baíña                                   -Col.lanzo                               ,2,FDC02C,FFFFFF
+20T0020C8  ,C8  ,Col.lanzo                               -Baíña                                   ,2,FDC02C,FFFFFF
+20T0105C5a ,C5a ,Gijon (Sanz Crespo)                     -Oviedo                                  ,2,C4D600,FFFFFF
+30T0001C1  ,C1  ,Lora del Rio                            -Lebrija                                 ,2,78B4E1,FFFFFF
+30T0002C1  ,C1  ,Lebrija                                 -Lora del Rio                            ,2,78B4E1,FFFFFF
+30T0003C2  ,C2  ,Santa Justa                             -Cartuja                                 ,2,067B34,FFFFFF
+30T0006C3  ,C3  ,Cazalla-Constantina                     -Santa Justa                             ,2,E4242D,FFFFFF
+30T0009C5  ,C5  ,Jardines de Hercules                    -Benacazon                               ,2,073588,FFFFFF
+30T0010C5  ,C5  ,Benacazon                               -Jardines de Hercules                    ,2,073588,FFFFFF
+30T0039C3  ,C3  ,Santa Justa                             -                                        ,3,E4242D,FFFFFF
+31T0001C1  ,C1  ,Cádiz                                   -Aeropuerto de Jerez                     ,2,D7001E,FFFFFF
+31T0002C1  ,C1  ,Aeropuerto de Jerez                     -Cádiz                                   ,2,D7001E,FFFFFF
+31T0003C1a ,C1a ,Las Aletas                              -Universidad                             ,2,D7001E,FFFFFF
+31T0004C1a ,C1a ,Universidad                             -Las Aletas                              ,2,D7001E,FFFFFF
+31T0005T1  ,T1  ,Cádiz                                   -Pelagatos                               ,2,C4D600,FFFFFF
+31T0006T1  ,T1  ,Pelagatos                               -Cádiz                                   ,2,C4D600,FFFFFF
+31T0007C1  ,C1  ,Jerez de la Frontera                    -Las Aletas                              ,2,D7001E,FFFFFF
+31T0008C1  ,C1  ,Las Aletas                              -Jerez de la Frontera                    ,2,D7001E,FFFFFF
+32T0001C1  ,C1  ,Málaga-Centro Alameda                   -Fuengirola                              ,2,4a8ccc,FFFFFF
+32T0002C1  ,C1  ,Fuengirola                              -Málaga-Centro Alameda                   ,2,4a8ccc,FFFFFF
+32T0004C2  ,C2  ,Álora                                   -Málaga-Centro Alameda                   ,2,0fcf34,FFFFFF
+40T0001C1  ,C1  ,Valencia Nord                           -Platja i Grau de Gandia                 ,2,7AB3DE,FFFFFF
+40T0002C1  ,C1  ,Platja i Grau de Gandia                 -Valencia Nord                           ,2,7AB3DE,FFFFFF
+40T0005C2  ,C2  ,Valencia Nord                           -Moixent                                 ,2,F79529,FFFFFF
+40T0006C2  ,C2  ,Moixent                                 -Valencia Nord                           ,2,F79529,FFFFFF
+40T0013C6  ,C6  ,Valencia Nord                           -Castello de la Plana                    ,2,0D3386,FFFFFF
+40T0014C6  ,C6  ,Castello de la Plana                    -Valencia Nord                           ,2,0D3386,FFFFFF
+40T0015C6  ,C6  ,Valencia Nord                           -Castello de la Plana                    ,2,0D3386,FFFFFF
+40T0045C3  ,C3  ,Valencia - F.S.L.                       -Buñol                                   ,2,7A2780,FFFFFF
+40T0046C3  ,C3  ,Buñol                                   -Valencia - F.S.L.                       ,2,7A2780,FFFFFF
+40T0049C2  ,C2  ,Moixent                                 -L'Alcudia de Crespins                   ,3,F79529,FFFFFF
+40T0052C2  ,C2  ,Xativa                                  -Moixent                                 ,3,F79529,FFFFFF
+40T0053C5  ,C5  ,PuÇol                                   -Caudiel                                 ,3,018A27,FFFFFF
+40T0055C3  ,C3  ,Buñol                                   -Utiel                                   ,3,7A2780,FFFFFF
+40T0056C5  ,C5  ,Caudiel                                 -PuÇol                                   ,3,018A27,FFFFFF
+41T0001C1  ,C1  ,Murcia del Carmen                       -Alacant Terminal                        ,2,73B6E0,FFFFFF
+41T0002C1  ,C1  ,Alacant Terminal                        -Murcia del Carmen                       ,2,73B6E0,FFFFFF
+41T0005C3  ,C3  ,Sant Vicent Centre                      -Alacant Terminal                        ,2,7D2486,FFFFFF
+41T0006C3  ,C3  ,Alacant Terminal                        -Sant Vicent Centre                      ,2,7D2486,FFFFFF
+41T0023C2  ,C2  ,Lorca-Sutullena                         -Murcia del Carmen                       ,3,E93CAC,FFFFFF
+41T0025C2  ,C2  ,Aguilas                                 -Murcia del Carmen                       ,3,E93CAC,FFFFFF
+41T0026C2  ,C2  ,Murcia del Carmen                       -Lorca-Sutullena                         ,3,E93CAC,FFFFFF
+45T0001C1  ,C1  ,Cartagena                               -Los Nietos                              ,2,D7001E,FFFFFF
+45T0002C1  ,C1  ,Los Nietos                              -Cartagena                               ,2,D7001E,FFFFFF
+46T0001C1  ,C1  ,Ferrol                                  -Ortigueira                              ,2,D7001E,FFFFFF
+46T0002C1  ,C1  ,Ortigueira                              -Ferrol                                  ,2,D7001E,FFFFFF
+47T0001C1  ,C1  ,Asunción-Universidad                    -Cistierna                               ,2,D7001E,FFFFFF
+47T0002C1  ,C1  ,Cistierna                               -Asunción-Universidad                    ,2,D7001E,FFFFFF
+51T0001R1  ,R1  ,Molins de Rei                           -Maçanet-Massanes                        ,2,7DBCEC,FFFFFF
+51T0002R1  ,R1  ,Maçanet-Massanes                        -Molins de Rei                           ,2,7DBCEC,FFFFFF
+51T0013R2  ,R2  ,Sant Vicenc de Calders                  -Maçanet-Massanes                        ,2,26A741,FFFFFF
+51T0014R2  ,R2  ,Maçanet-Massanes                        -Sant Vicenc de Calders                  ,2,26A741,FFFFFF
+51T0015R3  ,R3  ,L'Hospitalet de Llobregat               -Puigcerdà                               ,2,E54A3C,FFFFFF
+51T0019R4  ,R4  ,Sant Vicenc de Calders                  -Manresa                                 ,2,F7A30D,FFFFFF
+51T0020R4  ,R4  ,Manresa                                 -Sant Vicenc de Calders                  ,2,F7A30D,FFFFFF
+51T0023R8  ,R8  ,Martorell Central                       -Granollers Centre                       ,2,88016A,FFFFFF
+51T0024R8  ,R8  ,Granollers Centre                       -Martorell Central                       ,2,88016A,FFFFFF
+51T0027R2  ,R2  ,Sant Celoni                             -Barcelona-Sants                         ,2,26A741,FFFFFF
+51T0028R2  ,R2  ,Barcelona-Sants                         -Sant Celoni                             ,2,26A741,FFFFFF
+51T0029R7  ,R7  ,Barcelona-Fabra i Puig                  -Cerdanyola-Universitat                  ,2,24A842,FFFFFF
+51T0030R7  ,R7  ,Cerdanyola-Universitat                  -Barcelona-Fabra i Puig                  ,2,24A842,FFFFFF
+51T0031R4  ,R4  ,Terrassa Estació del Nord               -Castellbisbal                           ,2,F7A30D,FFFFFF
+51T0032R4  ,R4  ,Castellbisbal                           -Terrassa Estació del Nord               ,2,F7A30D,FFFFFF
+51T0033R3  ,R3  ,Figaró                                  -La Tor de Querol-Enveig                 ,2,E54A3C,FFFFFF
+51T0034R3  ,R3  ,La Tor de Querol-Enveig                 -Figaró                                  ,2,E54A3C,FFFFFF
+51T0046R3  ,R3  ,Ribes de Freser                         -La Molina                               ,2,E54A3C,FFFFFF
+51T0047RL4 ,RL4 ,Terrassa Estació del Nord               -Lleida                                  ,2,F7A30D,FFFFFF
+51T0048RL4 ,RL4 ,Lleida                                  -Terrassa Estació del Nord               ,2,F7A30D,FFFFFF
+51T0093R11 ,R11 ,Figueres                                -Barcelona-Sants                         ,2,0069AA,FFFFFF
+51T0094R11 ,R11 ,Barcelona-Sants                         -Figueres                                ,2,0069AA,FFFFFF
+51T0103R16 ,R16 ,Tortosa                                 -Barcelona-Estació de França             ,2,B52B46,FFFFFF
+51T0104R16 ,R16 ,Barcelona-Estació de França             -Tortosa                                 ,2,B52B46,FFFFFF
+51T0111RG1 ,RG1 ,Maçanet-Massanes                        -Figueres                                ,2,409EF5,FFFFFF
+51T0112RG1 ,RG1 ,Figueres                                -Maçanet-Massanes                        ,2,409EF5,FFFFFF
+51T0113R15 ,R15 ,Cunit                                   -Riba-roja d'Ebre                        ,2,978571,FFFFFF
+51T0123R15 ,R15 ,Reus                                    -Torredembarra                           ,2,978571,FFFFFF
+51T0124R15 ,R15 ,Torredembarra                           -Reus                                    ,2,978571,FFFFFF
+51T0128R3  ,R3  ,La Garriga                              -Ripoll                                  ,2,E54A3C,FFFFFF
+51T0172R15 ,R15 ,El Prat de Llobregat                    -Sant Vicenc de Calders                  ,2,978571,FFFFFF
+51T0175R13 ,R13 ,La Plana-Picamoixons                    -Sant Vicenc de Calders                  ,2,146520,FFFFFF
+51T0176R13 ,R13 ,Sant Vicenc de Calders                  -La Plana-Picamoixons                    ,2,146520,FFFFFF
+51T0191R2  ,R2  ,Gavà                                    -Barcelona-Estació de França             ,2,26A741,FFFFFF
+51T0192R2  ,R2  ,Barcelona-Estació de França             -Gavà                                    ,2,26A741,FFFFFF
+60T0001C1  ,C1  ,Abando                                  -Santurtzi                               ,2,D7001E,FFFFFF
+60T0002C1  ,C1  ,Santurtzi                               -Abando                                  ,2,D7001E,FFFFFF
+60T0003C2  ,C2  ,Abando                                  -Muskiz                                  ,2,0F8C2D,FFFFFF
+60T0004C2  ,C2  ,Muskiz                                  -Abando                                  ,2,0F8C2D,FFFFFF
+60T0005C3  ,C3  ,Abando                                  -Orduña                                  ,2,78B4E1,FFFFFF
+60T0006C3  ,C3  ,Orduña                                  -Abando                                  ,2,78B4E1,FFFFFF
+60T0007C4  ,C4  ,Bilbao La Concordia                     -La Calzada                              ,2,E93CAC,FFFFFF
+60T0008C4  ,C4  ,La Calzada                              -Bilbao La Concordia                     ,2,E93CAC,FFFFFF
+60T0017C5  ,C5  ,Aranguren                               -Karranza                                ,2,2C2A86,FFFFFF
+60T0018C5  ,C5  ,Karranza                                -Aranguren                               ,2,2C2A86,FFFFFF
+60T0020C5  ,C5  ,Bilbao La Concordia                     -                                        ,2,2C2A86,FFFFFF
+61T0001C1  ,C1  ,Irun                                    -Brincola                                ,2,DA001C,FFFFFF
+61T0002C1  ,C1  ,Brincola                                -Irun                                    ,2,DA001C,FFFFFF
+62T0001C1  ,C1  ,Santander                               -Reinosa                                 ,2,EF3340,FFFFFF
+62T0002C1  ,C1  ,Reinosa                                 -Santander                               ,2,EF3340,FFFFFF
+62T0003C2  ,C2  ,Santander                               -Cabezón De La Sal                       ,2,009645,FFFFFF
+62T0004C2  ,C2  ,Cabezón De La Sal                       -Santander                               ,2,009645,FFFFFF
+62T0005C3  ,C3  ,Santander                               -Liérganes                               ,2,0060A9,FFFFFF
+62T0006C3  ,C3  ,Liérganes                               -Santander                               ,2,0060A9,FFFFFF
+70T0001C1  ,C1  ,Casetas                                 -Miraflores                              ,2,D90724,FFFFFF
+70T0002C1  ,C1  ,Miraflores                              -Casetas                                 ,2,D90724,FFFFFF

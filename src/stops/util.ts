@@ -1,4 +1,5 @@
 /** Small helpers shared by the stops module. No module-level mutable state (location privacy). */
+import { sameStationIds } from "./places.js";
 import type { OperatorConfig, RegionConfig } from "../config/types.js";
 import { toLocal } from "../core/time.js";
 import { operatorOf as sharedOperatorOf } from "../regions/operator-of.js";
@@ -88,12 +89,19 @@ function namesAgree(a: string, b: string, vocab: CompiledVocabulary): boolean {
 }
 
 export function samePole(region: RegionConfig, store: StaticStore, stop: StopRow): StopRow[] {
-  if (!stop.stopCode || stop.parentStation || stop.locationType !== 0) return [];
-  return store.findStopsByCode(stop.stopCode).filter((s) => {
+  // One station of the region's station register, published by several feeds (same register code).
+  const registered = stop.parentStation
+    ? []
+    : sameStationIds(store, stop.stopId)
+        .map((id) => store.getStop(id))
+        .filter((s): s is StopRow => !!s && !s.parentStation);
+  if (!stop.stopCode || stop.parentStation || stop.locationType !== 0) return registered;
+  const byCode = store.findStopsByCode(stop.stopCode).filter((s) => {
     if (s.locationType !== 0 || s.parentStation || publisher(s.stopId) === publisher(stop.stopId)) return false;
     const d = haversineM(stop.lat, stop.lon, s.lat, s.lon);
     return d <= SAME_POLE_EXACT_M || (d <= SAME_POLE_M && namesAgree(stop.name, s.name, compileVocabulary(region.stopNameVocabulary)));
   });
+  return [...byCode, ...registered.filter((r) => !byCode.some((b) => b.stopId === r.stopId))];
 }
 
 /** The stop, its platforms, and the same pole as published by other operators (samePole). */

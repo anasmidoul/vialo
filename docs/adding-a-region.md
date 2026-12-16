@@ -120,6 +120,21 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
 - **`planner`:** walk speed and detour factor, footpath radius and neighbour cap, minimum transfer
   time, access radius, maximum transfers and search window.
 - **`realtimeCoverageBaseline`:** the measured file from step 3, or absent.
+- **Optional national-network features** (all absent by default; `spain-rail` uses them, see
+  [`spain-rail.md`](spain-rail.md)):
+  - `staticFeeds[].tripShortNamePattern`: a regex whose first capture, applied to the raw trip_id,
+    gives the train number when `trip_short_name` is empty. `optional: true` skips a feed that has
+    no usable source (missing key) instead of failing ingest; `skipIfExpired: true` skips a bundle
+    whose calendar has ended. Both are listed by `coverage_report`.
+  - `placeCatalogue`: an operator station register (CSV) joined to stops by code, which gives
+    `resolve_stop` the stations of a town and the operator's commercial groups (`groupMeaning`
+    says what such a group does and does not prove). `placeAliases`: other names for a place.
+  - `trains`: numbered trains per operator (products by route-id pattern, the position source
+    label, staleness). It adds the `train_status` tool and, on the HTTP server, the public map paths.
+  - `planner.arrivalHorizonSeconds` (arrivals counted after the departure window) and
+    `planner.transferBuffers` (change times by route-id pattern, stated to riders as assumptions).
+  - `fareUnavailable`: the code and reason `fare_quote` answers with when there are no official prices.
+  - `journeyNotes` and `coverageNotes`: fixed lines for journey answers and the coverage report.
 - **`attribution`:** the credit line each publisher's terms ask for, with the static feed ids and
   real-time operator ids it covers; every answer lists the lines of the sources it used.
   `validateRegion` rejects an entry that names a feed or operator the region does not have, so a

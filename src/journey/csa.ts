@@ -56,7 +56,10 @@ export const REALTIME_LOOKBACK_SECONDS = 3600;
 const DEFAULT_ALTERNATIVES = 3;
 
 /** Source of connections departing in [from, to] on `date` (defaults to store.connectionsInWindow). */
-export type FetchConnections = (date: string, fromSeconds: number, toSeconds: number) => ConnectionBatch;
+export type FetchConnections = (date: string, fromSeconds: number, toSeconds: number, opts?: { nextServiceDay?: boolean }) => ConnectionBatch;
+
+/** Longest arrival horizon: under 24 h so one trip index never appears for two service days. */
+export const MAX_ARRIVAL_HORIZON_SECONDS = 20 * 3600;
 
 /** Region parts needed to tell whether an operator publishes trip-level real-time at all. */
 export interface TripFeedRegion {
@@ -185,9 +188,11 @@ export function scanRounds(
   sources: Endpoint[],
   targets: Endpoint[],
   departSeconds: number,
-  minTransfer: number,
+  minTransfer: number | ((trip: number) => number),
   maxRounds: number,
   footpaths: (stop: number) => Footpath[],
+  /** Latest departure from the origin (boarding time minus the walk to it); none = any. */
+  leaveOriginBy?: number,
 ): ScanResult {
   const egress = new Map<number, number>();
   for (const t of targets) egress.set(t.stop, Math.min(t.walkSeconds, egress.get(t.stop) ?? INF));
@@ -238,7 +243,10 @@ export function scanRounds(
       scanned++;
       const t = conns.trip[i]!;
       if (tripEnter[t] === -1) {
-        if (prev.ready[conns.depStop[i]!]! > dep) continue;
+        const ds = conns.depStop[i]!;
+        if (prev.ready[ds]! > dep) continue;
+        // A first boarding after the departure window would let a later, faster train hide one leaving in time.
+        if (leaveOriginBy !== undefined && L0.ready[ds]! < INF && dep - (L0.ready[ds]! - departSeconds) > leaveOriginBy) continue;
         tripEnter[t] = i;
       } else if (conns.depSeq[i]! < conns.depSeq[tripEnter[t]!]!) {
         continue; // never alight before the boarding stop, whatever order live times put them in
@@ -253,8 +261,9 @@ export function scanRounds(
       L.arrEnter[s] = enter;
       L.arrExit[s] = i;
       L.arrWalkFrom[s] = -1;
-      if (a + minTransfer < L.ready[s]!) {
-        L.ready[s] = a + minTransfer;
+      const mt = typeof minTransfer === "number" ? minTransfer : minTransfer(t);
+      if (a + mt < L.ready[s]!) {
+        L.ready[s] = a + mt;
         L.readyRound[s] = k;
         L.readyEnter[s] = enter;
         L.readyExit[s] = i;
@@ -281,7 +290,7 @@ export function scanRounds(
             bestStop = to;
           }
         }
-        const tr = a + Math.max(f.seconds, minTransfer);
+        const tr = a + Math.max(f.seconds, mt);
         if (tr < L.ready[to]!) {
           L.ready[to] = tr;
           L.readyRound[to] = k;
@@ -345,8 +354,25 @@ export class CsaPlanner implements JourneyPlanner {
   constructor(
     private readonly store: StaticStore,
     private readonly region: CsaRegion,
-    private readonly fetchConnections: FetchConnections = (date, from, to) => store.connectionsInWindow(date, from, to),
+    private readonly fetchConnections: FetchConnections = (date, from, to, opts) => store.connectionsInWindow(date, from, to, opts),
   ) {}
+
+  /** Change buffer after alighting trip index `t` (PlannerConfig.transferBuffers, memoized per trip). */
+  private transferBufferFn(tripCount: number): number | ((t: number) => number) {
+    const cfg = this.region.planner;
+    const rules = (cfg.transferBuffers ?? []).map((r) => ({ re: new RegExp(r.routeIdPattern), seconds: r.seconds }));
+    if (rules.length === 0) return cfg.minTransferSeconds;
+    const memo = new Int32Array(tripCount).fill(-1);
+    return (t: number) => {
+      let v = memo[t]!;
+      if (v === -1) {
+        const routeId = this.store.getTrip(this.store.tripIdOf(t))?.routeId ?? "";
+        v = rules.find((r) => r.re.test(routeId))?.seconds ?? cfg.minTransferSeconds;
+        memo[t] = v;
+      }
+      return v;
+    };
+  }
 
   /** Operator owning the first id that resolves (route agency_id, then id prefix; see regions/operator-of.ts). */
   operatorOf(...ids: string[]): string | null {
@@ -392,8 +418,16 @@ export class CsaPlanner implements JourneyPlanner {
     }
 
     const windowEnd = req.departSeconds + cfg.searchWindowSeconds;
+    const horizon = Math.min(
+      MAX_ARRIVAL_HORIZON_SECONDS,
+      Math.max(cfg.searchWindowSeconds, req.arrivalHorizonSeconds ?? cfg.arrivalHorizonSeconds ?? cfg.searchWindowSeconds),
+    );
+    const horizonEnd = req.departSeconds + horizon;
     const fetchFrom = overlay ? req.departSeconds - REALTIME_LOOKBACK_SECONDS : req.departSeconds;
-    const batch = this.fetchConnections(req.date, fetchFrom, windowEnd);
+    const separateHorizon = horizonEnd > windowEnd;
+    const batch = separateHorizon
+      ? this.fetchConnections(req.date, fetchFrom, horizonEnd, { nextServiceDay: true })
+      : this.fetchConnections(req.date, fetchFrom, windowEnd);
     const { conns, stats: bstats } = buildConnections(this.store, batch, req.departSeconds, overlay);
 
     let tripCount = 0;
@@ -413,14 +447,21 @@ export class CsaPlanner implements JourneyPlanner {
     let scanned = 0;
     let depart = req.departSeconds;
     const maxRuns = maxAlt + 2;
+    const minTransfer = this.transferBufferFn(tripCount);
+    let leftAfterWindow = 0;
     for (let run = 0; run < maxRuns && depart <= windowEnd; run++) {
       const start = lowerBound(conns.depTime, conns.length, depart);
-      const res = scanRounds(conns, start, stopCount, tripCount, sources, targets, depart, cfg.minTransferSeconds, maxRounds, footpaths);
+      const res = scanRounds(conns, start, stopCount, tripCount, sources, targets, depart, minTransfer, maxRounds, footpaths, separateHorizon ? windowEnd : undefined);
       scanned += res.scanned;
       if (res.journeys.length === 0) break;
       let earliest: Itinerary | null = null;
       for (const j of res.journeys) {
         const it = this.toItinerary(j, sources, targets, req, conns, applyRealtime);
+        // With a separate arrival horizon, a ride may start after the departure window: not offered.
+        if (separateHorizon && it.departureSeconds > windowEnd) {
+          leftAfterWindow++;
+          continue;
+        }
         const sig = it.legs
           .filter((l): l is TransitLeg => l.mode === "transit")
           .map((l) => `${l.tripId}@${l.serviceDate}:${l.fromStopSequence}-${l.toStopSequence}`)
@@ -428,8 +469,9 @@ export class CsaPlanner implements JourneyPlanner {
         if (!found.has(sig)) found.set(sig, it);
         if (!earliest || it.arrivalSeconds < earliest.arrivalSeconds) earliest = it;
       }
+      if (!earliest) break;
       if (paretoFilter([...found.values()]).length >= maxAlt && run > 0) break;
-      depart = Math.max(depart, earliest!.departureSeconds) + 1;
+      depart = Math.max(depart, earliest.departureSeconds) + 1;
     }
 
     const itineraries = paretoFilter([...found.values()])
@@ -438,7 +480,22 @@ export class CsaPlanner implements JourneyPlanner {
     if (itineraries.length === 0) {
       notes.push({
         code: "no-connection",
-        message: `No connection found within the search window (${Math.round(cfg.searchWindowSeconds / 60)} min after departure, ≤ ${cfg.maxTransfers} transfers).`,
+        message: separateHorizon
+          ? `No connection found leaving within ${Math.round(cfg.searchWindowSeconds / 60)} min of the requested time and arriving within ${Math.round(horizon / 3600)} h (≤ ${cfg.maxTransfers} transfers).${leftAfterWindow ? " Later departures exist outside the departure window: ask again with a later time." : ""}`
+          : `No connection found within the search window (${Math.round(cfg.searchWindowSeconds / 60)} min after departure, ≤ ${cfg.maxTransfers} transfers).`,
+      });
+    }
+    if (separateHorizon) {
+      notes.push({
+        code: "search-horizon",
+        message: `Searched departures within ${Math.round(cfg.searchWindowSeconds / 60)} min of the requested time and arrivals within ${Math.round(horizon / 3600)} h of it.`,
+      });
+    }
+    const buffers = cfg.transferBuffers ?? [];
+    if (buffers.length && itineraries.some((it) => it.transfers > 0)) {
+      notes.push({
+        code: "transfer-buffer-assumption",
+        message: `Change times are assumptions, not published minimums: ${buffers.map((b) => `${Math.round(b.seconds / 60)} min ${b.reason}`).join("; ")}; ${Math.round(cfg.minTransferSeconds / 60)} min otherwise.`,
       });
     }
     return {
@@ -707,6 +764,7 @@ export class CsaPlanner implements JourneyPlanner {
       routeId: trip.routeId,
       operatorId,
       routeShortName: route?.shortName ?? null,
+      tripShortName: trip.shortName ?? null,
       headsign: trip.headsign,
       fromStopId,
       toStopId: this.store.stopIdOf(conns.arrStop[exit]!),

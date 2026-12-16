@@ -9,6 +9,7 @@ import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
 import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
+import { registerTrainTools } from "./tools/trains.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
 fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full").
@@ -26,6 +27,9 @@ How to answer:
 - Location is used once per request and only when the user has shared it; never ask the server to track a user.
 - The server does not sell tickets, does not monitor journeys and cannot send notifications.`;
 
+/** Added for regions with numbered trains (RegionConfig.trains). */
+export const TRAIN_INSTRUCTIONS = `- Trains by number ("where is train 3063?", "is my AVE late?"): train_status with train_number (and date when given); trains running now, delayed trains, trains near a station: train_status without it. Keep each time's label; a position is the operator's reported position (never call it GPS) or a LIVE ESTIMATE. Never say a train can be booked or what it costs: there is no official open price or seat data.`;
+
 /** package.json sits two levels up from src/mcp (tsx) and three from dist/src/mcp (built / packed). */
 export const PACKAGE_VERSION: string = (() => {
   for (const rel of ["../../package.json", "../../../package.json"]) {
@@ -38,13 +42,15 @@ export const PACKAGE_VERSION: string = (() => {
 })();
 
 export function createServer(ctx: AppContext): McpServer {
-  const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+  const instructions = ctx.region.trains ? `${SERVER_INSTRUCTIONS}\n${TRAIN_INSTRUCTIONS}` : SERVER_INSTRUCTIONS;
+  const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions });
   leaseEveryTool(server, ctx);
   registerFareTools(server, ctx);
   registerStopTools(server, ctx);
   registerJourneyTools(server, ctx);
   registerDisruptionTools(server, ctx);
   registerCoverageTools(server, ctx);
+  registerTrainTools(server, ctx);
   return server;
 }
 

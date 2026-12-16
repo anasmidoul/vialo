@@ -53,7 +53,19 @@ export function localMidnightEpoch(serviceDate: string, tz: string): number {
  * Start of a GTFS service day: local noon minus 12 h (the GTFS reference point). This equals local
  * midnight except on DST-change days, where counting from midnight would shift every time by 1 h.
  */
+const dayStartCache = new Map<string, number>();
 export function serviceDayStartEpoch(serviceDate: string, tz: string): number {
+  // Pure in (date, tz) and on every real-time resolution path (Intl is slow): cached, bounded.
+  const key = `${serviceDate}|${tz}`;
+  const hit = dayStartCache.get(key);
+  if (hit !== undefined) return hit;
+  if (dayStartCache.size > 4096) dayStartCache.clear();
+  const v = computeServiceDayStart(serviceDate, tz);
+  dayStartCache.set(key, v);
+  return v;
+}
+
+function computeServiceDayStart(serviceDate: string, tz: string): number {
   const utcNoon =
     Date.UTC(Number(serviceDate.slice(0, 4)), Number(serviceDate.slice(4, 6)) - 1, Number(serviceDate.slice(6, 8))) / 1000 + 43200;
   const localNoon = utcNoon - tzOffsetSeconds(utcNoon - tzOffsetSeconds(utcNoon, tz), tz);

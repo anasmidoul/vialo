@@ -8,6 +8,7 @@
  *  - `delaySeconds` is null unless a live source gave (or let us derive) it — never a default 0;
  *  - scheduled rows always say why they are not live (`statusReason`).
  */
+import type { PlaceGroup } from "./places.js";
 import type { RegionConfig } from "../config/types.js";
 import type { Coverage, RealtimeProvenance, StaticProvenance } from "../core/types.js";
 import type { RealtimeService } from "../realtime/service.js";
@@ -69,6 +70,10 @@ export interface ResolveStopResult {
   suggestions: StopCandidate[];
   message: string;
   summary: string;
+  /** (additive) The stations of the municipality the query names, from the region's station register. Never a pick. */
+  placeGroups?: PlaceGroup[];
+  /** (additive) The query actually searched when an alias or a spelling correction rewrote it. */
+  searchedAs?: { query: string; reason: "alias" | "spelling" };
 }
 
 export type TransitMode =

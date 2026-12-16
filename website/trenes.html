@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vialo — Trenes en circulación en España</title>
+<meta name="description" content="Mapa de los trenes de Renfe en circulación ahora, con retraso, próxima estación y posición comunicada por Renfe. Datos abiertos, sin precios ni reservas.">
+<meta name="theme-color" content="#05071A">
+<!-- Base URL of the national-rail JSON API (empty = this site; the deployment rewrites /trains/* and /stations.json). Override with ?api=. -->
+<meta name="vialo-rail-api" content="">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-322 -322 644 644%22%3E%3Cstyle%3Eg%7Bfill:%2305071A%7D%40media (prefers-color-scheme:dark)%7Bg%7Bfill:%23F4F1EA%7D%7D%3C/style%3E%3Cg%3E%3Cpath transform=%22translate(-22 -35)%22 d=%22M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z%22/%3E%3Cpath transform=%22translate(22 35)%22 d=%22M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&text=Vialo&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05071A;--card:#0D1026;--card2:#12163A;--ink:#F4F1EA;--muted:rgba(244,241,234,.66);--faint:rgba(244,241,234,.38);--line:rgba(244,241,234,.16);--red:#E24A2E;--gold:#F2D548;--ok:#8FD6A6;
+  --serif:"Instrument Serif",Georgia,serif;--gap:10px}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;font-family:"Inter Tight","Helvetica Neue",Arial,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;font-size:15px}
+a{color:inherit}
+h1,h2,h3,p{margin:0;font-weight:400}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:6px}
+.serif{font-family:var(--serif);letter-spacing:-.005em;line-height:1.02}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:999px;border:0;background:transparent;box-shadow:inset 0 0 0 1px rgba(244,241,234,.32);font-size:14px;white-space:nowrap;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+.pill:hover{box-shadow:inset 0 0 0 1px rgba(244,241,234,.7)}
+.pill[aria-pressed="true"]{background:var(--ink);color:var(--bg);box-shadow:none}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px;padding:0 28px;font-size:14px}
+.wm{display:inline-flex;align-items:center;gap:10px;font-family:Syne,var(--serif);font-weight:700;font-size:22px;letter-spacing:-.045em;text-decoration:none}
+.wm svg{height:22px;width:auto;fill:currentColor}
+.top nav{display:flex;gap:24px}.top nav a{text-decoration:none;opacity:.86}.top nav a:hover{opacity:.6}
+main{max-width:1320px;margin:0 auto;padding:8px var(--gap) 64px}
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;padding:20px 18px 18px}
+h1{font-size:clamp(36px,5vw,64px)}
+.lede{max-width:44em;margin-top:12px;color:var(--muted);line-height:1.5}
+.status{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px;min-height:20px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
+.status[data-s="ok"] .dot{background:var(--ok)}.status[data-s="stale"] .dot{background:var(--gold)}.status[data-s="error"] .dot{background:var(--red)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 18px 14px}
+.bar .sep{flex:1}
+.search{display:flex;gap:8px;flex-wrap:wrap}
+.search input{height:36px;width:200px;padding:0 14px;border-radius:999px;border:0;background:var(--card2);box-shadow:inset 0 0 0 1px var(--line)}
+.search input::placeholder{color:var(--faint)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--gap)}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:24px;overflow:hidden;position:relative}
+.mapwrap{position:relative;height:min(78vh,760px);min-height:520px;touch-action:none;cursor:grab}
+@media (max-width:980px){.mapwrap{height:auto;min-height:0;aspect-ratio:1.1/1}.top{padding:0 16px}.top nav{gap:14px}.head,.bar{padding-left:8px;padding-right:8px}.search,.search input{width:100%}.legend{position:static;margin:0 10px 10px;background:none;padding:0}}
+.mapwrap:active{cursor:grabbing}
+svg.map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.seg-a{stroke:rgba(242,213,72,.28);stroke-width:1.1;fill:none;vector-effect:non-scaling-stroke}
+.seg-b{stroke:rgba(244,241,234,.14);stroke-width:.9;fill:none;vector-effect:non-scaling-stroke}
+.stn{fill:rgba(244,241,234,.22)}
+.tr{cursor:pointer;vector-effect:non-scaling-stroke}
+.tr.reported{stroke:var(--bg);stroke-width:1.2}
+.tr.estimated{fill:none!important;stroke-width:2;stroke-dasharray:2 2}
+.tr.sel{stroke:var(--ink);stroke-width:2.6}
+.zoom{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:36px;height:36px;border-radius:50%;border:0;background:rgba(13,16,38,.86);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;font-size:18px}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--muted);background:rgba(13,16,38,.8);padding:8px 12px;border-radius:14px;max-width:calc(100% - 28px)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);pointer-events:none}
+.panel{display:flex;flex-direction:column;height:min(78vh,760px);min-height:520px}
+@media (max-width:980px){.panel{height:auto;max-height:80vh;min-height:0}}
+.panel h2{font-family:var(--serif);font-size:28px;padding:18px 20px 6px}
+.list{overflow:auto;padding:4px 8px 12px;flex:1}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:14px;background:transparent;cursor:pointer}
+.row:hover,.row[aria-current="true"]{background:var(--card2)}
+.num{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px}
+.sub{color:var(--muted);font-size:13px;line-height:1.35}
+.delay{font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;white-space:nowrap}
+.d0{color:var(--ok)}.d1{color:var(--gold)}.d2{color:var(--red)}.dn{color:var(--faint)}
+.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted);white-space:nowrap}
+.detail{border-top:1px solid var(--line);padding:16px 20px 18px}
+.detail h3{font-family:var(--serif);font-size:26px;margin-bottom:6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-top:10px;font-size:14px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.stops{margin:12px 0 0;padding:0;list-style:none;font-size:13.5px;max-height:260px;overflow:auto}
+.stops li{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:5px 0;border-bottom:1px solid rgba(244,241,234,.07)}
+.stops li.passed{color:var(--faint)}
+.stops .t{font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{margin-top:10px;color:var(--muted);font-size:13px;line-height:1.45}
+.below{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--gap);margin-top:var(--gap)}
+.below .card{padding:22px 24px}
+.below h2{font-family:var(--serif);font-size:30px;margin-bottom:10px}
+.below p,.below li{color:var(--muted);line-height:1.5;font-size:14.5px}
+.below ul{margin:8px 0 0;padding-left:18px}
+.results{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.results .r{padding:10px 12px;border-radius:14px;background:var(--card2);font-size:14px}
+.credits{padding:18px;color:var(--faint);font-size:12.5px;line-height:1.5}
+.credits a{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="wm" href="/"><svg viewBox="-320 -216 640 432" aria-hidden="true"><path transform="translate(-22 -35)" d="M-22-177.5A295 178 0 1 0 22 177.5C40 60-40-60-22-177.5Z"/><path transform="translate(22 35)" d="M22 177.5A295 178 0 1 0-22-177.5C-40-60 40 60 22 177.5Z"/></svg>Vialo</a>
+  <nav aria-label="Principal"><a href="/" data-t="home">Inicio</a><a href="#cobertura" data-t="coverageNav">Cobertura</a><button class="pill" id="lang" type="button" aria-label="English">EN</button></nav>
+</div>
+
+<main>
+  <div class="head">
+    <div>
+      <h1 class="serif" data-t="title">Trenes en circulación</h1>
+      <p class="lede" data-t="lede">Los trenes de Renfe que circulan ahora en España, con su retraso, la próxima estación y la posición que comunica Renfe. Se actualiza cada 30 segundos.</p>
+    </div>
+    <p class="status" id="status" data-s="loading" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Cargando…</span></p>
+  </div>
+
+  <div class="bar" role="toolbar" aria-label="Filtros">
+    <button class="pill" type="button" data-cat="" aria-pressed="true" data-t="all">Todos</button>
+    <button class="pill" type="button" data-cat="high-speed" aria-pressed="false" data-t="highSpeed">Alta velocidad</button>
+    <button class="pill" type="button" data-cat="long-distance" aria-pressed="false" data-t="longDistance">Larga distancia</button>
+    <button class="pill" type="button" data-cat="regional" aria-pressed="false" data-t="regional">Media distancia y regional</button>
+    <button class="pill" type="button" data-cat="commuter" aria-pressed="false" data-t="commuter">Cercanías</button>
+    <button class="pill" type="button" id="delayed" aria-pressed="false" data-t="delayedOnly">Con retraso (5 min o más)</button>
+    <span class="sep"></span>
+    <form class="search" id="trainForm" role="search">
+      <label class="sr" for="trainInput" data-t="trainLabel">Número de tren</label>
+      <input id="trainInput" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Nº de tren, p. ej. 03063" data-tp="trainPh">
+    </form>
+  </div>
+
+  <div class="grid">
+    <section class="card" aria-label="Mapa">
+      <div class="mapwrap" id="mapwrap">
+        <svg class="map" id="map" role="img" aria-labelledby="mapTitle"><title id="mapTitle" data-t="mapTitle">Mapa de los trenes en circulación</title><g id="vp"><g id="net"></g><g id="trains"></g></g></svg>
+        <div class="overlay" id="mapMsg"></div>
+        <div class="zoom"><button type="button" id="zin" aria-label="Acercar">+</button><button type="button" id="zout" aria-label="Alejar">−</button><button type="button" id="zreset" aria-label="Ver toda España">⟲</button></div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </section>
+    <section class="card panel" aria-label="Lista de trenes">
+      <h2 id="listTitle" data-t="listTitle">Trenes</h2>
+      <div class="list" id="list" role="list"></div>
+      <div class="detail" id="detail" hidden></div>
+    </section>
+  </div>
+
+  <div class="below">
+    <section class="card" aria-labelledby="stTitle">
+      <h2 id="stTitle" data-t="stationTitle">Buscar estación</h2>
+      <form class="search" id="stationForm" role="search">
+        <label class="sr" for="stationInput" data-t="stationTitle">Buscar estación</label>
+        <input id="stationInput" autocomplete="off" maxlength="80" placeholder="p. ej. Atocha, Zaragoza" data-tp="stationPh" style="width:100%">
+      </form>
+      <div class="results" id="stationResults" aria-live="polite"></div>
+    </section>
+    <section class="card" id="cobertura" aria-labelledby="covTitle">
+      <h2 id="covTitle" data-t="coverageTitle">Qué cubre</h2>
+      <ul>
+        <li data-t="cov1">Renfe alta velocidad, larga y media distancia y todas las redes de Cercanías/Rodalies: horario y datos de circulación en tiempo real.</li>
+        <li data-t="cov2">OUIGO y ALSA: solo horarios, y solo si el servidor tiene acceso al Punto de Acceso Nacional. Sin tiempo real.</li>
+        <li data-t="cov3">iryo: no cubierto (no publica datos abiertos oficiales).</li>
+        <li data-t="cov4">Sin precios, plazas ni reservas: no hay datos abiertos oficiales.</li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="howTitle">
+      <h2 id="howTitle" data-t="howTitle">Cómo leer el mapa</h2>
+      <ul>
+        <li data-t="how1">Punto lleno: posición comunicada por Renfe (no es GPS en directo; puede tener unos segundos).</li>
+        <li data-t="how2">Anillo discontinuo: estimación en vivo (horario + retraso actual, en línea recta entre estaciones).</li>
+        <li data-t="how3">Gris: posición no actual (antigua, o de un tren que ya ha llegado).</li>
+        <li data-t="how4">Las horas de llegada estimadas son el horario más el retraso actual del tren.</li>
+      </ul>
+    </section>
+  </div>
+  <p class="credits" id="credits"></p>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const params = new URLSearchParams(location.search);
+  const API = (params.get("api") || document.querySelector('meta[name="vialo-rail-api"]').content || "").replace(/\/$/, "");
+  let lang = params.get("lang") === "en" ? "en" : "es";
+  const T = {
+    es: {
+      home: "Inicio", coverageNav: "Cobertura", title: "Trenes en circulación", lede: "Los trenes de Renfe que circulan ahora en España, con su retraso, la próxima estación y la posición que comunica Renfe. Se actualiza cada 30 segundos.",
+      all: "Todos", highSpeed: "Alta velocidad", longDistance: "Larga distancia", regional: "Media distancia y regional", commuter: "Cercanías", delayedOnly: "Con retraso (5 min o más)",
+      trainLabel: "Número de tren", trainPh: "Nº de tren, p. ej. 03063", mapTitle: "Mapa de los trenes en circulación", listTitle: "Trenes", stationTitle: "Buscar estación", stationPh: "p. ej. Atocha, Zaragoza",
+      coverageTitle: "Qué cubre", cov1: "Renfe alta velocidad, larga y media distancia y todas las redes de Cercanías/Rodalies: horario y datos de circulación en tiempo real.",
+      cov2: "OUIGO y ALSA: solo horarios, y solo si el servidor tiene acceso al Punto de Acceso Nacional. Sin tiempo real.", cov3: "iryo: no cubierto (no publica datos abiertos oficiales).", cov4: "Sin precios, plazas ni reservas: no hay datos abiertos oficiales.",
+      howTitle: "Cómo leer el mapa", how1: "Punto lleno: posición comunicada por Renfe (no es GPS en directo; puede tener unos segundos).", how2: "Anillo discontinuo: estimación en vivo (horario + retraso actual, en línea recta entre estaciones).",
+      how3: "Gris: posición no actual (antigua, o de un tren que ya ha llegado).", how4: "Las horas de llegada estimadas son el horario más el retraso actual del tren.",
+      loading: "Cargando…", running: (n) => `${n} trenes en circulación`, updated: (s) => `datos de hace ${s}`, staleData: (s) => `Datos de hace ${s}: puede que no estén al día`, error: "No se pueden cargar los datos ahora. Se reintentará en 30 s.",
+      empty: "Ningún tren coincide con estos filtros.", noData: "Sin trenes con datos en tiempo real ahora mismo.", sec: (s) => (s < 90 ? `${s} s` : `${Math.round(s / 60)} min`),
+      late: (m) => `+${m} min`, early: (m) => `−${m} min`, onTime: "en hora", noDelay: "sin retraso en vivo", next: "Próxima estación", position: "Posición", delay: "Retraso", route: "Recorrido", state: "Estado",
+      reported: "Posición comunicada por Renfe", estimated: "Estimación en vivo (horario + retraso)", stale: "Posición no actual", ago: (s) => `hace ${s}`,
+      labels: { LIVE: "En tiempo real", "LIVE ESTIMATE": "Estimación en vivo", SCHEDULED: "Según horario", "NO LIVE DATA": "Sin datos en tiempo real" },
+      states: { "not-started": "aún no ha salido", running: "en circulación", arrived: "ha llegado", finished: "finalizado", cancelled: "cancelado" },
+      search: "Buscando…", notFound: "No encontrado.", stationsIn: "Estaciones en", group: "Grupo comercial", didYouMean: "¿Quizás?", ambiguous: "Varias estaciones coinciden; elige la tuya:",
+      legReported: "Comunicada por Renfe", legEstimated: "Estimación en vivo", legStale: "No actual", legLate: "+15 min", legSome: "+5 min",
+      corrected: "Corrección aplicada a los datos de Renfe", disclaimer: "Solo horarios y datos de circulación: sin plazas, precios ni reservas.", stops: "Paradas",
+    },
+    en: {
+      home: "Home", coverageNav: "Coverage", title: "Trains running now", lede: "Renfe trains running in Spain right now, with their delay, next station and the position Renfe reports. Updated every 30 seconds.",
+      all: "All", highSpeed: "High speed", longDistance: "Long distance", regional: "Regional", commuter: "Commuter (Cercanías)", delayedOnly: "Delayed 5+ min",
+      trainLabel: "Train number", trainPh: "Train no., e.g. 03063", mapTitle: "Map of running trains", listTitle: "Trains", stationTitle: "Find a station", stationPh: "e.g. Atocha, Zaragoza",
+      coverageTitle: "Coverage", cov1: "Renfe high speed, long distance, regional and every Cercanías/Rodalies network: timetable and live running data.",
+      cov2: "OUIGO and ALSA: timetables only, and only when the server has National Access Point access. Never live.", cov3: "iryo: not covered (no official open data).", cov4: "No prices, seats or booking: there is no official open data.",
+      howTitle: "Reading the map", how1: "Filled dot: Reported position by Renfe (not live GPS; can be some seconds old).", how2: "Dashed ring: LIVE ESTIMATE (timetable + current delay, straight line between stations).",
+      how3: "Grey: not a current position (old, or a train that has already arrived).", how4: "Estimated arrival times are the timetable plus the train's current delay.",
+      loading: "Loading…", running: (n) => `${n} trains running`, updated: (s) => `data ${s} old`, staleData: (s) => `Data ${s} old: may be out of date`, error: "Cannot load the data right now. Retrying in 30 s.",
+      empty: "No train matches these filters.", noData: "No trains with live data right now.", sec: (s) => (s < 90 ? `${s} s` : `${Math.round(s / 60)} min`),
+      late: (m) => `+${m} min`, early: (m) => `${m} min early`, onTime: "on time", noDelay: "no live delay", next: "Next station", position: "Position", delay: "Delay", route: "Route", state: "Status",
+      reported: "Reported position by Renfe", estimated: "LIVE ESTIMATE (timetable + delay)", stale: "Not a current position", ago: (s) => `${s} ago`,
+      labels: { LIVE: "LIVE", "LIVE ESTIMATE": "LIVE ESTIMATE", SCHEDULED: "SCHEDULED", "NO LIVE DATA": "NO LIVE DATA" },
+      states: { "not-started": "not departed yet", running: "running", arrived: "arrived", finished: "finished", cancelled: "cancelled" },
+      search: "Searching…", notFound: "Not found.", stationsIn: "Stations in", group: "Commercial group", didYouMean: "Did you mean?", ambiguous: "Several stations match; choose yours:",
+      legReported: "Reported by Renfe", legEstimated: "LIVE ESTIMATE", legStale: "Not current", legLate: "+15 min", legSome: "+5 min",
+      corrected: "Correction applied to Renfe's data", disclaimer: "Timetable and running data only: no seats, prices or booking.", stops: "Stops",
+    },
+  };
+  const t = (k, ...a) => { const v = T[lang][k]; return typeof v === "function" ? v(...a) : v; };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const hm = (iso) => (iso ? iso.slice(11, 16) : "");
+
+  const state = { live: null, net: null, cat: "", delayed: false, sel: null, lastOk: 0, failing: false };
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+    document.querySelectorAll("[data-tp]").forEach((el) => { el.placeholder = t(el.dataset.tp); });
+    $("lang").textContent = lang === "es" ? "EN" : "ES";
+    $("lang").setAttribute("aria-label", lang === "es" ? "English" : "Español");
+    legend();
+    render();
+  }
+  $("lang").onclick = () => { lang = lang === "es" ? "en" : "es"; applyLang(); };
+
+  // ---- projection (equirectangular, scaled by cos of the mid latitude) ----
+  let proj = null;
+  function setProjection(stations) {
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const s of stations) { x0 = Math.min(x0, s.lon); x1 = Math.max(x1, s.lon); y0 = Math.min(y0, s.lat); y1 = Math.max(y1, s.lat); }
+    const k = Math.cos(((y0 + y1) / 2) * Math.PI / 180);
+    const W = 1000, pad = 20, w = (x1 - x0) * k, h = y1 - y0, sc = (W - 2 * pad) / w;
+    proj = { x: (lon) => pad + (lon - x0) * k * sc, y: (lat) => pad + (y1 - lat) * sc, W, H: h * sc + 2 * pad };
+  }
+  let view = null;
+  const svg = $("map");
+  function setView(v) { view = v; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); }
+  // Home view: the Iberian peninsula (the network also reaches French cross-border stations).
+  const HOME = { lon0: -9.6, lat0: 35.9, lon1: 3.6, lat1: 43.9 };
+  function resetView() {
+    if (!proj) return;
+    const x = Math.max(0, proj.x(HOME.lon0)), y = Math.max(0, proj.y(HOME.lat1));
+    setView({ x, y, w: Math.min(proj.W, proj.x(HOME.lon1)) - x, h: Math.min(proj.H, proj.y(HOME.lat0)) - y });
+  }
+  function zoom(f, cx, cy) {
+    if (!view) return;
+    const w = Math.min(proj.W * 1.2, Math.max(proj.W / 40, view.w * f)), h = (w * view.h) / view.w;
+    cx ??= view.x + view.w / 2; cy ??= view.y + view.h / 2;
+    setView({ x: cx - ((cx - view.x) * w) / view.w, y: cy - ((cy - view.y) * h) / view.h, w, h });
+    drawTrains();
+  }
+  $("zin").onclick = () => zoom(0.6); $("zout").onclick = () => zoom(1 / 0.6); $("zreset").onclick = () => { resetView(); drawTrains(); };
+  const wrap = $("mapwrap");
+  const toSvg = (e) => { const r = svg.getBoundingClientRect(); const s = Math.max(view.w / r.width, view.h / r.height); return { x: view.x + (e.clientX - r.left - (r.width - view.w / s) / 2) * s, y: view.y + (e.clientY - r.top - (r.height - view.h / s) / 2) * s, s }; };
+  wrap.addEventListener("wheel", (e) => { if (!view) return; e.preventDefault(); const p = toSvg(e); zoom(e.deltaY < 0 ? 0.8 : 1.25, p.x, p.y); }, { passive: false });
+  let drag = null;
+  wrap.addEventListener("pointerdown", (e) => { if (!view || e.target.closest("button,.tr")) return; drag = { x: e.clientX, y: e.clientY, v: { ...view }, s: toSvg(e).s }; wrap.setPointerCapture(e.pointerId); });
+  wrap.addEventListener("pointermove", (e) => { if (!drag) return; setView({ ...drag.v, x: drag.v.x - (e.clientX - drag.x) * drag.s, y: drag.v.y - (e.clientY - drag.y) * drag.s }); });
+  wrap.addEventListener("pointerup", () => { drag = null; });
+
+  function drawNetwork() {
+    const n = state.net; if (!n) return;
+    setProjection(n.stations); resetView();
+    const P = n.stations.map((s) => [proj.x(s.lon).toFixed(1), proj.y(s.lat).toFixed(1)]);
+    const feeds = Object.keys(n.segments);
+    let html = "";
+    feeds.forEach((f, i) => {
+      const d = n.segments[f].map(([a, b]) => `M${P[a][0]} ${P[a][1]}L${P[b][0]} ${P[b][1]}`).join("");
+      html += `<path class="${i === 0 ? "seg-a" : "seg-b"}" d="${d}"/>`;
+    });
+    html += `<path class="stn" d="${P.map(([x, y]) => `M${x} ${y}m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0`).join("")}"/>`;
+    $("net").innerHTML = html;
+  }
+
+  const delayClass = (d) => (d === null ? "dn" : d >= 900 ? "d2" : d >= 300 ? "d1" : "d0");
+  const delayColor = (tr) => (tr.pos && tr.pos.cls === "stale" ? "rgba(244,241,234,.35)" : tr.delay === null ? "rgba(244,241,234,.7)" : tr.delay >= 900 ? "#E24A2E" : tr.delay >= 300 ? "#F2D548" : "#8FD6A6");
+  const delayText = (tr) => (tr.state === "cancelled" ? t("states").cancelled : tr.delay === null ? t("noDelay") : tr.delay >= 60 ? t("late", Math.round(tr.delay / 60)) : tr.delay <= -60 ? t("early", Math.round(-tr.delay / 60)) : t("onTime"));
+
+  function filtered() {
+    if (!state.live) return [];
+    return state.live.trains.filter((tr) => (!state.cat || tr.cat === state.cat) && (!state.delayed || (tr.delay ?? 0) >= 300));
+  }
+
+  function drawTrains() {
+    if (!proj || !state.live) return;
+    const r = Math.max(1.6, view.w / 260);
+    $("trains").innerHTML = filtered().filter((tr) => tr.pos).map((tr) => {
+      const x = proj.x(tr.pos.lon).toFixed(1), y = proj.y(tr.pos.lat).toFixed(1), c = delayColor(tr);
+      const cls = `tr ${tr.pos.cls}${state.sel === tr.key ? " sel" : ""}`;
+      const style = tr.pos.cls === "estimated" ? `stroke:${c}` : `fill:${c}`;
+      return `<circle class="${cls}" data-k="${esc(tr.key)}" cx="${x}" cy="${y}" r="${r}" style="${style}"><title>${esc(tr.product)} ${esc(tr.n)} · ${esc(delayText(tr))}</title></circle>`;
+    }).join("");
+  }
+  $("trains").addEventListener("click", (e) => { const k = e.target.closest(".tr")?.dataset.k; if (k) select(k); });
+
+  function legend() {
+    $("legend").innerHTML = `<span><i style="background:#8FD6A6"></i>${t("onTime")}</span><span><i style="background:#F2D548"></i>${t("legSome")}</span><span><i style="background:#E24A2E"></i>${t("legLate")}</span>` +
+      `<span><i style="background:var(--ink)"></i>${t("legReported")}</span><span><i style="border:2px dashed var(--ink);width:10px;height:10px"></i>${t("legEstimated")}</span><span><i style="background:rgba(244,241,234,.35)"></i>${t("legStale")}</span>`;
+  }
+
+  function renderList() {
+    const rows = filtered().slice().sort((a, b) => (state.delayed ? (b.delay ?? 0) - (a.delay ?? 0) : 0) || a.n.localeCompare(b.n));
+    $("listTitle").textContent = `${t("listTitle")} · ${rows.length}`;
+    if (!state.live) { $("list").innerHTML = ""; return; }
+    if (!rows.length) { $("list").innerHTML = `<p class="sub" style="padding:12px">${state.live.trains.length ? t("empty") : t("noData")}</p>`; return; }
+    $("list").innerHTML = rows.slice(0, 400).map((tr) =>
+      `<button class="row" role="listitem" data-k="${esc(tr.key)}" aria-current="${state.sel === tr.key}"><span class="num">${esc(tr.product)}${tr.line && tr.line !== tr.product ? " " + esc(tr.line) : ""}<br><span class="sub">${esc(tr.n)}</span></span>` +
+      `<span class="sub">${esc(tr.from)} → ${esc(tr.to)}${tr.next ? `<br>${esc(tr.next.name)} ${hm(tr.next.est || tr.next.sched)}` : ""}</span><span class="delay ${delayClass(tr.delay)}">${esc(delayText(tr))}</span></button>`).join("");
+  }
+  $("list").addEventListener("click", (e) => { const k = e.target.closest(".row")?.dataset.k; if (k) select(k); });
+
+  function posText(p) {
+    if (!p) return "—";
+    if (p.cls === "estimated") return t("estimated");
+    if (p.cls === "stale") return t("stale");
+    return `${t("reported")}${p.age !== null ? `, ${t("ago", t("sec", p.age))}` : ""}`;
+  }
+
+  async function select(key) {
+    state.sel = key; render();
+    const tr = state.live?.trains.find((x) => x.key === key); if (!tr) return;
+    const d = $("detail"); d.hidden = false;
+    const lbl = (l) => t("labels")[l] || l;
+    d.innerHTML = `<h3>${esc(tr.product)}${tr.line && tr.line !== tr.product ? " " + esc(tr.line) : ""} ${esc(tr.n)}</h3><p class="sub">${esc(tr.from)} → ${esc(tr.to)}</p>
+      <dl class="kv"><dt>${t("state")}</dt><dd>${esc(t("states")[tr.state] || tr.state)}</dd>
+      <dt>${t("delay")}</dt><dd class="${delayClass(tr.delay)}">${esc(delayText(tr))} <span class="chip">${esc(lbl(tr.delayLabel))}</span></dd>
+      ${tr.next ? `<dt>${t("next")}</dt><dd>${esc(tr.next.name)} · ${hm(tr.next.est || tr.next.sched)} <span class="chip">${esc(lbl(tr.next.label))}</span></dd>` : ""}
+      <dt>${t("position")}</dt><dd>${esc(posText(tr.pos))}</dd></dl><div id="stopsBox"><p class="note">${t("loading")}</p></div>`;
+    try {
+      const r = await fetch(`${API}/trains/status.json?number=${encodeURIComponent(tr.n)}&date=${tr.key.split("|")[2]}&lang=${lang}`);
+      if (!r.ok) throw new Error(String(r.status));
+      const j = await r.json();
+      const v = (j.trains || []).find((x) => x.key === key) || (j.trains || [])[0];
+      if (state.sel !== key) return;
+      $("stopsBox").innerHTML = v && v.stops ? `<ul class="stops" aria-label="${t("stops")}">${v.stops.map((s) => `<li class="${s.passed ? "passed" : ""}"><span>${esc(s.name)}</span><span class="t">${hm(s.scheduledArrival || s.scheduledDeparture)}</span><span class="t">${s.estimatedArrival || s.estimatedDeparture ? hm(s.estimatedArrival || s.estimatedDeparture) : ""}</span></li>`).join("")}</ul>` +
+        `<p class="note">${esc(j.summary || "")}</p>` : `<p class="note">${esc(j.summary || t("notFound"))}</p>`;
+    } catch { if (state.sel === key) $("stopsBox").innerHTML = `<p class="note">${t("error")}</p>`; }
+  }
+
+  function render() { drawTrains(); renderList(); status(); credits(); }
+
+  function status() {
+    const el = $("status");
+    if (!state.live) { el.dataset.s = state.failing ? "error" : "loading"; $("statusText").textContent = state.failing ? t("error") : t("loading"); return; }
+    const ages = state.live.feeds.flatMap((f) => f.feedTimes.map((x) => x.ageSeconds)).filter((x) => x !== null);
+    const genAge = Math.max(0, Math.round((Date.now() - Date.parse(state.live.generatedAt)) / 1000));
+    const age = (ages.length ? Math.max(...ages) : 0) + genAge;
+    const anyDown = state.live.feeds.some((f) => f.tripUpdates.coverage !== "live" || f.vehiclePositions.coverage !== "live");
+    const stale = age > 180 || anyDown;
+    el.dataset.s = state.failing ? "error" : stale ? "stale" : "ok";
+    $("statusText").textContent = state.failing ? t("error") : stale ? t("staleData", t("sec", age)) : `${t("running", state.live.counts.running)} · ${t("updated", t("sec", age))}`;
+    $("mapMsg").textContent = state.live.trains.length ? "" : t("noData");
+  }
+
+  function credits() {
+    const c = state.live?.credits || state.net?.credits || [];
+    const times = state.live ? state.live.feeds.flatMap((f) => f.feedTimes.map((x) => x.feedTimestamp)).filter(Boolean).sort().pop() : null;
+    const corr = state.live ? state.live.feeds.flatMap((f) => f.corrections).length : 0;
+    $("credits").innerHTML = c.map((x) => (x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.text)}</a>` : esc(x.text))).join(" · ") +
+      (times ? ` · ${lang === "es" ? "Datos actualizados" : "Data updated"}: ${esc(new Date(times).toLocaleString(lang === "es" ? "es-ES" : "en-GB", { timeZone: "Europe/Madrid" }))}` : "") +
+      ` · ${t("disclaimer")}${corr ? ` · ${t("corrected")}` : ""} · ${lang === "es" ? "Vialo no está afiliado a Renfe ni respaldado por ella." : "Vialo is not affiliated with or endorsed by Renfe."}`;
+  }
+
+  // ---- filters, searches ----
+  document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
+    state.cat = b.dataset.cat; document.querySelectorAll("[data-cat]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); render();
+  }));
+  $("delayed").onclick = () => { state.delayed = !state.delayed; $("delayed").setAttribute("aria-pressed", String(state.delayed)); render(); };
+  $("trainForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const n = $("trainInput").value.trim(); if (!n) return;
+    const hit = state.live?.trains.find((x) => x.n === n || x.n.replace(/^0+/, "") === n.replace(/^0+/, ""));
+    if (hit) return select(hit.key);
+    const d = $("detail"); d.hidden = false; d.innerHTML = `<p class="note">${t("search")}</p>`;
+    try {
+      const r = await fetch(`${API}/trains/status.json?number=${encodeURIComponent(n)}&lang=${lang}`);
+      const j = await r.json();
+      d.innerHTML = `<p class="note">${esc(j.summary || j.message || t("notFound"))}</p>`;
+    } catch { d.innerHTML = `<p class="note">${t("error")}</p>`; }
+  };
+  $("stationForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $("stationInput").value.trim(); if (!q) return;
+    const box = $("stationResults"); box.innerHTML = `<p class="sub">${t("search")}</p>`;
+    try {
+      const r = await fetch(`${API}/stations.json?q=${encodeURIComponent(q)}`);
+      const j = await r.json();
+      const head = j.status === "ambiguous" ? `<p class="sub">${t("ambiguous")}</p>` : j.candidates?.some((c) => c.suggestion) ? `<p class="sub">${t("didYouMean")}</p>` : "";
+      const items = (j.candidates || []).map((c) => `<div class="r"><strong>${esc(c.name)}</strong><br><span class="sub">${c.operators.map((o) => `${esc(o.operator || "")}${o.lines.length ? ": " + esc(o.lines.slice(0, 10).join(", ")) : ""}`).join(" · ")}</span></div>`).join("");
+      const groups = (j.placeGroups || []).map((g) => `<div class="r"><strong>${t("stationsIn")} ${esc(g.municipality)}${g.province && g.province !== g.municipality ? ` (${esc(g.province)})` : ""}</strong><br><span class="sub">${g.stations.map((s) => esc(s.name)).join(", ")}</span>${g.commercialGroups.map((cg) => `<br><span class="sub">${t("group")} ${esc(cg.group)}: ${cg.stations.map((s) => esc(s.name)).join(", ")} — ${esc(cg.meaning)}</span>`).join("")}</div>`).join("");
+      box.innerHTML = head + items + groups || `<p class="sub">${esc(j.message || t("notFound"))}</p>`;
+    } catch { box.innerHTML = `<p class="sub">${t("error")}</p>`; }
+  };
+
+  // ---- data: one shared, CDN-cached snapshot; polled every 30 s while the page is visible ----
+  async function loadNetwork() {
+    try { const r = await fetch(`${API}/trains/network.json`); if (!r.ok) throw new Error(String(r.status)); state.net = await r.json(); drawNetwork(); render(); }
+    catch { $("mapMsg").textContent = t("error"); setTimeout(loadNetwork, 30000); }
+  }
+  async function loadLive() {
+    try {
+      const r = await fetch(`${API}/trains/live.json`); if (!r.ok) throw new Error(String(r.status));
+      state.live = await r.json(); state.failing = false; state.lastOk = Date.now();
+      if (state.sel && !state.live.trains.some((x) => x.key === state.sel)) { state.sel = null; $("detail").hidden = true; }
+    } catch { state.failing = true; }
+    render();
+  }
+  let timer = null;
+  function schedule() { clearInterval(timer); timer = setInterval(() => { if (!document.hidden) loadLive(); }, 30000); }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - state.lastOk > 30000) loadLive(); });
+  setInterval(status, 10000);
+  applyLang(); loadNetwork();
+  // ?tren=03063 opens that train (shareable link).
+  loadLive().then(() => { const n = params.get("tren"); if (n) { $("trainInput").value = n; $("trainForm").requestSubmit(); } });
+  schedule();
+})();
+</script>
+</body>
+</html>

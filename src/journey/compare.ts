@@ -83,6 +83,8 @@ export interface CompareDeps {
   expiredTimetables?: (serviceDate: string) => ExpiredTimetable[];
   /** Current time (epoch ms), to label a departure in the past. */
   now?: () => number;
+  /** Rider-facing name of a ride (e.g. product + train number); default: the route short name. */
+  legLabel?: (leg: TransitLeg) => string | null;
 }
 
 /**
@@ -197,6 +199,7 @@ export function compareItineraries(
   itineraries: Itinerary[],
   fareEngine: FareEngine | null,
   riderCategoryIds: string[] | null,
+  legLabel?: (leg: TransitLeg) => string | null,
 ): Omit<ComparedPlan, "notes" | "realtimeApplied"> {
   const priced = itineraries.map((it) => fareOf(it, fareEngine, riderCategoryIds));
   const defaultCategories = new Set((fareEngine?.riderCategories() ?? []).filter((c) => c.isDefault).map((c) => c.riderCategoryId));
@@ -226,7 +229,7 @@ export function compareItineraries(
     const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
     const nominal = rides.filter((l) => l.nominalTime && l.realtimeDepartureSeconds === null).length;
     const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
-    const via = rides.length ? rides.map((l) => l.routeShortName ?? l.routeId).join(" → ") : "walk";
+    const via = rides.length ? rides.map((l) => legLabel?.(l) ?? l.routeShortName ?? l.routeId).join(" → ") : "walk";
     const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
     const walkSource =
       it.walkSeconds === 0
@@ -329,7 +332,7 @@ export function compareItineraries(
 /** Plan with the CSA planner, then compare. */
 export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promise<ComparedPlan> {
   const plan = await new CsaPlanner(deps.store, deps.region, deps.fetchConnections).plan(req);
-  const cmp = compareItineraries(plan.itineraries, deps.fareEngine, deps.riderCategoryIds);
+  const cmp = compareItineraries(plan.itineraries, deps.fareEngine, deps.riderCategoryIds, deps.legLabel);
   const notes = [...plan.notes];
   const timing = timingNotes(req, deps);
   notes.push(...timing);
@@ -361,6 +364,11 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
   const explanation =
     plan.itineraries.length === 0
       ? notes.map((n) => n.message).join(" ") || cmp.explanation
-      : [cmp.explanation, ...timing.map((n) => n.message), ...(expiredSentence ? [expiredSentence] : [])].join(" ");
+      : [
+          cmp.explanation,
+          ...timing.map((n) => n.message),
+          ...(expiredSentence ? [expiredSentence] : []),
+          ...plan.notes.filter((n) => n.code === "transfer-buffer-assumption" || n.code === "search-horizon").map((n) => n.message),
+        ].join(" ");
   return { ...cmp, explanation, notes, realtimeApplied: plan.realtimeApplied };
 }

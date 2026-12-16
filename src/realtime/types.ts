@@ -124,6 +124,8 @@ export interface RtVehiclePosition {
   vehicleLabel: string | null;
   /** (additive) Non-standard platform hint parsed from the vehicle label (e.g. Renfe "PLATF.(6)"); informal. */
   platformHint: string | null;
+  /** (additive) Service date of the resolved trip (present only when the trip resolved). */
+  startDate?: string;
 }
 
 /** Stop-level arrival prediction from a non-GTFS-RT source (e.g. TMB iBus). */
@@ -212,4 +214,6 @@ export interface RtSnapshot<T> {
   resolution: ResolutionStats | null;
   /** (additive) Fetched URL with every query value redacted; null when nothing was fetched. */
   sourceUrl: string | null;
+  /** (additive) Corrections the feed's adapter applied (e.g. a known clock offset); absent = none. */
+  corrections?: string[];
 }
