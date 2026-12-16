@@ -41,7 +41,7 @@ without the owner's explicit approval.
 | 1 | Madrid (PR #12) on `main` | merged by the owner; production healthy |
 | 2 | National rail (`spain-rail`) on top of Madrid, schema `ws-a.7` | golden answers identical for Catalonia and Madrid; all tests; maintainer suite |
 | 3 | Network modules and `composeRegion` (behaviour-preserving) | golden answers identical |
-| 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL, schema `ws-a.8` | golden answers identical for Catalonia and Madrid (their configs do not change until stage 6); dedupe tests on recorded feeds |
+| 4 | Shared national Renfe layer: one namespace, train identity and dedupe, one fetch per feed URL, schema `ws-a.9` | golden answers identical for Catalonia and Madrid (their configs do not change until stage 6); dedupe tests on recorded feeds |
 | 5 | Planning areas and the two-phase long-distance search | planner CPU per local query within +10 % of today; Barcelona–Madrid found |
 | 6 | The `spain` region: merged vocabulary, per-operator fares and languages, coverage by network | golden diff: only listed intentional changes |
 | 7 | The national map: shared snapshot, measured cost | billed CPU per refresh measured on a Preview |
@@ -93,12 +93,13 @@ change). Madrid needs its Metro stations generated first (`scripts/vercel-build.
 - National Renfe module: both Renfe files share the `ROD_` station namespace (`StaticFeedConfig.stopIdPrefix`), and the
   Cercanías file is read by three núcleo operators with their own live-data scope. `RealtimeService` fetches each
   live URL once per TTL however many operators read it.
-- Train identity (D2): `StaticFeedConfig.trainIdentity` and the `trip_twins` table (schema `ws-a.8`); boards, the
+- Train identity (D2): `StaticFeedConfig.trainIdentity` and the `trip_twins` table (schema `ws-a.9`); boards, the
   planner, the live overlay and `train_status` show each physical train once (details in
   [spain-rail.md](spain-rail.md#one-station-one-train)). Catalonia's ATM `REG_`/`AVE_` copies join the same group in
   stage 6, where their golden differences are listed.
-- Gates: golden answers identical for Catalonia (120) and Madrid (67), offline and with live Renfe data; tests (792)
+- Gates: golden answers identical for Catalonia (120) and Madrid (67), offline and with live Renfe data; tests (815)
   and the maintainer suite (347) pass. Twin lookups run only in regions that declare `trainIdentity`, so other
   regions make no new store calls.
-- Measured on the national Renfe store (2026-12-16 files): ingest 18.7 s, 310 MB RSS, 158 MB store (pairing: 1.3 s,
-  1 MB); planner CPU +3 % with twins (median of 10 interleaved runs of 4 plans).
+- Measured on the national Renfe store (2026-12-16 files): ingest 20 s, 333 MB RSS, 158 MB store (pairing: about
+  1 s, 10,693 pairs once false matches are filtered out); planner CPU +3 % with twins (median of 10 interleaved
+  runs of 4 plans, measured before the filter, which only removes pairs).

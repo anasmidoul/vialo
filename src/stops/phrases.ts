@@ -16,6 +16,8 @@ export interface BoardPhrases {
   atEarlierStop: (delay: string) => string;
   via: (name: string, hhmm: string) => string;
   there: (hhmm: string) => string;
+  /** The same train under another line or destination (train twins). */
+  alsoRunsAs: (s: string) => string;
   platformChanged: (stopId: string) => string;
   sourceUnverified: string;
   more: (n: number, window: number) => string;
@@ -70,6 +72,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   atEarlierStop: (d) => `${d} at an earlier stop`,
   via: (n, t) => ` (via ${n} ${t})`,
   there: (t) => ` (there ${t})`,
+  alsoRunsAs: (s) => ` (also runs as ${s})`,
   platformChanged: (id) => ` — platform changed (now ${id})`,
   sourceUnverified: " (source format unverified)",
   more: (n, w) => `(${n} more in the next ${w} min)`,
@@ -162,6 +165,7 @@ const SPANISH: BoardPhrases = {
   atEarlierStop: (d) => `${d} en una parada anterior`,
   via: (n, t) => ` (pasa por ${n} a las ${t})`,
   there: (t) => ` (allí a las ${t})`,
+  alsoRunsAs: (s) => ` (también circula como ${s})`,
   platformChanged: (id) => ` — cambio de andén (ahora ${id})`,
   sourceUnverified: " (formato de la fuente sin verificar)",
   more: (n, w) => `(${n} más en los próximos ${w} min)`,
@@ -244,6 +248,7 @@ const CATALAN: BoardPhrases = {
   atEarlierStop: (d) => `${d} en una parada anterior`,
   via: (n, t) => ` (passa per ${n} a les ${t})`,
   there: (t) => ` (allà a les ${t})`,
+  alsoRunsAs: (s) => ` (també circula com ${s})`,
   platformChanged: (id) => ` — canvi d'andana (ara ${id})`,
   sourceUnverified: " (format de la font sense verificar)",
   more: (n, w) => `(${n} més en els propers ${w} min)`,

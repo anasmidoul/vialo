@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.8";
+export const SCHEMA_VERSION = "ws-a.9";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -129,10 +129,10 @@ CREATE TABLE fare_transfer_rules (
 CREATE TABLE timeframes (timeframe_group_id TEXT NOT NULL, start_time INTEGER, end_time INTEGER, service_id TEXT);
 
 -- One physical train published by two feeds (StaticFeedConfig.trainIdentity): one row per direction.
--- preferred = 1: twin_idx is the preferred representation where both serve a stop. Whether both run on a
--- given day is read from their services when answering.
+-- preferred = 1: twin_idx is the preferred representation where both serve a stop; shared = stop events in common.
+-- Whether both run on a given day is read from their services when answering.
 CREATE TABLE trip_twins (
-  trip_idx INTEGER NOT NULL, twin_idx INTEGER NOT NULL, preferred INTEGER NOT NULL,
+  trip_idx INTEGER NOT NULL, twin_idx INTEGER NOT NULL, preferred INTEGER NOT NULL, shared INTEGER NOT NULL,
   PRIMARY KEY (trip_idx, twin_idx)
 ) WITHOUT ROWID;
 `;

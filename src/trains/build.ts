@@ -214,12 +214,15 @@ export function makeView(
   // A twin's live delay counts only while the twin's own part of the run is under way (it says nothing after it).
   // With both, the one observed further along the run is the newer (a tie goes to the preferred representation,
   // e.g. the Cercanías feed's); feeds can lag. A cancelled train takes none.
+  type TwinAcc = { t: (typeof twins)[number]; a: ReturnType<typeof twinAcc> };
+  const underWay = ({ t, a }: TwinAcc) =>
+    !!a && !(a.cancelled && !a.scheduledTrip) &&
+    nowEpoch >= ep(t.stops[0]!.departureSeconds) + (a.delay ?? 0) && nowEpoch <= ep(t.stops[t.stops.length - 1]!.arrivalSeconds) + (a.delay ?? 0);
   const twinNow = cancelled
     ? undefined
     : twins
         .map((t) => ({ t, a: twinAcc(t) }))
-        .filter(({ t, a }) => a && a.live.tu?.coverage === "live" && a.delay !== null && !(a.cancelled && !a.scheduledTrip) &&
-          nowEpoch >= ep(t.stops[0]!.departureSeconds) + a.delay && nowEpoch <= ep(t.stops[t.stops.length - 1]!.arrivalSeconds) + a.delay)
+        .filter((x) => underWay(x) && x.a!.live.tu?.coverage === "live" && x.a!.delay !== null)
         .sort((x, y) => (y.a!.delayAtSeconds ?? -Infinity) - (x.a!.delayAtSeconds ?? -Infinity) || Number(y.t.preferred) - Number(x.t.preferred))[0];
   const ownDelay = acc && tuLive ? acc.delay : null;
   const seen = (s: number | null | undefined) => s ?? -Infinity;
@@ -254,7 +257,9 @@ export function makeView(
   let nextIdx = stopRows.findIndex((s, i) => (i === 0 ? ep(s.departureSeconds) : ep(s.arrivalSeconds)) + d > nowEpoch);
   let nextSource: "timetable" | "vehicle-report" = "timetable";
   // Vehicle reports: the train's own, else a twin's while the twin's part of the run is under way.
-  const twinVp = acc?.vps.length || cancelled ? undefined : twinNow ?? twins.map((t) => ({ t, a: twinAcc(t) })).find(({ a }) => a?.vps.length);
+  const twinVp = acc?.vps.length || cancelled
+    ? undefined
+    : [...(twinNow ? [twinNow] : []), ...twins.map((t) => ({ t, a: twinAcc(t) }))].find((x) => x.a?.vps.length && underWay(x));
   const vpLive = twinVp ? twinVp.a!.live : live;
   const vpTs = feedEpoch(vpLive.vp);
   const vps = acc?.vps.length ? acc.vps : (twinVp?.a!.vps ?? []);

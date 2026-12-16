@@ -156,7 +156,9 @@ export class SqliteStore implements StaticStore {
   /** Largest window seen so far: initial column capacity for the next one (avoids regrowth). */
   private connectionsHint = 4096;
   /** trip_twins by trip index (loaded on first use; empty when no feed declares a trainIdentity). */
-  private twinsByTrip: Map<number, Array<{ idx: number; preferred: boolean }>> | null = null;
+  private twinsByTrip: Map<number, Array<{ idx: number; preferred: boolean; shared: number }>> | null = null;
+  /** Trip id → index of every trip that has a twin (loaded on first trainTwins call). */
+  private twinIds: { byId: Map<string, number>; byIdx: Map<number, string> } | null = null;
   /** 1 at trip indexes that have a preferred twin (null: none in this store). */
   private aliasTrips: Uint8Array | null = null;
   private closed = false;
@@ -398,13 +400,14 @@ export class SqliteStore implements StaticStore {
     return set;
   }
 
-  private twins(): Map<number, Array<{ idx: number; preferred: boolean }>> {
+  private twins(): Map<number, Array<{ idx: number; preferred: boolean; shared: number }>> {
     if (!this.twinsByTrip) {
       this.twinsByTrip = new Map();
-      for (const [t, w, p] of this.db.prepare("SELECT trip_idx, twin_idx, preferred FROM trip_twins").raw().all() as Array<[number, number, number]>) {
+      const rows = this.db.prepare("SELECT trip_idx, twin_idx, preferred, shared FROM trip_twins ORDER BY trip_idx, preferred DESC, shared DESC, twin_idx").raw().all() as Array<[number, number, number, number]>;
+      for (const [t, w, p, n] of rows) {
         let list = this.twinsByTrip.get(t);
         if (!list) this.twinsByTrip.set(t, (list = []));
-        list.push({ idx: w, preferred: p === 1 });
+        list.push({ idx: w, preferred: p === 1, shared: n });
         if (p === 1) {
           if (!this.aliasTrips || this.aliasTrips.length <= t) {
             const grown = new Uint8Array(Math.max(t + 1, (this.aliasTrips?.length ?? 0) * 2));
@@ -418,11 +421,17 @@ export class SqliteStore implements StaticStore {
     return this.twinsByTrip;
   }
 
-  trainTwins(tripId: string): Array<{ tripId: string; preferred: boolean }> {
-    if (this.twins().size === 0) return [];
-    const idx = this.tripIndexOf(tripId);
+  /** Preferred twins first, then by stop events in common: a deterministic order for overlapping twins. */
+  trainTwins(tripId: string): Array<{ tripId: string; preferred: boolean; shared: number }> {
+    const twins = this.twins();
+    if (twins.size === 0) return [];
+    if (!this.twinIds) {
+      const rows = this.db.prepare("SELECT DISTINCT t.trip_idx, t.trip_id FROM trip_twins w JOIN trips t ON t.trip_idx = w.trip_idx").raw().all() as Array<[number, string]>;
+      this.twinIds = { byId: new Map(rows.map(([i, id]) => [id, i])), byIdx: new Map(rows) };
+    }
+    const idx = this.twinIds.byId.get(tripId);
     if (idx === undefined) return [];
-    return (this.twins().get(idx) ?? []).map((w) => ({ tripId: this.tripIdOf(w.idx), preferred: w.preferred }));
+    return (twins.get(idx) ?? []).map((w) => ({ tripId: this.twinIds!.byIdx.get(w.idx)!, preferred: w.preferred, shared: w.shared }));
   }
 
   departuresAtStops(stopIds: string[], date: string, fromSeconds: number, toSeconds: number, limit: number): ScheduledDeparture[] {
@@ -485,7 +494,7 @@ export class SqliteStore implements StaticStore {
         const keep = rows.find((q) => q !== r && !drop.has(q) && preferred.has(tripIdxOf.get(q)!) && (!q.isLastStop || r.isLastStop));
         if (!keep) continue;
         drop.add(r);
-        (keep.alsoRunsAs ??= []).push({ tripId: r.tripId, routeId: r.routeId, headsign: r.headsign });
+        (keep.alsoRunsAs ??= []).push({ tripId: r.tripId, routeId: r.routeId, headsign: r.headsign, stopSequence: r.stopSequence });
       }
     }
     if (drop.size === 0) return;

@@ -176,6 +176,11 @@ export interface BoardRow {
   scheduledLabel: string;
   /** (additive) Rider-facing label of this row's time (see DataStatus). */
   dataStatus: DataStatus;
+  /**
+   * (additive) The same physical train as published by another timetable (train twins), merged into this row: e.g.
+   * a Cercanías row naming the regional that continues past its terminus. The row's live data is the newer of both.
+   */
+  alsoRunsAs?: Array<{ tripId: string; routeShortName: string | null; destination: string | null }>;
   /** (additive) Whole minutes from now to this departure (live/estimated time if any, else scheduled); 0 = due now. */
   minutes: number;
   /**

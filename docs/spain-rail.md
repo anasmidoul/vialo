@@ -34,16 +34,28 @@ when NAP data is loaded, "Powered by MITRAMS" with a link.
   read it (`RealtimeService` keys raw payloads by adapter, kind, transport, auth and stop).
 - **One physical train in both files ("twins").** Ingest pairs an AV/LD/MD trip and a Cercanías trip that share at
   least two stop events (same station, same published departure). Train numbers need not match: Intercity 01460
-  runs as Cercanías C2 84910 between Lorca and Murcia. On 2026-12-16 the national store held 40,511 such pairs over
-  1,339 AV/LD/MD trips (about 450 running on any one day); pairing adds about 1.3 s to the ingest. The Cercanías
-  trip is preferred (`trainIdentity.rank`). Then:
-  - **boards** show the train once, as the Cercanías line, naming the other trip (`alsoRunsAs`), but never hide a
-    departure behind a twin that ends at that stop;
+  runs as Cercanías C2 84910 between Lorca and Murcia. Shared stops alone are not enough, so a pair is kept only if:
+  - both trips run on a common day;
+  - between consecutive shared stops, one trip's stops are a subset of the other's (not two paths between the same
+    stations), and the stops they have in common agree within 2 min;
+  - a station both serve outside the shared stretch, on the same side, agrees within 2 min, unless it is either
+    trip's final stop. This drops through-ticketed stretches such as Regional 35437, which calls at Guadalajara at
+    21:41, versus C2 75529, which starts there at 22:57.
+
+  On 2026-12-16 the national store kept 10,693 pairs over 1,247 AV/LD/MD trips and dropped 29,818 candidates,
+  mostly pairs that never run on the same day. Pairing adds about 1 s to the ingest. The Cercanías trip is
+  preferred (`trainIdentity.rank`); several preferred twins (a train sold as two Cercanías trains in a row) are
+  ordered by stops in common. Then:
+  - **boards** show the train once, as the Cercanías line, naming the other trip, its line and its destination
+    (`alsoRunsAs`). The row takes the newer live data of either copy, and a `line` filter finds it by either line.
+    A departure is never hidden behind a twin that ends at that stop;
   - **the planner** keeps both trips (the AV/LD/MD one is the through train) and, where both offer the same ride,
     takes the Cercanías one; this costs about 3 % planner CPU;
-  - **live data** is read across twins at the stops both serve. A trip without its own live data takes its twin's;
-    with both, the one observed further along the run wins, because Renfe's Cercanías feed often repeats "on time
-    at stop 2" long after the train left it (172 of 360 entries in the recorded snapshot);
+  - **live data** is read across twins, in both directions, at the stops both serve. The copy observed furthest
+    along the run wins (on a tie, the Cercanías one), because Renfe's Cercanías feed often repeats "on time at
+    stop 2" long after the train left it (172 of 360 entries in the recorded snapshot). A trip's own cancellation
+    stands; a twin's cancellation only marks the shared stops skipped, and only when the trip has no live data of
+    its own;
   - **`train_status`** lists each train once (the view with more stops; on a tie, the Cercanías one). The view names
     the other number with that feed's own live state (`alsoRunsAs`), and says so when the feeds disagree (one
     reports a cancellation the other does not). Asking for a number both files use answers one train, not an

@@ -25,7 +25,7 @@ const TZ = "Europe/Madrid";
 const hm = (s: string) => Number(s.slice(0, 2)) * 3600 + Number(s.slice(3, 5)) * 60;
 
 const STOPS = "stop_id,stop_name,stop_lat,stop_lon\n" + [1, 2, 3, 4, 5].map((i) => `S${i},Station ${i},41.0,${(i * 0.05).toFixed(2)}`).join("\n") + "\n";
-const CAL = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nDAILY,1,1,1,1,1,1,1,20261201,20261231\nMONDAY,1,0,0,0,0,0,0,20261201,20261231\n";
+const CAL = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nDAILY,1,1,1,1,1,1,1,20261201,20261231\nMONDAY,1,0,0,0,0,0,0,20261201,20261231\nSUNDAY,0,0,0,0,0,0,1,20261201,20261231\n";
 
 type Trip = { id: string; route: string; service: string; number: string; stops: Array<[string, string, string?]> };
 function feed(dir: string, name: string, agency: string, routes: string[], trips: Trip[]): string {
@@ -96,13 +96,31 @@ const REGION: RegionConfig = {
 
 // C1 ends at S3 at 08:20; its twin L1 departs S3 at 08:20 too (no dwell) and goes on to S5.
 // C3 runs on Mondays only; its twin L3 runs daily.
+// L5 is sold as two commuter trains in a row (C5 to S3, then C5B on): two preferred twins, C5 sharing more stops.
+// L9 runs express past S2, which C9 serves: still one train.
+// Not twins though they share two stop events: C6/L6 take different paths between them; C7/L7 disagree by 20 min at
+// a station both serve later on (a through-ticketed stretch); C8/L8 never run on the same day; C10 starts at S2
+// at 17:30, an hour after L10 called there (only a final stop is excused).
 const CER: Trip[] = [
   { id: "C1", route: "K1", service: "DAILY", number: "10001", stops: [["S1", "08:00"], ["S2", "08:10"], ["S3", "08:20"]] },
   { id: "C3", route: "K1", service: "MONDAY", number: "10003", stops: [["S1", "09:00"], ["S2", "09:10"], ["S3", "09:20"]] },
+  { id: "C5", route: "K1", service: "DAILY", number: "10005", stops: [["S1", "10:00"], ["S2", "10:10"], ["S3", "10:20"]] },
+  { id: "C5B", route: "K1", service: "DAILY", number: "10055", stops: [["S3", "10:20"], ["S4", "10:40"]] },
+  { id: "C6", route: "K1", service: "DAILY", number: "10006", stops: [["S1", "12:00"], ["S2", "12:10"], ["S4", "12:30"]] },
+  { id: "C7", route: "K1", service: "DAILY", number: "10007", stops: [["S1", "13:00"], ["S2", "13:10"], ["S3", "13:20"], ["S4", "13:30"], ["S5", "13:45"]] },
+  { id: "C8", route: "K1", service: "MONDAY", number: "10008", stops: [["S1", "14:00"], ["S2", "14:10"]] },
+  { id: "C9", route: "K1", service: "DAILY", number: "10009", stops: [["S1", "15:00"], ["S2", "15:10"], ["S3", "15:20"]] },
+  { id: "C10", route: "K1", service: "DAILY", number: "10010", stops: [["S2", "17:30"], ["S3", "17:40"], ["S4", "17:50"]] },
 ];
 const LD: Trip[] = [
   { id: "L1", route: "REG", service: "DAILY", number: "20001", stops: [["S1", "08:00"], ["S2", "08:10"], ["S3", "08:20"], ["S4", "08:40"], ["S5", "09:00"]] },
   { id: "L3", route: "REG", service: "DAILY", number: "20003", stops: [["S1", "09:00"], ["S2", "09:10"], ["S3", "09:20"], ["S4", "09:40"]] },
+  { id: "L5", route: "REG", service: "DAILY", number: "20005", stops: [["S1", "10:00"], ["S2", "10:10"], ["S3", "10:20"], ["S4", "10:40"], ["S5", "11:00"]] },
+  { id: "L6", route: "REG", service: "DAILY", number: "20006", stops: [["S1", "12:00"], ["S3", "12:15"], ["S4", "12:30"]] },
+  { id: "L7", route: "REG", service: "DAILY", number: "20007", stops: [["S1", "13:00"], ["S2", "13:10"], ["S3", "13:20"], ["S4", "13:50"], ["S5", "14:10"]] },
+  { id: "L8", route: "REG", service: "SUNDAY", number: "20008", stops: [["S1", "14:00"], ["S2", "14:10"]] },
+  { id: "L9", route: "REG", service: "DAILY", number: "20009", stops: [["S1", "15:00"], ["S3", "15:20"], ["S4", "15:40"]] },
+  { id: "L10", route: "REG", service: "DAILY", number: "20010", stops: [["S1", "16:00"], ["S2", "16:20"], ["S3", "17:40"], ["S4", "17:50"]] },
 ];
 
 let store: SqliteStore;
@@ -119,9 +137,25 @@ beforeAll(async () => {
 
 describe("twins: timetable answers (synthetic)", () => {
   it("pairs trips of different feeds sharing stop events, the lower rank preferred", () => {
-    expect(store.trainTwins("L_L1")).toEqual([{ tripId: "C_C1", preferred: true }]);
-    expect(store.trainTwins("C_C1")).toEqual([{ tripId: "L_L1", preferred: false }]);
-    expect(store.trainTwins("L_L3")).toEqual([{ tripId: "C_C3", preferred: true }]);
+    expect(store.trainTwins("L_L1")).toEqual([{ tripId: "C_C1", preferred: true, shared: 3 }]);
+    expect(store.trainTwins("C_C1")).toEqual([{ tripId: "L_L1", preferred: false, shared: 3 }]);
+    expect(store.trainTwins("L_L3")).toMatchObject([{ tripId: "C_C3", preferred: true }]);
+    expect(store.trainTwins("L_L9")).toMatchObject([{ tripId: "C_C9", preferred: true, shared: 2 }]);
+  });
+
+  it("several preferred twins come in a fixed order: most stop events in common first", () => {
+    expect(store.trainTwins("L_L5")).toEqual([
+      { tripId: "C_C5", preferred: true, shared: 3 },
+      { tripId: "C_C5B", preferred: true, shared: 2 },
+    ]);
+  });
+
+  it("false positives: shared stop events alone do not make twins", () => {
+    expect(store.trainTwins("L_L6")).toEqual([]); // different paths between the shared events
+    expect(store.trainTwins("L_L7")).toEqual([]); // 20 min apart at S4, which both serve after the shared part
+    expect(store.trainTwins("L_L8")).toEqual([]); // no day in common
+    expect(store.trainTwins("L_L10")).toEqual([]); // C10's origin S2 is 70 min after L10 called there
+    expect(store.departuresAtStops(["R_S1"], THU, hm("12:00"), hm("13:00"), 10).map((r) => r.tripId).sort()).toEqual(["C_C6", "C_C7", "L_L6", "L_L7"]);
   });
 
   it("a board shows one row where both depart, as the preferred trip naming the other", () => {
@@ -183,8 +217,23 @@ describe("twins: live data across twins (synthetic)", () => {
     // The commuter feed still says "on time at stop 2"; the long-distance feed saw +10 min at stop 4.
     const ov = withTrainTwins(overlayOf([state("C_C1", [[2, 0]]), state("L_L1", [[4, 600]])]), store, REGION);
     expect(ov.get("L_L1", THU)!.delays).toEqual([{ stopSequence: 4, arrivalDelay: 600, departureDelay: null }]);
-    // And the preferred trip keeps its own (only preferred twins are read over a trip's own data).
+    // The newer one was seen after the preferred trip's part of the run: it keeps its own.
     expect(ov.get("C_C1", THU)!.delays).toEqual([{ stopSequence: 2, arrivalDelay: 0, departureDelay: null }]);
+  });
+
+  it("both directions: the preferred trip takes the other copy's newer observation on the shared stops", () => {
+    const ov = withTrainTwins(overlayOf([state("C_C1", [[2, 0]]), state("L_L1", [[3, 600]])]), store, REGION);
+    const s = ov.get("C_C1", THU) as TripRealtimeState & { derivedFromTripId?: string };
+    expect(s.delays).toEqual([{ stopSequence: 3, arrivalDelay: 600, departureDelay: null }]);
+    expect(s.derivedFromTripId).toBe("L_L1");
+  });
+
+  it("several twins: the one observed furthest along the run wins, whatever the order", () => {
+    // L5 has no update; C5 saw +1 min at S2 (10:10), C5B +5 min at S3 (10:20, its stop 1).
+    const ov = withTrainTwins(overlayOf([state("C_C5", [[2, 60]]), state("C_C5B", [[1, 300]])]), store, REGION);
+    const s = ov.get("L_L5", THU) as TripRealtimeState & { derivedFromTripId?: string };
+    expect(s.derivedFromTripId).toBe("C_C5B");
+    expect(s.delays).toEqual([{ stopSequence: 3, arrivalDelay: 300, departureDelay: null }]);
   });
 
   it("different progress: whichever was observed further along the run wins on the shared stops; a tie goes to the preferred twin", () => {
@@ -213,6 +262,16 @@ describe("twins: live data across twins (synthetic)", () => {
     expect(ld.skippedStopSequences).toEqual([1, 2, 3]);
     const own = withTrainTwins(overlayOf([state("L_L1", [], { canceled: true }), state("C_C1", [[2, 60]])]), store, REGION);
     expect(own.get("L_L1", THU)!.canceled).toBe(true);
+    expect(own.get("L_L1", THU)!.delays).toEqual([]);
+  });
+
+  it("conflicting cancellations: a trip's own live data outweighs a twin's cancellation, in both directions", () => {
+    const pref = withTrainTwins(overlayOf([state("C_C1", [[2, 60]]), state("L_L1", [], { canceled: true })]), store, REGION).get("C_C1", THU)!;
+    expect(pref.skippedStopSequences).toEqual([]);
+    expect(pref.delays).toEqual([{ stopSequence: 2, arrivalDelay: 60, departureDelay: null }]);
+    const alias = withTrainTwins(overlayOf([state("L_L1", [[1, 0]]), state("C_C1", [], { canceled: true })]), store, REGION).get("L_L1", THU)!;
+    expect(alias.skippedStopSequences).toEqual([]);
+    expect(alias.canceled).toBe(false);
   });
 });
 

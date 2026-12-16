@@ -34,7 +34,9 @@ const BATCH_ROWS = 25_000;
  * (e.g. CRTM: first stop departs hh:mm:01, next stop arrives hh:mm:00): planned as a zero-duration hop, counted.
  * Larger backward jumps are left out of planning, counted.
  */
-export const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
+export /** Two timetables' times for one train at one station agree within this (dwell rounding, terminus padding aside). */
+const TWIN_TIME_TOLERANCE_S = 120;
+const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
 export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
 /** Cap on concrete trips generated from frequencies.txt across one whole feed (untrusted input). */
 export const MAX_FREQUENCY_TRIPS_PER_FEED = 200_000;
@@ -1030,9 +1032,15 @@ class StoreBuilder {
   }
 
   /**
-   * Trips of two feeds of one trainIdentity group sharing ≥ 2 stop events (same stop, same published
-   * departure; interpolated times never count) are one physical train. A train number is not required
-   * to match: a regional can run under another number where it is sold as a Cercanías line.
+   * One physical train in two feeds of a trainIdentity group ("twins"). Candidates share ≥ 2 stop events (same stop,
+   * same published departure; interpolated times never count). Train numbers need not match: a regional can run under
+   * another number where it is sold as a Cercanías line. A candidate is kept only when (measured on Renfe's 2026-12-16
+   * files, where these drop exactly the wrong pairs and keep segment chains, skipped halts and terminus padding):
+   *  - both trips run on a common day;
+   *  - the shared events come in the same order in both trips, and between two consecutive ones the stops of one trip
+   *    are a subset of the other's (not two paths between the same stations), with common stops within 2 min;
+   *  - a station both serve outside the shared stretch, on the same side, agrees within 2 min (except at either
+   *    trip's final stop): otherwise it is a through-ticketed stretch, not the same train.
    */
   private deriveTrainTwins(): void {
     const feeds = this.region.staticFeeds.filter((f) => f.trainIdentity);
@@ -1040,19 +1048,102 @@ class StoreBuilder {
     for (const a of feeds) for (const b of feeds) if (a.trainIdentity!.group === b.trainIdentity!.group && a.trainIdentity!.rank < b.trainIdentity!.rank) pairs.push([a.id, b.id]);
     if (pairs.length === 0) return;
     this.log("pairing train twins across feeds");
-    const ins = this.db.prepare(
-      `INSERT OR IGNORE INTO trip_twins (trip_idx, twin_idx, preferred)
-       SELECT alias, pref, 1 FROM (
-         SELECT a.trip_idx AS alias, b.trip_idx AS pref
-         FROM stop_times a JOIN trips ta ON ta.trip_idx = a.trip_idx AND ta.feed_id = @worse
-         JOIN stop_times b ON b.stop_idx = a.stop_idx AND b.dep = a.dep AND b.interp = 0
-         JOIN trips tb ON tb.trip_idx = b.trip_idx AND tb.feed_id = @better
-         WHERE a.interp = 0 GROUP BY a.trip_idx, b.trip_idx HAVING count(*) >= 2)`,
+    const db = this.db;
+    const candidates = db.prepare(
+      `SELECT a.trip_idx AS alias, b.trip_idx AS pref, ta.service_idx AS sa, tb.service_idx AS sb
+       FROM stop_times a JOIN trips ta ON ta.trip_idx = a.trip_idx AND ta.feed_id = @worse
+       JOIN stop_times b ON b.stop_idx = a.stop_idx AND b.dep = a.dep AND b.interp = 0
+       JOIN trips tb ON tb.trip_idx = b.trip_idx AND tb.feed_id = @better
+       WHERE a.interp = 0 GROUP BY a.trip_idx, b.trip_idx HAVING count(*) >= 2`,
     );
+    const stopsOf = db.prepare("SELECT stop_idx AS s, arr, dep, interp FROM stop_times WHERE trip_idx = ? ORDER BY stop_seq");
+    const cal = db.prepare("SELECT days, start_date AS s, end_date AS e FROM calendar WHERE service_idx = ?");
+    const exc = db.prepare("SELECT date, exception_type AS t FROM calendar_dates WHERE service_idx = ?");
+    const daysCache = new Map<number, Set<number>>();
+    const daysOf = (svc: number): Set<number> => {
+      let set = daysCache.get(svc);
+      if (set) return set;
+      set = new Set();
+      const c = cal.get(svc) as { days: number; s: number; e: number } | undefined;
+      if (c) {
+        const d = new Date(Date.UTC(Math.floor(c.s / 10000), (Math.floor(c.s / 100) % 100) - 1, c.s % 100));
+        for (let n = 0; n < 800; n++, d.setUTCDate(d.getUTCDate() + 1)) {
+          const ymd = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+          if (ymd > c.e) break;
+          if (c.days & (1 << ((d.getUTCDay() + 6) % 7))) set.add(ymd);
+        }
+      }
+      for (const x of exc.all(svc) as Array<{ date: number; t: number }>) {
+        if (x.t === 1) set.add(x.date);
+        else set.delete(x.date);
+      }
+      daysCache.set(svc, set);
+      return set;
+    };
+    type St = { s: number; arr: number; dep: number; interp: number };
+    const tripCache = new Map<number, St[]>();
+    const trip = (t: number): St[] => {
+      let v = tripCache.get(t);
+      if (!v) tripCache.set(t, (v = stopsOf.all(t) as St[]));
+      if (tripCache.size > 20_000) tripCache.clear();
+      return v;
+    };
+    const near = (x: St, y: St) => Math.min(Math.abs(x.arr - y.arr), Math.abs(x.dep - y.dep)) <= TWIN_TIME_TOLERANCE_S;
+    const sameTrain = (A: St[], B: St[]): number => {
+      // Shared events in A's order; they must also be increasing in B.
+      const shared: Array<[number, number]> = [];
+      for (let i = 0; i < A.length; i++) {
+        if (A[i]!.interp) continue;
+        const j = B.findIndex((y) => y.s === A[i]!.s && y.dep === A[i]!.dep && !y.interp);
+        if (j >= 0) shared.push([i, j]);
+      }
+      if (shared.length < 2) return 0;
+      for (let k = 1; k < shared.length; k++) if (shared[k]![1] <= shared[k - 1]![1]) return 0;
+      for (let k = 1; k < shared.length; k++) {
+        const a = A.slice(shared[k - 1]![0] + 1, shared[k]![0]);
+        const b = B.slice(shared[k - 1]![1] + 1, shared[k]![1]);
+        const sa = new Set(a.map((x) => x.s));
+        const sb = new Set(b.map((x) => x.s));
+        if (![...sa].every((x) => sb.has(x)) && ![...sb].every((x) => sa.has(x))) return 0;
+        for (const x of a) {
+          const y = b.find((z) => z.s === x.s);
+          if (y && !near(x, y)) return 0;
+        }
+      }
+      const [fa, fb] = shared[0]!;
+      const [la, lb] = shared[shared.length - 1]!;
+      // Only a final stop is excused (arrival padding); a trip starting there at another time is another train.
+      const terminus = (T: St[], i: number) => i === T.length - 1;
+      const sideAgrees = (ia: number[], ib: number[]) =>
+        ia.every((i) => {
+          const j = ib.find((k) => B[k]!.s === A[i]!.s);
+          return j === undefined || terminus(A, i) || terminus(B, j) || near(A[i]!, B[j]!);
+        });
+      const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
+      if (!sideAgrees(range(0, fa), range(0, fb)) || !sideAgrees(range(la + 1, A.length), range(lb + 1, B.length))) return 0;
+      return shared.length;
+    };
+    const ins = db.prepare("INSERT OR IGNORE INTO trip_twins (trip_idx, twin_idx, preferred, shared) VALUES (?, ?, ?, ?)");
+    let kept = 0;
+    let dropped = 0;
     this.begin();
-    for (const [better, worse] of pairs) ins.run({ better, worse });
-    this.db.exec("INSERT OR IGNORE INTO trip_twins (trip_idx, twin_idx, preferred) SELECT twin_idx, trip_idx, 0 FROM trip_twins WHERE preferred = 1");
+    for (const [better, worse] of pairs) {
+      for (const c of candidates.all({ better, worse }) as Array<{ alias: number; pref: number; sa: number; sb: number }>) {
+        const da = daysOf(c.sa);
+        const db2 = daysOf(c.sb);
+        const common = [...(da.size < db2.size ? da : db2)].some((d) => (da.size < db2.size ? db2 : da).has(d));
+        const n = common ? sameTrain(trip(c.alias), trip(c.pref)) : 0;
+        if (n === 0) {
+          dropped++;
+          continue;
+        }
+        ins.run(c.alias, c.pref, 1, n);
+        ins.run(c.pref, c.alias, 0, n);
+        kept++;
+      }
+    }
     this.commit();
+    this.log(`train twins: ${kept} pairs kept, ${dropped} candidates dropped (no common day or not the same train)`);
   }
 
   private flushPairs(pairs: Array<[number, number, number]>, upsert: Database.Statement): void {

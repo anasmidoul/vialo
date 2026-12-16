@@ -89,7 +89,7 @@ export interface ScheduledDeparture {
    * The same physical train as published by another feed (trainIdentity twins), whose own row at this stop and
    * time was merged into this one: e.g. a Cercanías row naming the regional that continues beyond its terminus.
    */
-  alsoRunsAs?: Array<{ tripId: string; routeId: string; headsign: string | null }>;
+  alsoRunsAs?: Array<{ tripId: string; routeId: string; headsign: string | null; stopSequence: number }>;
 }
 
 /**
@@ -217,7 +217,7 @@ export interface StaticStore {
    * Trips of other feeds that are the same physical train (StaticFeedConfig.trainIdentity), on whichever days
    * both run; preferred = the twin is the preferred representation. Optional so test fakes need not implement it.
    */
-  trainTwins?(tripId: string): Array<{ tripId: string; preferred: boolean }>;
+  trainTwins?(tripId: string): Array<{ tripId: string; preferred: boolean; shared: number }>;
   isServiceActive(serviceId: string, serviceDate: string): boolean;
 
   /**

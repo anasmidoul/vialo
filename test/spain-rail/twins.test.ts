@@ -8,6 +8,7 @@ import { CsaPlanner } from "../../src/journey/csa.js";
 import type { TransitLeg } from "../../src/journey/types.js";
 import { RealtimeService } from "../../src/realtime/service.js";
 import { spainRail } from "../../src/regions/spain-rail.js";
+import { stopBoard } from "../../src/stops/board.js";
 import { buildSpainRailStore, snapshotFetch, SPAIN_RAIL_DATE, SPAIN_RAIL_FETCHED_AT, spainRailTrains } from "../helpers/spain-rail-fixture.js";
 
 const R11 = "ROD_5149X15816R11"; // Rodalies R11 15816 Sants → Portbou
@@ -17,10 +18,10 @@ const SANTS = "ROD_71801";
 describe("train twins", () => {
   it("ingest pairs trips of the two timetables sharing stop events, the Cercanías trip preferred, numbers may differ", async () => {
     const { store } = await buildSpainRailStore();
-    expect(store.trainTwins(MD)).toEqual([{ tripId: R11, preferred: true }]);
-    expect(store.trainTwins(R11)).toContainEqual({ tripId: MD, preferred: false });
+    expect(store.trainTwins(MD)).toMatchObject([{ tripId: R11, preferred: true }]);
+    expect(store.trainTwins(R11)).toContainEqual(expect.objectContaining({ tripId: MD, preferred: false }));
     // Regional Exprés 15038 runs as Rodalies R15 30518 between Flix and Sant Vicenç de Calders.
-    expect(store.trainTwins("LD_1503812026-12-15")).toEqual([{ tripId: "ROD_5149X30518R15", preferred: true }]);
+    expect(store.trainTwins("LD_1503812026-12-15")).toMatchObject([{ tripId: "ROD_5149X30518R15", preferred: true }]);
     // Only across feeds: never two trips of one timetable.
     const rows = store.database
       .prepare("SELECT count(*) AS n FROM trip_twins w JOIN trips a ON a.trip_idx = w.trip_idx JOIN trips b ON b.trip_idx = w.twin_idx WHERE a.feed_id = b.feed_id")
@@ -33,7 +34,7 @@ describe("train twins", () => {
     const dep = store.tripStopTimes(R11).find((s) => s.stopId === SANTS)!.departureSeconds;
     const rows = store.departuresAtStops([SANTS], SPAIN_RAIL_DATE, dep, dep, 50).filter((r) => r.tripId === R11 || r.tripId === MD);
     expect(rows.map((r) => r.tripId)).toEqual([R11]);
-    expect(rows[0]!.alsoRunsAs).toEqual([{ tripId: MD, routeId: store.getTrip(MD)!.routeId, headsign: store.getTrip(MD)!.headsign }]);
+    expect(rows[0]!.alsoRunsAs).toEqual([{ tripId: MD, routeId: store.getTrip(MD)!.routeId, headsign: store.getTrip(MD)!.headsign, stopSequence: expect.any(Number) }]);
   });
 
   it("a row is never hidden behind a twin that terminates there while it goes on", async () => {
@@ -63,6 +64,25 @@ describe("train twins", () => {
     const md = ov.get("LD_1501512026-12-15", SPAIN_RAIL_DATE) as { delays: Array<{ arrivalDelay: number | null }>; derivedFromTripId?: string };
     expect(md.derivedFromTripId).toBe("ROD_5149X15015R15");
     expect(md.delays.map((d) => d.arrivalDelay)).toContain(900);
+    // Both directions: the preferred Rodalies trip of 15876 takes the LD feed's newer +21 min too.
+    const r11 = ov.get("ROD_5149X15876R11", SPAIN_RAIL_DATE) as { delays: Array<{ arrivalDelay: number | null }>; derivedFromTripId?: string };
+    expect(r11.derivedFromTripId).toBe("LD_1587612026-12-15");
+    expect(r11.delays.map((d) => d.arrivalDelay)).toEqual([1260]);
+  });
+
+  it("stop_board: one row per train, with the other copy's newer live data, its line and its destination", async () => {
+    const { store } = await buildSpainRailStore();
+    const realtime = new RealtimeService(spainRail, store, { fetch: snapshotFetch().fetch, env: {}, now: () => SPAIN_RAIL_FETCHED_AT });
+    const board = (line?: string) =>
+      stopBoard({ store, realtime, region: spainRail }, { stopId: "ROD_79301", now: SPAIN_RAIL_FETCHED_AT / 1000, windowMinutes: 60, language: "en", line });
+    // Celrà, R11 15876: only the LD feed has its +21 min (the Rodalies feed repeats "on time at stop 2").
+    const b = await board();
+    const rows = b.departures.filter((d) => d.tripId === "ROD_5149X15876R11" || d.tripId === "LD_1587612026-12-15");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tripId: "ROD_5149X15876R11", delaySeconds: 1260, status: "live-propagated", alsoRunsAs: [{ tripId: "LD_1587612026-12-15", routeShortName: "Regional" }] });
+    expect(b.summary).toContain("R11 → Barcelona-Sants (also runs as Regional → Barcelona-Sants) · 10 min (18:51) · LIVE ESTIMATE");
+    // Asked by the other copy's line, the train is still found.
+    expect((await board("Regional")).departures.map((d) => d.tripId)).toContain("ROD_5149X15876R11");
   });
 
   it("train_status: every physical train listed once; the kept view names the other number and its live state", async () => {

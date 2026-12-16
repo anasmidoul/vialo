@@ -8,7 +8,7 @@
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import type { RegionConfig } from "../config/types.js";
-import type { StaticStore, StopTimeRow } from "../store/types.js";
+import type { StaticStore } from "../store/types.js";
 import type { RtSnapshot, RtTripUpdate } from "./types.js";
 
 /**
@@ -125,27 +125,46 @@ interface TwinSource {
 
 /**
  * Overlay that reads live data across twins (StaticFeedConfig.trainIdentity: the same physical train in another
- * feed), at the stops both serve at the same scheduled time: the delay in force there, and skipped stops. A trip
- * without live data of its own takes its twin's there; a trip with its own still takes a PREFERRED twin's there
- * (one train, one delay) unless its own was observed further along the run, and keeps its own elsewhere. A cancelled twin marks only the shared
- * stops skipped (the rest of the run is unknown).
+ * feed), in both directions, at the stops both serve at the same scheduled time: the delay in force there, and skipped
+ * stops. One train, one delay: the newest observation (furthest along the run) wins on the shared stops, whichever
+ * feed it came from; Renfe's Cercanías feed, for one, often repeats "on time at stop 2" long after. Beyond the shared
+ * stops the trip keeps its own data, and a twin's delay carries on downstream as any delay does (it is the same train).
+ * A cancelled twin marks only the shared stops skipped, and only for a trip with no live data of its own.
  */
 export function withTrainTwins<O extends RealtimeOverlay>(base: O, store: Pick<StaticStore, "trainTwins" | "tripStopTimes">, region: Pick<RegionConfig, "staticFeeds">): O {
   if (!store.trainTwins || !region.staticFeeds.some((f) => f.trainIdentity)) return base;
   const memo = new Map<string, TripRealtimeState | undefined>();
+  const reached = (st: TripRealtimeState): number => {
+    const stops = store.tripStopTimes(st.tripId);
+    return Math.max(-Infinity, ...st.delays.map((d) => stops.find((x) => x.stopSequence === d.stopSequence)?.arrivalSeconds ?? -Infinity));
+  };
   const get = (tripId: string, serviceDate: string): TripRealtimeState | undefined => {
     const key = `${tripId}|${serviceDate}`;
     if (memo.has(key)) return memo.get(key);
     const own = base.get(tripId, serviceDate);
-    let found: TripRealtimeState | undefined;
-    const twins = store.trainTwins!(tripId)
-      .filter((w) => !own || w.preferred)
-      .sort((a, b) => Number(b.preferred) - Number(a.preferred));
-    for (const w of twins) {
-      const src = base.get(w.tripId, serviceDate);
-      if (src && (found = mapTwinState(store, src, tripId, own))) break;
+    let found = own;
+    // A trip's own cancellation stands. Otherwise the twin observed furthest along the run wins over the trip's own
+    // data (a tie goes to a preferred twin, then to the trip's own); twins come preferred first, then by stop events
+    // in common, so overlapping twins are chosen deterministically. A twin's cancellation counts only when the trip
+    // has no live data of its own and no twin reports it running.
+    if (!own?.canceled) {
+      const ownAt = own ? reached(own) : -Infinity;
+      let best: { src: TripRealtimeState; at: number } | null = null;
+      let canceledTwin: TripRealtimeState | null = null;
+      for (const w of store.trainTwins!(tripId)) {
+        const src = base.get(w.tripId, serviceDate);
+        if (!src) continue;
+        if (src.canceled) {
+          canceledTwin ??= src;
+          continue;
+        }
+        const at = reached(src);
+        const beatsOwn = !own || at > ownAt || (at === ownAt && w.preferred);
+        if (beatsOwn && (!best || at > best.at)) best = { src, at };
+      }
+      const src = best?.src ?? (!own ? canceledTwin : null);
+      if (src) found = mapTwinState(store, src, tripId, own) ?? own;
     }
-    found ??= own;
     memo.set(key, found);
     return found;
   };
@@ -173,11 +192,6 @@ function mapTwinState(store: Pick<StaticStore, "tripStopTimes">, src: TripRealti
   const skipped = shared.filter(([s]) => src.canceled || src.skippedStopSequences.includes(s)).map(([, t]) => t);
   if (delays.length === 0 && skipped.length === 0) return undefined;
   if (own) {
-    // Two live opinions on one train: the one observed further along the run is the newer; a tie goes to the twin
-    // (only preferred twins get here). Feeds can lag: Renfe's Cercanías feed often repeats "on time at stop 2".
-    const reached = (st: TripRealtimeState, stops: StopTimeRow[]) =>
-      Math.max(-Infinity, ...st.delays.map((d) => stops.find((s) => s.stopSequence === d.stopSequence)?.arrivalSeconds ?? -Infinity));
-    if (reached(src, srcStops) < reached(own, store.tripStopTimes(tripId))) return undefined;
     // The twin's data on the shared stops, the trip's own before and after them.
     const lo = shared[0]![1];
     const hi = shared[shared.length - 1]![1];
