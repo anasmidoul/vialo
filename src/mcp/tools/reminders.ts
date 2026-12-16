@@ -12,11 +12,12 @@ import { z } from "zod";
 import type { RemindersRuntime } from "../../reminders/config.js";
 import { remindersToIcs } from "../../reminders/ics.js";
 import { describeSchedule, formatLocal, nextOccurrence, scheduleError, type Repeat, type Schedule } from "../../reminders/schedule.js";
-import { MAX_ACTIVE_REMINDERS, type Channel, type Reminder } from "../../reminders/store.js";
+import { MAX_ACTIVE_REMINDERS, type Channel, type ExpiryKind, type Reminder } from "../../reminders/store.js";
+import { EXPIRY_LABEL, sourceSentence } from "../../reminders/text.js";
 import { failure, guarded, ok } from "../respond.js";
 
 export const REMINDERS_INSTRUCTION =
-  "- Reminders are on for this server (reminder_create, reminder_list, reminder_update, reminder_cancel, reminder_calendar). Turn the user's words into the tool's fields (\"3 days before my T-usual expires on 18 January\" → type before_date, date 2027-01-18, days_before 3). Vialo cannot read the user's transport-card account: ask for the date when the user has not given it, never guess or compute an expiry date for them, and say the date is theirs, not checked. Relay what the tool says about delivery: say a reminder was sent only when reminder_list shows it delivered, and a calendar reminder works only once the user adds the calendar file. The server does not sell tickets or monitor journeys.";
+  "- Reminders are on for this server (reminder_create, reminder_list, reminder_update, reminder_cancel, reminder_calendar). Turn the user's words into the tool's fields (\"3 days before my T-usual expires on 18 January\" → type before_date, date 2027-01-18, days_before 3). Say which date it is (expiry_of): a support's (card's) own expiry, a title's expiry and a fare profile's expiry are different dates; never use one for another. Unless a reminder says it was read from an account, its date is the user's: ask for it when they have not given it, never guess or compute an expiry date, and say it is not checked. Reminders read from FICTIONAL test data must never be presented as the user's account. Relay what the tool says about delivery: say a reminder was sent only when reminder_list shows it delivered, and a calendar reminder works only once the user adds the calendar file. The server does not sell tickets or monitor journeys.";
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 const TIME = z.string().regex(/^\d{2}:\d{2}$/, "HH:MM");
@@ -30,6 +31,11 @@ const scheduleFields = {
   weekday: z.number().int().min(1).max(7).optional().describe("recurring weekly: 1 = Monday … 7 = Sunday."),
   day_of_month: z.number().int().min(1).max(31).optional().describe("recurring monthly: 1–31; 29–31 fall on the last day of shorter months."),
 };
+
+const EXPIRY_OF = z
+  .enum(["support", "title", "profile"])
+  .optional()
+  .describe("Which expiry the date is, when it is one: support (the card or phone support itself), title (a ticket or pass on it) or profile (a fare profile such as a discount entitlement). They are different dates.");
 
 const otherFields = {
   title: z.string().min(1).max(120).describe('What to remind, in the user\'s words, e.g. "Renovar la T-usual".'),
@@ -112,6 +118,11 @@ function view(r: Reminder, rt: RemindersRuntime) {
     nextAt: next === null ? null : new Date(next * 1000).toISOString(),
     nextAtLocal: next === null ? null : formatLocal(next, r.timezone),
     dateSource: r.dateSource,
+    expiryOf: r.subject?.kind ?? null,
+    subject: r.subject ? { kind: r.subject.kind, label: r.subject.label, linkedToAccount: r.subject.key !== null } : null,
+    source: r.source
+      ? { provider: r.source.provider, fixture: r.source.fixture, field: r.source.field, verifiedAt: new Date(r.source.verifiedAt * 1000).toISOString(), rule: r.source.rule }
+      : null,
     channels: r.channels,
     status: r.status,
     calendarExportedAt: r.calendarExportedAt === null ? null : new Date(r.calendarExportedAt * 1000).toISOString(),
@@ -129,12 +140,11 @@ function view(r: Reminder, rt: RemindersRuntime) {
   };
 }
 
-const SOURCE_LINE = "Date provided by the user; not checked against their transport-card account.";
-
 function describe(r: Reminder, rt: RemindersRuntime): string {
   const v = view(r, rt);
   const head = `"${r.title}"${r.passName ? ` (${r.passName})` : ""}: ${v.when}; ${v.nextAtLocal ? `next ${v.nextAtLocal}` : "finished, it will not fire again"}.`;
-  return [head, r.dateSource === "user-provided" ? SOURCE_LINE : "Date read from the user's account.", ...deliveryLines(r, rt)].join(" ");
+  const linked = r.subject?.key ? " Kept in step with the account: it moves when the date changes and ends when the date disappears." : "";
+  return [head, sourceSentence(r, "the user") + linked, ...deliveryLines(r, rt)].join(" ");
 }
 
 export function registerReminderTools(server: McpServer, rt: RemindersRuntime): void {
@@ -149,9 +159,9 @@ export function registerReminderTools(server: McpServer, rt: RemindersRuntime): 
         "Save a reminder about a transport pass or anything travel-related, e.g. \"3 days before my T-usual expires\" or \"every month on the 28th\". " +
         "Dates are the user's own: Vialo cannot read their transport-card account, so ask for the expiry date rather than guessing it. " +
         "The answer says which channel will deliver it and what still has to happen (a calendar reminder needs reminder_calendar). An identical active reminder is returned, not duplicated.",
-      inputSchema: { ...otherFields, ...scheduleFields },
+      inputSchema: { ...otherFields, ...scheduleFields, expiry_of: EXPIRY_OF },
     },
-    guarded(async (a: { title: string; pass_name?: string | undefined; channels?: Channel[] | undefined } & ScheduleArgs) => {
+    guarded(async (a: { title: string; pass_name?: string | undefined; channels?: Channel[] | undefined; expiry_of?: ExpiryKind | undefined } & ScheduleArgs) => {
       if (looksLikeNumber(a.title, a.pass_name)) return failure("personal-number", "Leave card, account and document numbers out of reminders: they are not needed. Nothing was saved.");
       const schedule = buildSchedule(a);
       if (typeof schedule === "string") return failure("invalid-schedule", `Not saved: ${schedule}.`);
@@ -163,7 +173,15 @@ export function registerReminderTools(server: McpServer, rt: RemindersRuntime): 
       if (problem) return failure("channel-unavailable", `Not saved: ${problem}`);
       if (rt.store.activeCount() >= MAX_ACTIVE_REMINDERS) return failure("too-many", `Not saved: there are already ${MAX_ACTIVE_REMINDERS} active reminders. Cancel some first.`);
       const { reminder, duplicate } = rt.store.create(
-        { title: a.title.trim(), passName: a.pass_name?.trim() ?? null, schedule, timezone: rt.timezone, dateSource: "user-provided", channels },
+        {
+          title: a.title.trim(),
+          passName: a.pass_name?.trim() ?? null,
+          schedule,
+          timezone: rt.timezone,
+          dateSource: "user-provided",
+          channels,
+          subject: a.expiry_of ? { kind: a.expiry_of, label: a.pass_name?.trim() || a.title.trim(), key: null } : null,
+        },
         now,
       );
       return ok(`${duplicate ? "This reminder already exists; nothing new was saved. " : "Reminder saved. "}${describe(reminder, rt)}`, { duplicate, reminder: view(reminder, rt) });
@@ -198,6 +216,13 @@ export function registerReminderTools(server: McpServer, rt: RemindersRuntime): 
     guarded(async (a: { id: string; title?: string | undefined; pass_name?: string | undefined; channels?: Channel[] | undefined } & Partial<ScheduleArgs>) => {
       const current = rt.store.get(a.id);
       if (!current) return failure("not-found", "No reminder with that id (it may have been cancelled). Call reminder_list.");
+      const scheduleArgsGiven = (["type", "date", "days_before", "time", "repeat", "weekday", "day_of_month"] as const).some((k) => a[k] !== undefined);
+      if (current.subject?.key && (scheduleArgsGiven || a.title !== undefined || a.pass_name !== undefined)) {
+        return failure(
+          "account-linked",
+          `Not changed: this reminder follows the ${EXPIRY_LABEL[current.subject.kind]} read from the account and moves by itself when that date changes. Only its channels can be changed here; to stop it, cancel it.`,
+        );
+      }
       if (looksLikeNumber(a.title, a.pass_name)) return failure("personal-number", "Leave card, account and document numbers out of reminders: they are not needed. Nothing was changed.");
       const base = scheduleArgs(current.schedule);
       const typeChanged = a.type !== undefined && a.type !== base.type;
@@ -231,8 +256,11 @@ export function registerReminderTools(server: McpServer, rt: RemindersRuntime): 
     guarded(async (a: { id: string }) => {
       const r = rt.store.get(a.id);
       if (!r || !rt.store.delete(a.id)) return failure("not-found", "No reminder with that id (it may already be cancelled). Call reminder_list.");
+      // An account refresh would otherwise create it again.
+      if (r.subject?.key && r.source) rt.store.suppress(r.subject.key, r.source.rule, rt.now());
       const cal = r.calendarExportedAt !== null ? " Its copy in the user's calendar app, if they added one, must be deleted there." : "";
-      return ok(`Reminder "${r.title}" cancelled and deleted; it will not be sent.${cal}`, { cancelled: { id: r.id, title: r.title } });
+      const linked = r.subject?.key ? " Refreshing the account will not create it again." : "";
+      return ok(`Reminder "${r.title}" cancelled and deleted; it will not be sent.${linked}${cal}`, { cancelled: { id: r.id, title: r.title } });
     }),
   );
 

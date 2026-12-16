@@ -62,6 +62,8 @@ describe("calendar file", () => {
     cursor: 0,
     calendarExportedAt: null,
     finishedAt: null,
+    subject: null,
+    source: null,
   };
   const now = at("2027-01-01T00:00:00Z");
 

@@ -10,8 +10,31 @@ import Database from "better-sqlite3";
 import { nextOccurrence, type DateSource, type Schedule } from "./schedule.js";
 
 export type Channel = "calendar" | "webhook";
+/** Which date a reminder is about: a support's (card's) own expiry, a title's, or a fare profile's. They differ and are never derived from each other. */
+export type ExpiryKind = "support" | "title" | "profile";
 export type ReminderStatus = "active" | "completed";
 export type DeliveryStatus = "pending" | "sending" | "delivered" | "failed" | "missed";
+
+/** What a reminder is about. `key` is set only for reminders kept in step with an account (src/reminders/sync.ts). */
+export interface ReminderSubject {
+  kind: ExpiryKind;
+  label: string;
+  key: string | null;
+}
+
+/** Where an account-linked reminder's date came from. */
+export interface ReminderSource {
+  provider: string;
+  /** Fictional data (tests, demos); never to be presented as a real account. */
+  fixture: boolean;
+  accountRef: string;
+  /** The provider's field the date was read from, e.g. a title's end-of-validity field. */
+  field: string;
+  /** When the account was last read and this date confirmed (epoch s). */
+  verifiedAt: number;
+  /** The sync rule that made it, e.g. "3d@09:00". */
+  rule: string;
+}
 
 export interface Reminder {
   id: string;
@@ -28,6 +51,8 @@ export interface Reminder {
   cursor: number;
   calendarExportedAt: number | null;
   finishedAt: number | null;
+  subject: ReminderSubject | null;
+  source: ReminderSource | null;
 }
 
 export interface Delivery {
@@ -48,6 +73,8 @@ export interface NewReminder {
   timezone: string;
   dateSource: DateSource;
   channels: Channel[];
+  subject?: ReminderSubject | null;
+  source?: ReminderSource | null;
 }
 
 /** Waits before retry 1, 2, … (seconds); after the last one the delivery is "failed". */
@@ -73,7 +100,6 @@ CREATE TABLE IF NOT EXISTS reminders (
   calendar_exported_at INTEGER,
   finished_at INTEGER
 );
-CREATE UNIQUE INDEX IF NOT EXISTS reminders_active_dedupe ON reminders(dedupe_key) WHERE status = 'active';
 CREATE TABLE IF NOT EXISTS deliveries (
   reminder_id TEXT NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
   fire_at INTEGER NOT NULL,
@@ -87,6 +113,31 @@ CREATE TABLE IF NOT EXISTS deliveries (
   PRIMARY KEY (reminder_id, fire_at, channel)
 );
 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries(status, next_attempt_at);
+CREATE TABLE IF NOT EXISTS sync_suppressions (
+  subject_key TEXT NOT NULL,
+  rule TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (subject_key, rule)
+);
+`;
+
+/** Columns added after the first version; added in place to an older file (ALTER TABLE ADD COLUMN keeps the rows). */
+const ADDED_COLUMNS: Array<[string, string]> = [
+  ["subject_kind", "TEXT CHECK (subject_kind IN ('support', 'title', 'profile'))"],
+  ["subject_label", "TEXT"],
+  ["subject_key", "TEXT"],
+  ["source_provider", "TEXT"],
+  ["source_fixture", "INTEGER"],
+  ["source_account", "TEXT"],
+  ["source_field", "TEXT"],
+  ["verified_at", "INTEGER"],
+  ["sync_rule", "TEXT"],
+];
+
+const INDEXES = `
+CREATE UNIQUE INDEX IF NOT EXISTS reminders_active_dedupe ON reminders(dedupe_key) WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS reminders_synced ON reminders(subject_key, sync_rule) WHERE subject_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS reminders_account ON reminders(source_provider, source_account) WHERE subject_key IS NOT NULL;
 `;
 
 interface ReminderRow {
@@ -103,6 +154,15 @@ interface ReminderRow {
   cursor: number;
   calendar_exported_at: number | null;
   finished_at: number | null;
+  subject_kind: ExpiryKind | null;
+  subject_label: string | null;
+  subject_key: string | null;
+  source_provider: string | null;
+  source_fixture: number | null;
+  source_account: string | null;
+  source_field: string | null;
+  verified_at: number | null;
+  sync_rule: string | null;
 }
 
 interface DeliveryRow {
@@ -130,6 +190,11 @@ const toReminder = (r: ReminderRow): Reminder => ({
   cursor: r.cursor,
   calendarExportedAt: r.calendar_exported_at,
   finishedAt: r.finished_at,
+  subject: r.subject_kind ? { kind: r.subject_kind, label: r.subject_label ?? "", key: r.subject_key } : null,
+  source:
+    r.source_provider && r.source_field && r.verified_at !== null
+      ? { provider: r.source_provider, fixture: r.source_fixture === 1, accountRef: r.source_account ?? "", field: r.source_field, verifiedAt: r.verified_at, rule: r.sync_rule ?? "" }
+      : null,
 });
 
 const toDelivery = (d: DeliveryRow): Delivery => ({
@@ -157,6 +222,9 @@ export class ReminderStore {
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
     this.db.exec(SCHEMA);
+    const have = new Set((this.db.prepare("PRAGMA table_info(reminders)").all() as Array<{ name: string }>).map((c) => c.name));
+    for (const [name, type] of ADDED_COLUMNS) if (!have.has(name)) this.db.exec(`ALTER TABLE reminders ADD COLUMN ${name} ${type}`);
+    this.db.exec(INDEXES);
   }
 
   close(): void {
@@ -169,17 +237,55 @@ export class ReminderStore {
 
   /** Creates the reminder, or returns the active one with the same title and schedule (duplicate: true). */
   create(input: NewReminder, now: number): { reminder: Reminder; duplicate: boolean } {
-    const key = dedupeKey(input.title, input.schedule);
+    const subject = input.subject ?? null;
+    const source = input.source ?? null;
+    if ((source === null) !== (input.dateSource === "user-provided") || (source !== null && !subject?.key)) {
+      throw new Error("an account-verified reminder needs a source and a subject key, and a user-provided one has neither");
+    }
+    // Account-linked reminders are identified by what they are about, so a renamed title does not duplicate them.
+    const key = subject?.key && source ? `sync\n${subject.key}\n${source.rule}` : dedupeKey(input.title, input.schedule);
     const existing = this.db.prepare("SELECT * FROM reminders WHERE dedupe_key = ? AND status = 'active'").get(key) as ReminderRow | undefined;
     if (existing) return { reminder: toReminder(existing), duplicate: true };
     const id = randomUUID();
     this.db
       .prepare(
-        `INSERT INTO reminders (id, title, pass_name, schedule, timezone, date_source, channels, status, dedupe_key, created_at, updated_at, cursor)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+        `INSERT INTO reminders (id, title, pass_name, schedule, timezone, date_source, channels, status, dedupe_key, created_at, updated_at, cursor,
+           subject_kind, subject_label, subject_key, source_provider, source_fixture, source_account, source_field, verified_at, sync_rule)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, input.title, input.passName, JSON.stringify(input.schedule), input.timezone, input.dateSource, JSON.stringify(input.channels), key, now, now, now);
+      .run(
+        id, input.title, input.passName, JSON.stringify(input.schedule), input.timezone, input.dateSource, JSON.stringify(input.channels), key, now, now, now,
+        subject?.kind ?? null, subject?.label ?? null, subject?.key ?? null,
+        source?.provider ?? null, source ? +source.fixture : null, source?.accountRef ?? null, source?.field ?? null, source?.verifiedAt ?? null, source?.rule ?? null,
+      );
     return { reminder: this.get(id)!, duplicate: false };
+  }
+
+  /** The account-linked reminder for this subject and rule, whatever its status. */
+  findSynced(subjectKey: string, rule: string): Reminder | null {
+    const r = this.db.prepare("SELECT * FROM reminders WHERE subject_key = ? AND sync_rule = ?").get(subjectKey, rule) as ReminderRow | undefined;
+    return r ? toReminder(r) : null;
+  }
+
+  /** Every account-linked reminder of one account, whatever its status. */
+  listSynced(provider: string, accountRef: string): Reminder[] {
+    return (this.db.prepare("SELECT * FROM reminders WHERE subject_key IS NOT NULL AND source_provider = ? AND source_account = ?").all(provider, accountRef) as ReminderRow[]).map(toReminder);
+  }
+
+  /** Records a fresh read of the same date (and the field it came from). */
+  setSource(id: string, source: ReminderSource, label: string, now: number): void {
+    this.db
+      .prepare("UPDATE reminders SET source_field = ?, verified_at = ?, source_fixture = ?, subject_label = ?, updated_at = ? WHERE id = ?")
+      .run(source.field, source.verifiedAt, +source.fixture, label, now, id);
+  }
+
+  /** The rider cancelled an account-linked reminder: refreshing the account must not bring it back. */
+  suppress(subjectKey: string, rule: string, now: number): void {
+    this.db.prepare("INSERT OR IGNORE INTO sync_suppressions (subject_key, rule, created_at) VALUES (?, ?, ?)").run(subjectKey, rule, now);
+  }
+
+  isSuppressed(subjectKey: string, rule: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM sync_suppressions WHERE subject_key = ? AND rule = ?").get(subjectKey, rule);
   }
 
   get(id: string): Reminder | null {
@@ -199,7 +305,7 @@ export class ReminderStore {
   update(id: string, next: Pick<Reminder, "title" | "passName" | "schedule" | "channels">, now: number): Reminder | "duplicate" | null {
     const current = this.get(id);
     if (!current) return null;
-    const key = dedupeKey(next.title, next.schedule);
+    const key = current.subject?.key && current.source ? `sync\n${current.subject.key}\n${current.source.rule}` : dedupeKey(next.title, next.schedule);
     const clash = this.db.prepare("SELECT id FROM reminders WHERE dedupe_key = ? AND status = 'active' AND id <> ?").get(key, id);
     if (clash) return "duplicate";
     const scheduleChanged = JSON.stringify(current.schedule) !== JSON.stringify(next.schedule);

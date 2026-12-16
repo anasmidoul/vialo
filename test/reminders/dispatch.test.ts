@@ -157,7 +157,7 @@ describe("reminder dispatcher (webhook)", () => {
     const headers = calls[0]!.init.headers as Record<string, string>;
     expect(headers.Title).toBe(`=?UTF-8?B?${Buffer.from("Renovació T-usual").toString("base64")}?=`);
     expect(headers.Authorization).toBeUndefined();
-    expect(String(calls[0]!.init.body)).toMatch(/^Renovació T-usual \(T-usual\)\. Planned for/);
+    expect(String(calls[0]!.init.body)).toMatch(/^Renovació T-usual\. Planned for/);
   });
 
   it("a calendar-only reminder is never posted, and still completes", async () => {

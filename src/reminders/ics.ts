@@ -10,6 +10,7 @@
 import { toLocal } from "../core/time.js";
 import { describeSchedule, nextOccurrence, type Schedule } from "./schedule.js";
 import type { Reminder } from "./store.js";
+import { sourceSentence } from "./text.js";
 
 const escapeText = (s: string): string => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
@@ -53,7 +54,6 @@ export function remindersToIcs(reminders: Reminder[], now: number): { ics: strin
     const rule = rrule(r.schedule);
     const local = toLocal(first, r.timezone);
     const hhmm = `${String(Math.floor(local.seconds / 3600)).padStart(2, "0")}${String(Math.floor((local.seconds % 3600) / 60)).padStart(2, "0")}00`;
-    const source = r.dateSource === "verified-account" ? "date read from your account" : "dates provided by you, not checked against your transport-card account";
     events.push(
       "BEGIN:VEVENT",
       `UID:${r.id}@vialo`,
@@ -61,7 +61,7 @@ export function remindersToIcs(reminders: Reminder[], now: number): { ics: strin
       rule ? `DTSTART:${local.date}T${hhmm}` : `DTSTART:${utcStamp(first)}`,
       "DURATION:PT15M",
       `SUMMARY:${escapeText(r.title)}`,
-      `DESCRIPTION:${escapeText(`Vialo reminder${r.passName ? ` (${r.passName})` : ""}: ${describeSchedule(r.schedule)}; ${source}.`)}`,
+      `DESCRIPTION:${escapeText(`Vialo reminder${r.passName ? ` (${r.passName})` : ""}: ${describeSchedule(r.schedule)}. ${sourceSentence(r, "you")}`)}`,
       ...(rule ? [rule] : []),
       "BEGIN:VALARM",
       "ACTION:DISPLAY",

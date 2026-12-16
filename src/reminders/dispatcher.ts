@@ -7,6 +7,8 @@
  */
 import { formatLocal } from "./schedule.js";
 import type { Channel, Delivery, Reminder, ReminderStore } from "./store.js";
+import type { AccountReminderSync } from "./sync.js";
+import { sourceSentence } from "./text.js";
 
 export interface WebhookConfig {
   url: string;
@@ -25,16 +27,17 @@ export interface DispatcherOptions {
   fetch?: typeof fetch;
   intervalMs?: number;
   log?: (line: string) => void;
+  /** A linked account to re-read on its own interval before each pass (none exists outside tests until an authorised provider does). */
+  accountSync?: AccountReminderSync | null;
 }
 
 const SEND_TIMEOUT_MS = 10_000;
 
 /** What the user sees when the reminder arrives. */
 export function messageFor(r: Reminder, fireAt: number, late: boolean): { title: string; message: string } {
-  const source = r.dateSource === "verified-account" ? "Date read from your account" : "Date you gave Vialo; not checked against your transport-card account";
   return {
     title: r.title,
-    message: `${late ? "(Sent late: Vialo was not running at the planned time.) " : ""}${r.title}${r.passName ? ` (${r.passName})` : ""}. Planned for ${formatLocal(fireAt, r.timezone)}. ${source}.`,
+    message: `${late ? "(Sent late: Vialo was not running at the planned time.) " : ""}${r.title}${r.passName && !r.title.includes(r.passName) ? ` (${r.passName})` : ""}. Planned for ${formatLocal(fireAt, r.timezone)}. ${sourceSentence(r, "you")}`,
   };
 }
 
@@ -78,7 +81,11 @@ export class ReminderDispatcher {
   }
 
   private async pass(): Promise<void> {
-    const { store } = this.opts;
+    const { store, accountSync } = this.opts;
+    if (accountSync?.due(this.now())) {
+      // A failed read leaves the reminders as they were; it is logged, never fatal.
+      await accountSync.run(this.now()).catch((e: unknown) => this.opts.log?.(`[transit-mcp] reminders: account refresh failed: ${e instanceof Error ? e.message : String(e)}`));
+    }
     store.advance(this.now(), this.opts.graceSeconds, this.sendingChannels);
     if (this.opts.webhook) {
       for (const d of store.claimDue(this.now(), 20)) await this.send(d);
@@ -110,6 +117,10 @@ export class ReminderDispatcher {
         timezone: d.reminder.timezone,
         late,
         dateSource: d.reminder.dateSource,
+        expiryOf: d.reminder.subject?.kind ?? null,
+        sourceField: d.reminder.source?.field ?? null,
+        verifiedAt: d.reminder.source ? new Date(d.reminder.source.verifiedAt * 1000).toISOString() : null,
+        fixture: d.reminder.source?.fixture ?? false,
       });
     }
     try {
