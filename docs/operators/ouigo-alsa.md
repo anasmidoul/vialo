@@ -120,7 +120,10 @@ In answers, every OUIGO or ALSA time is SEGÚN HORARIO / SCHEDULED. Plan legs ca
 - **ALSA**: trips, routes and stops under `ALSA_`.
   - Operator `alsa`, purchase channel alsa.es.
   - No train model: ALSA coaches are not in `train_status`.
-  - Canary Islands lines excluded by `excludeStopTimezones: ["Atlantic/Canary"]`.
+  - Canary Islands lines excluded by `excludeStopTimezones: ["Atlantic/Canary"]`, until Vialo reads times in a
+    stop's own time zone.
+  - Trips that a regional feed already publishes as the same bus are left out (`duplicateTrips`, see
+    [below](#alsa-trips-that-a-regional-feed-also-publishes)); everything else loads, wherever it runs.
   - Not in the national layer (`nationalLayer: false`): see the measurements below.
   - Pick-up and drop-off restrictions applied by the shared code (planner, boards), as for every feed.
 - **OUIGO**: under `OUIGO_`, in the national layer like Renfe's long-distance trains, but never in Renfe's train
@@ -134,7 +137,92 @@ In answers, every OUIGO or ALSA time is SEGÚN HORARIO / SCHEDULED. Plan legs ca
     operator attribution, the Canary exclusion, timetable-only labels on boards and plans, no twin with Renfe, and
     `train_status`;
   - `test/spain-rail/ingest.test.ts`: skip without a key and when expired;
-  - `test/spain-rail/mcp-tools.test.ts`: coverage text.
+  - `test/spain-rail/mcp-tools.test.ts`: coverage text;
+  - `test/store/duplicate-trips.test.ts`: the duplicate rule (below), on synthetic CRTM- and ALSA-shaped files.
+
+## ALSA trips that a regional feed also publishes
+
+Checked on 2026-12-17 against every feed the `spain` region loads (ATM, CRTM interurbanos, urbanos and Metro Ligero,
+EMT, Renfe Cercanías, Renfe AV/LD/MD) and against ALSA's own file, on the files of the measurements below. Every
+loaded ALSA trip (34,818) was compared with every other trip calling within 150 m of its stops within 30 min; scripts
+and outputs stayed out of the repository (NAP licence).
+
+**Evidence.** ALSA's file carries lines that the regional consortia also publish, because ALSA runs them:
+- **Catalonia, ATM.** ATM's feed includes ALSA's own data as agency `ALS_720` "ALSINA GRAELLS" (alsa.es): its trips
+  have ALSA's trip ids (`ALS_000007200000221900000008` is ALSA's `000007200000221900000008`), the same route names
+  ("And-Lleida"), the same stops (0 m) and the same times (0 min).
+- **Madrid, CRTM.** ALSA runs CRTM concessions (interurban 712, 713, 714, 716, 312, 313, 212, 664…; the urban lines of
+  Tres Cantos, Torrejón, Arganda, San Lorenzo de El Escorial…). CRTM publishes them with one agency (CRTM), bare
+  line numbers ("712"; ALSA writes "ALSA - 712", "ALSA - L-4 TorPqC" for CRTM's urban "4") and its own stops, 0–150 m
+  from ALSA's (median 25 m). The same bus leaves its first stop at the same minute in both files, then the two
+  timetables drift apart: ALSA's 712 of 07:38 from Plaza de Castilla reaches Tres Cantos at 08:18, CRTM's at 08:14
+  (CRTM trip `…_8__712___-8__712____1_07:38:00_1_-__5_…`, ALSA trip `000000420000958900001405`).
+- **Elsewhere**: no loaded feed publishes buses outside Catalonia and Madrid, so no ALSA trip outside them has a copy.
+  Renfe, EMT and Metro Ligero carry none of ALSA's trips.
+- **Inside ALSA's file**, 1,031 trips have a twin with the same stops and times on at least one common day (often
+  one or a few days where two timetable periods overlap, e.g. N701), and 228 more with times within 10 min.
+  Nothing tells a duplicated record from a reinforcement coach published the same way, so they are kept.
+
+**Classification** of each ALSA trip against the other feeds (stops within 150 m in the same order, first
+departure within 2 min, times within 10 min, same line, service days from 2026-12-17 on):
+
+| ALSA trips by where they run | Trips | Exact copy (every stop and day) | Copy on some days only | Partial (stops, times or first departure differ) | Distinct |
+|---|---|---|---|---|---|
+| Catalonia only | 803 | 748 (ATM `ALS_`) | 1 (ATM `ALS_`, one day missing) | 0 | 54 (e.g. Baqueira–Les staff lines) |
+| Madrid only | 13,053 | 1,701 (CRTM: 1,129 interurban, 572 urban) | 78 (713, 640A) | 5,700 | 5,574 |
+| Crossing an area, or outside both | 20,962 | 0 | 0 | 0 | 20,962 |
+| **All** | **34,818** | **2,449** | **79** | **5,700** | **26,590** |
+
+- **Madrid's partial trips** share the line, but: no CRTM trip of the line leaves within 2 min (3,554; different
+  timetables), or one of ALSA's stops has no CRTM stop within 150 m in order (1,141), or the times drift apart by
+  more than 10 min while every stop matches (1,005; up to 30 min: 661 ALSA 18:10 vs CRTM 17:52 at El Escorial).
+- **Madrid's distinct trips** are mostly lines CRTM's file does not carry: 223, 224, 224A, 226, 227, 229
+  (Alcalá–Torrejón–Madrid), Madrid–Toledo, Madrid–Guadalajara, and urban lines L3, L4, L5 of Torrejón's hospital.
+  38 trips match a CRTM urban trip under another label (ALSA "92104" vs CRTM "2", "Ciudalcamp" vs "8"): not the same
+  line by name, so kept.
+- Lines with the most exact copies: Madrid L1 (169), 714 (121), 212 (120), 712 (94), 313 (91), L3 (85), 716 (76),
+  211 (76); Catalonia Lleida–Àger (39), Barcelona–Berga (35), Les Borges–Lleida (35).
+
+**Rule** (`StaticFeedConfig.duplicateTrips`, generic, applied where the trip runs and never by area). At ingest, an
+ALSA trip is not loaded when trips already loaded from other feeds
+1. are bus or coach routes (GTFS `route_type` 3, 200–299 or 700–799: a coach is never a copy of a train) on the same
+   line (ALSA's route_short_name without "ALSA - ", compared by first word, case-insensitive, an
+   "L"/"L-" before a digit ignored, with the other feed's route_short_name);
+2. leave a stop within 150 m of the trip's first stop within 2 min of it;
+3. then call, in order, within 150 m of each of its stops, each time within 10 min;
+4. let riders board and alight wherever the ALSA trip does;
+5. and together run on every day the ALSA trip runs, from the day before ingestion on.
+
+Anything less loads the trip whole: a stop only ALSA serves, a day only ALSA runs, a time more than 10 min apart, a
+boarding only ALSA allows. ALSA stops that only left-out trips used are not loaded either. The regional copy is the
+one kept: it is the consortium's own timetable for its concession, its stops are the ones the regional answers,
+fares (ATM's zones) and real-time feeds use, and the regional golden answers stay as they were. Dropping, not
+merging as train twins: the twin mechanism names train numbers in `train_status` and boards, which coaches do not
+have, and a dropped copy needs no change outside ingestion.
+
+**Result** (ingest of the same files, 2026-12-17): **2,443 ALSA trips left out** (748 in Catalonia, 1,695 in
+Madrid: 1,123 against CRTM interurbanos, 572 against CRTM urbanos), 489 ALSA stops not loaded, nothing outside the
+two areas. The analysis and the ingest agree on 2,428 trips; the ingest leaves out 15 more and keeps 21 the analysis
+counted (it matches each stop with the first one in order rather than the nearest, and also compares
+2026-12-16). Partial Madrid copies still appear twice on boards (see open issues).
+
+**Cost** (same files, `spain` with ALSA, without and with the rule; one store at a time for disk space, so the
+planner runs were not interleaved):
+
+| | Without the rule | With the rule |
+|---|---|---|
+| Store | 1,039.3 MB; 543,323 trips; 10.84 M stop_times; 10,298,850 connections; 66,804 stops | 1,035.4 MB; 540,880 trips; 10.80 M stop_times; 10,261,549 connections (−0.4 %); 66,315 stops |
+| Ingest: ALSA's own step; whole build; peak RSS | 7.8 s; 172 s at load 8–21; 467 MB | 11.1 s; 148 s at load 2.6–3.0; 486 MB |
+| Atocha → Alcalá 08:00 | 366,057 connections, 243 ms | 362,455, 282 ms |
+| Plaza de Castilla → Tres Cantos 07:30 (712 corridor) | 369,251, 180 ms | 365,340, 219 ms |
+| Atocha → València J. Sorolla 08:00 | 887,034, 795 ms | 881,319, 927 ms |
+| Bilbao → Santander 08:00 (ALSA only) | 61,552, 86 ms | 61,552, 100 ms |
+| Oviedo → Gijón 06:00 (ALSA stops) | 59,182, 61 ms | 59,182, 78 ms |
+| 36 golden local queries (sum of medians of 7) | 7,673 ms | 7,615 ms |
+
+Best arrivals are the same in every query. Connections fall by 0.6–1.1 % where the copies ran and not at all
+elsewhere; the CPU times (medians of 5 or 7, load 2.3–5.1 while other jobs ran) differ within run-to-run noise, in
+both directions. The rule does not address the cost of long searches (open issue 2).
 
 ## Measurements (2026-12-17, this Mac, shared with other jobs)
 
@@ -205,13 +293,26 @@ modes (offline and with recorded real-time):
 **Against the regional baselines**, with those files: 0 unexplained, with and without ALSA, in both modes (re-run
 after PR #32).
 
+**With `duplicateTrips`** (2026-12-17, same files, at PR #35): against the same store without the rule, 11 Catalonia
+and 3 Madrid answers differ, the same in both modes, and only in place lists:
+- `resolve_stop` Passeig de Gràcia, paseo de gracia, Tarragona, Lleida, Lérida, El Prat, aeropuerto (both sets),
+  Alcalá de Henares, and the ambiguity answers of `plan_journey` Girona>Tarragona, Lleida>Barcelona Sants,
+  Atocha>Alcalá de Henares: an ALSA stop that only copies served is gone, and ATM's copy of the stop is listed instead
+  ("Paseo De Gracia - Barcelona" `ALS_…` for `ALSA_…`); a stop that lost its copied lines ranks lower (Barcelona
+  airport T1 keeps its long-distance coaches but leaves the ten best for "aeropuerto");
+- `nearby:plcat` and `alerts:near-plcat`: the ALSA stops near Plaça de Catalunya are gone (217 stops and 221 lines
+  checked instead of 220 and 231).
+
+No journey, board or alert answer changes. Against the regional baselines: 0 unexplained in both modes;
+`nearby:plcat` is the regional answer again (its `ifChanged` reason says why).
+
 ## Open issues
 
-1. **ALSA duplicates CRTM's interurban lines in Madrid.** 13,053 of ALSA's trips (37 %) lie entirely inside the
-   Madrid area. They are CRTM concessions that ALSA runs: line 712 has 135 of its 137 first departures identical to
-   CRTM's 712. Boards and plans can therefore show the same bus twice. Catalonia has 803 such trips (possibly
-   Alsina Graells lines already in ATM's feed; not checked). Proposed: leave out ALSA trips that lie entirely inside
-   an area whose regional feed is loaded (CRTM, ATM). **Owner's decision.**
+1. **ALSA trips that CRTM also publishes, partly.** Exact copies are left out (see above). 5,700 Madrid trips of
+   lines CRTM publishes stay, because their times, stops or first departure differ from CRTM's; boards can show such
+   a bus twice. Of these, 1,005 match CRTM at every stop and leave at the same minute but drift more than 10 min
+   apart; with a 30 min limit, 1,360 more trips would be left out. **Owner's decision**: keep the 10 min limit, or
+   accept CRTM's times for these.
 2. **"Elsewhere" is one planning area.** Any search ending outside Catalonia and Madrid reads all of ALSA across
    Spain. More areas, or a tighter destination window, would bound it.
 3. **OUIGO**: the NAP's current file has expired. The 2026-08-20 history file is not newer OUIGO data: it is an

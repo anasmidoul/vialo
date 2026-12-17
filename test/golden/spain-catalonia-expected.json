@@ -127,7 +127,7 @@
       "ifChanged": true
     },
     "nearby:plcat": {
-      "reason": "With NAP_API_KEY (ALSA loaded): ALSA stops within the radius are listed (timetable only) or counted beyond the limit.",
+      "reason": "With NAP_API_KEY (ALSA loaded): ALSA stops within the radius are listed (timetable only) or counted beyond the limit. Since duplicateTrips (ALSA trips that ATM's ALS_ lines already publish are left out), the ALSA stops near Plaça de Catalunya serve only such copies and are not loaded, so on the 2026-12-17 files this answer is the regional one again.",
       "ifChanged": true
     }
   }
