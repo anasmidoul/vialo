@@ -5,6 +5,10 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { AppContext } from "../../src/mcp/context.js";
+import { createServer } from "../../src/mcp/server.js";
 import type { RegionConfig } from "../../src/config/types.js";
 import { RealtimeService } from "../../src/realtime/service.js";
 import { catalonia } from "../../src/regions/catalonia.js";
@@ -33,15 +37,17 @@ beforeAll(async () => {
 
 /** A Madrid service whose Renfe trip-updates body and clock the test sets (seconds after RENFE_TU_TS). */
 function harness(region: RegionConfig = madrid) {
-  const state = { body: snapshot(0), at: 10, fetches: 0 };
+  const state = { body: snapshot(0), at: 10, fetches: 0, other: {} as Record<string, Uint8Array> };
   const fetch = (input: string | URL | Request): Promise<Response> => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (url !== "https://gtfsrt.renfe.com/trip_updates.pb") return Promise.resolve(new Response("not found", { status: 404 }));
-    state.fetches++;
-    return Promise.resolve(new Response(state.body, { status: 200, headers: { "content-type": "application/octet-stream" } }));
+    const body = url === "https://gtfsrt.renfe.com/trip_updates.pb" ? state.body : state.other[url];
+    if (!body) return Promise.resolve(new Response("not found", { status: 404 }));
+    if (body === state.body) state.fetches++;
+    return Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "application/octet-stream" } }));
   };
-  const service = new RealtimeService(region, fx.store, { fetch, env: {}, now: () => (RENFE_TU_TS + state.at) * 1000 });
-  return { state, read: () => service.tripUpdates(OP) };
+  const now = () => (RENFE_TU_TS + state.at) * 1000;
+  const service = new RealtimeService(region, fx.store, { fetch, env: {}, now });
+  return { state, fetch, now, service, read: () => service.tripUpdates(OP) };
 }
 
 const iso = (offset: number) => new Date((RENFE_TU_TS + offset) * 1000).toISOString();
@@ -167,6 +173,94 @@ describe("Renfe Madrid: incomplete snapshots", () => {
     const snap = await h.read();
     expect(snap.provenance!.heldOver).toBeUndefined();
     expect(snap).toMatchObject({ coverage: "scheduled-only", note: { reason: "no-trip-updates" } });
+  });
+});
+
+describe("holdLastCompleteSnapshot applies to trip-updates feeds only", () => {
+  // The option set (wrongly) on Madrid's Renfe alerts and vehicle-positions feeds: both keep using every snapshot as fetched.
+  const everywhere: RegionConfig = { ...madrid, realtimeFeeds: madrid.realtimeFeeds.map((f) => ({ ...f, holdLastCompleteSnapshot: { minTripsInLastComplete: 1, minShareOfLastComplete: 0.5 } })) };
+  const VP_URL = "https://gtfsrt.renfe.com/vehicle_positions.pb";
+  const ALERTS_URL = "https://gtfsrt.renfe.com/alerts.pb";
+  const vp = FeedMessage.decode(fixture(FX.renfeVp));
+  const al = FeedMessage.decode(fixture(FX.renfeAlerts));
+  const reencode = (m: typeof vp, offset: number, keep: (e: (typeof vp.entity)[number]) => boolean) =>
+    FeedMessage.encode(FeedMessage.create({ header: { ...m.header, timestamp: RENFE_TU_TS + offset }, entity: m.entity.filter(keep) })).finish();
+
+  it("vehicle positions: an emptied snapshot is used as fetched", async () => {
+    const h = harness(everywhere);
+    h.state.other[VP_URL] = reencode(vp, 0, () => true);
+    const full = await h.service.vehiclePositions(OP);
+    expect(full.items.length).toBeGreaterThan(10);
+    h.state.other[VP_URL] = reencode(vp, 20, (e) => !/^10/.test(e.vehicle?.trip?.tripId ?? ""));
+    h.state.at = 30;
+    const after = await h.service.vehiclePositions(OP);
+    expect(after.items.length).toBe(0);
+    expect(after.provenance!.heldOver).toBeUndefined();
+    expect(after.provenance).toMatchObject({ feedTimestamp: iso(20), fromCache: false });
+  });
+
+  it("alerts: an emptied snapshot is used as fetched", async () => {
+    const h = harness(everywhere);
+    h.state.other[ALERTS_URL] = reencode(al, 0, () => true);
+    const full = await h.service.alerts(OP);
+    expect(full.items.length).toBeGreaterThan(0);
+    h.state.other[ALERTS_URL] = reencode(al, 70, () => false);
+    h.state.at = 80; // past the alerts feed's 60 s cache
+    const after = await h.service.alerts(OP);
+    expect(after.items.length).toBe(0);
+    expect(after.provenance!.heldOver).toBeUndefined();
+    expect(after.provenance).toMatchObject({ feedTimestamp: iso(70), fromCache: false });
+  });
+});
+
+describe("held snapshots in plan_journey and check_journey_disruptions (structured output)", () => {
+  // Interurban bus → Cercanías C5 (live) → EMT on the Madrid fixture (test/regions/madrid-journeys.test.ts).
+  const TRIP = { from_stop_id: "par_8_99102", to_stop_id: "EMT_73", date: "2026-12-11", time: "21:50" };
+  type Prov = { operatorId: string; kind?: string; feedTimestamp: string | null; ageSeconds: number | null; heldOver?: unknown };
+  async function mcp() {
+    const h = harness();
+    const ctx = new AppContext({ region: madrid, dataDir: fx.dir, now: h.now, realtime: { env: {}, fetch: h.fetch as typeof fetch } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(ctx).connect(a);
+    const c = new Client({ name: "hold", version: "0" });
+    await c.connect(b);
+    const call = async (name: string) => (await c.callTool({ name, arguments: TRIP })).structuredContent as Record<string, unknown>;
+    const renfe = (list: Prov[]) => list.find((p) => p.operatorId === OP && (p.kind ?? "trip-updates") === "trip-updates")!;
+    return {
+      h,
+      journey: async () => (await call("plan_journey")).realtimeOperators as Prov[],
+      disruptions: async () => ((await call("check_journey_disruptions")).report as { provenance: Prov[] }).provenance,
+      renfe,
+    };
+  }
+
+  it("carry heldOver while a snapshot is held, next to the held snapshot's own feed time and age", async () => {
+    const m = await mcp();
+    const before = m.renfe(await m.journey());
+    expect(before).toMatchObject({ feedTimestamp: iso(0), ageSeconds: 10 });
+    expect("heldOver" in before).toBe(false);
+    expect("heldOver" in m.renfe(await m.disruptions())).toBe(false);
+
+    m.h.state.body = snapshot(20, 0);
+    m.h.state.at = 30;
+    const held = { latestFetchedAt: iso(30), latestFeedTimestamp: iso(20), latestTrips: 0, heldTrips: 100 };
+    const j = await m.journey();
+    expect(m.renfe(j)).toMatchObject({ feedTimestamp: iso(0), ageSeconds: 30, heldOver: held });
+    // Operators without a hold carry no new key: the structured output is unchanged for them.
+    expect(j.filter((p) => p.operatorId !== OP).every((p) => !("heldOver" in p))).toBe(true);
+    const d = await m.disruptions();
+    expect(m.renfe(d)).toMatchObject({ feedTimestamp: iso(0), ageSeconds: 30, heldOver: held });
+    expect(d.filter((p) => p.operatorId !== OP || p.kind !== "trip-updates").every((p) => !("heldOver" in p))).toBe(true);
+  });
+
+  it("drop heldOver once the hold ends (past 180 s): the latest snapshot is reported as fetched", async () => {
+    const m = await mcp();
+    await m.journey();
+    m.h.state.at = 200;
+    m.h.state.body = snapshot(195, 0);
+    const r = m.renfe(await m.journey());
+    expect("heldOver" in r).toBe(false);
+    expect(r).toMatchObject({ feedTimestamp: iso(195), ageSeconds: 5, coverage: "scheduled-only", reason: "no-trip-updates" });
   });
 });
 

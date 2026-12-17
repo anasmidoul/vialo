@@ -35,7 +35,7 @@
  *     compare.ts). Coordinates from a client-supplied itinerary are only reused with location
  *     consent; otherwise the first/last stop of the journey is used, and that is said.
  */
-import { UserFacingError, type StaticProvenance } from "../core/types.js";
+import { UserFacingError, type RealtimeProvenance, type StaticProvenance } from "../core/types.js";
 import { addDays, isServiceDate, serviceDayStartEpoch, toLocal } from "../core/time.js";
 import { formatCents, type FareEngine } from "../fares/index.js";
 import { assessItinerary, type ItineraryAssessment } from "../journey/assess.js";
@@ -85,6 +85,8 @@ export interface RtInputProvenance {
   feedTimestamp: string | null;
   ageSeconds: number | null;
   fromCache: boolean | null;
+  /** (additive) Present only when an earlier complete snapshot is served in place of an incomplete one (holdLastCompleteSnapshot). */
+  heldOver?: RealtimeProvenance["heldOver"];
 }
 
 export interface RelevantAlert {
@@ -176,6 +178,7 @@ function provOf(op: string, kind: RtInputProvenance["kind"], s: RtSnapshot<unkno
     feedTimestamp: s.provenance?.feedTimestamp ?? null,
     ageSeconds: s.provenance?.ageSeconds ?? null,
     fromCache: s.provenance?.fromCache ?? null,
+    ...(s.provenance?.heldOver ? { heldOver: s.provenance.heldOver } : {}),
   };
 }
 
