@@ -237,6 +237,28 @@ The audit's 28 interurban and 5 town lines (F12) are the Monday–Thursday cases
 whose Sunday or single weekday ends early. Line numbers are in the private evidence, not here. Rebuilding the store
 takes about 5 s more.
 
+### Town coverage (audit U4, measured 2026-12-17)
+
+Each CRTM bus stop's municipality code (CRTM's open ArcGIS layers `M8_Red` and `M9_Red`, stops; `M5_Red` and
+`M10_Red` for Cercanías and Metro Ligero stations), joined with the store and with INE's list of the Comunidad's 179
+municipalities (1 January 2026):
+
+| | Municipalities |
+|---|---|
+| With a timetabled stop (bus stop with trips, Cercanías or Metro Ligero station, or Madrid city) | 174 |
+| With stops but no timetabled stop | 5 |
+| With no CRTM stop at all | 0 |
+
+The five are Soto del Real, Bustarviejo, Miraflores de la Sierra, Manzanares el Real and Anchuelo: they are served
+only by interurban lines published without trips (F10, "Timetable gaps"), so no departure or journey can be given
+there, and `resolve_stop` finds no timetabled stop for "Soto del Real". Of 8,567 active CRTM bus stops in ArcGIS,
+7,736 have trips in the store and 516 are not in CRTM's GTFS at all; 134 municipalities outside the Comunidad also
+have CRTM stops.
+
+Not in the product yet: answers do not name a stop's town and a town name does not find its stops. That needs a
+source for municipality names (INE's list; reuse allowed with attribution), which is a decision still open. The
+measurement and its per-municipality detail are kept outside the repository.
+
 ### Zero-duration hops
 
 | Feed | Hops with arrival = previous departure | Trips with one |
