@@ -188,7 +188,8 @@ describe("five tools on the recorded snapshots (17:40:13Z)", () => {
     ["71852", "a delay contradicted by the train's fresh position (Poo)", "doubted"],
     ["09725", "an update predicting a stop the train should have passed long ago", "doubted"],
     ["13946", "a cancelled train", "canceled"],
-    ["18035", "a stop the update skips", "skipped", "ROD_18000"],
+    // A boardable stop the update skips (18035's skipped Atocha only sets down: never a departure, see realtime-mcp.test.ts).
+    ["28452", "a stop the update skips", "skipped", "ROD_71708"],
   ];
   for (const [train, what, kind, stop] of cases) {
     it(`${train}: ${what}`, async () => {
