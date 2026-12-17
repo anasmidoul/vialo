@@ -2,6 +2,10 @@
 
 `TRANSIT_MCP_REGION=madrid`. Region config: [src/regions/madrid.ts](../src/regions/madrid.ts).
 
+What is still missing to cover the whole Comunidad de Madrid, with evidence, open questions and the roadmap, is in
+the coverage audit of 2026-12-17, [research/madrid-coverage-audit.md](research/madrid-coverage-audit.md) (PR #31): the
+baseline for the remaining Madrid work.
+
 ## What riders get
 
 | Network | Timetable | Live | Disruptions |
@@ -290,8 +294,10 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 
 ### When CRTM republishes a valid Metro GTFS
 
-1. Add a static feed for it, with source `https://www.arcgis.com/sharing/rest/content/items/5c7f2951962540d69ffe8f640d94c246/data`
-   and no `idPrefix`.
+1. Add a static feed for it, with no `idPrefix`. Its source is the republished item's `/data` URL. The expired item
+   (`5c7f2951962540d69ffe8f640d94c246`) has answered 403 and been missing from CRTM's public items since 2026-12-17, so
+   a republished file will probably have a new id. Look for a Metro GTFS item in the ArcGIS search
+   `owner:ConsorcioRegional`, new validity dates on NAP dataset 933, or MobilityData catalogs issue #1776.
 2. Remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`. If CRTM's own `wheelchair_boarding`
    values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
 3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
@@ -303,6 +309,8 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
   (`10…`) trips at all: 3 of 13 distinct snapshots in 4 minutes (82, 81 and 73 entities, against 125–138 with 54–57
   Madrid trips). For the 15–20 s such a snapshot is cached, Cercanías answers say "the feed is fresh but carries no trip
   updates" and label times SEGÚN HORARIO; the next snapshot is live again. Seen identically on two previews and locally.
+  PR #29 (`holdLastCompleteSnapshot` on `renfe-madrid-trip-updates`) serves the last complete snapshot instead, at most
+  180 s old and labelled with its own age. Until it is merged, the behaviour above applies.
 
 - **Renfe Cercanías trip updates** carry one stop update per trip (plus a trip-level delay). For a train that has not
   started, it is usually "delay 0 at the 2nd stop" (46 of 49 such updates at 22:01, 53 of 56 at 17:36). `stop_board`

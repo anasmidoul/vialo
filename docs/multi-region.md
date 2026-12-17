@@ -167,6 +167,10 @@ same code across stores means the same station.
 - **One candidate per station.** `resolve_stop` merges candidates that share an Adif code into one, listing
   each region's id (as it already does for one stop served by several operators). Without this, "Sants" would
   be "ambiguous" between Catalonia and spain-rail.
+- **Points go to regional stores first.** The router gives a point to the first listed region whose `bbox` contains
+  it, and a national bbox contains every region's. List the national layer last in `TRANSIT_MCP_REGIONS` (it is then
+  never the default region either), or give it a point rule of its own. Otherwise `nearby` in Madrid or Barcelona would
+  go to national rail.
 - **A station board covers both layers.** `stop_board` at a linked station also lists the other layer's
   departures (Rodalies and AVE at Sants).
 
