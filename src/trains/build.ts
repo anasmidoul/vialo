@@ -12,7 +12,7 @@
  */
 import type { OperatorConfig, RegionConfig, TrainOperatorConfig } from "../config/types.js";
 import { serviceTimeToEpoch, toLocal } from "../core/time.js";
-import { freshness, tripUpdateTooOld, type OverlayBuildOptions } from "../realtime/overlay.js";
+import { freshness, noLiveSource, tripUpdateTooOld, type OverlayBuildOptions } from "../realtime/overlay.js";
 import type { RtSnapshot, RtTripUpdate, RtVehiclePosition } from "../realtime/types.js";
 import { operatorOf } from "../regions/operator-of.js";
 import type { RouteRow, StaticStore, StopTimeRow, TripRow } from "../store/types.js";
@@ -338,7 +338,9 @@ export function makeView(
   }
   // A leftover entry after the final arrival (+grace) says nothing live about the train.
   const delay = conflict || state === "finished" ? null : feedDelay;
-  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
+  // A feed that is configured but not usable now (stale, failed, unresolvable) is NO LIVE DATA, as on stop_board.
+  const feedDown = !!live.tu && live.tu.coverage !== "live" && !noLiveSource(live.tu.note.reason);
+  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || feedDown || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
   const etaLabel: TrainLabel = delay !== null ? "LIVE ESTIMATE" : delayLabel;
   const nextStop =
     (state === "running" || state === "not-started") && nextIdx >= 0

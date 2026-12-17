@@ -309,3 +309,24 @@ export function withDelayDoubts<O extends RealtimeOverlay>(base: O, doubts: Read
   };
   return Object.assign(Object.create(base) as O, { get });
 }
+
+/**
+ * Reasons meaning "no live source for this operator is in use here" (HORARIO / SCHEDULED); any other non-live reason
+ * (stale, failed or unresolvable feed) is SIN DATOS EN TIEMPO REAL (NO LIVE DATA). Shared by stop_board and train_status.
+ */
+const NO_LIVE_SOURCE: Readonly<Record<string, true>> = {
+  "unknown-operator": true,
+  "operator-has-no-realtime": true,
+  "no-live-source-configured": true,
+  "disabled-on-server": true,
+  "missing-credentials": true,
+  "endpoint-unverified": true,
+  "operator-has-no-trip-feed": true,
+  "trips-not-resolvable": true,
+  "operator-has-no-resolution": true,
+  "no-stop-code": true,
+  "no-feed-for-stop": true,
+  "live-listed-separately": true,
+};
+
+export const noLiveSource = (reason: string | null): boolean => reason !== null && Object.hasOwn(NO_LIVE_SOURCE, reason);

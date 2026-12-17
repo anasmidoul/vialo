@@ -7,7 +7,7 @@ import type { OperatorConfig } from "../config/types.js";
 import { addDays, serviceDayStartEpoch, serviceTimeToEpoch, toLocal } from "../core/time.js";
 import type { RealtimeProvenance } from "../core/types.js";
 import { delayDetail } from "../journey/connections.js";
-import { delayDoubtOf, tripUpdateTooOld, type DelayDoubt } from "../realtime/overlay.js";
+import { delayDoubtOf, noLiveSource, tripUpdateTooOld, type DelayDoubt } from "../realtime/overlay.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
 import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
@@ -313,26 +313,11 @@ function doubtedRow(doubt: DelayDoubt, opName: string): Classified {
   };
 }
 
-/** Row reasons meaning "no live source for this operator is in use here" (HORARIO); any other non-live reason is SIN DATOS EN TIEMPO REAL. */
-const NO_LIVE_SOURCE: Readonly<Record<string, true>> = {
-  "unknown-operator": true,
-  "operator-has-no-realtime": true,
-  "no-live-source-configured": true,
-  "disabled-on-server": true,
-  "missing-credentials": true,
-  "endpoint-unverified": true,
-  "operator-has-no-trip-feed": true,
-  "trips-not-resolvable": true,
-  "operator-has-no-resolution": true,
-  "no-stop-code": true,
-  "no-feed-for-stop": true,
-  "live-listed-separately": true,
-};
 
 export function dataStatusOf(status: DepartureStatus, reasonCode: string | null): DataStatus {
   if (status === "live" || status === "canceled" || status === "canceled-at-this-stop") return "EN TIEMPO REAL";
   if (status === "live-propagated") return "ESTIMACIÓN EN VIVO";
-  return reasonCode !== null && Object.hasOwn(NO_LIVE_SOURCE, reasonCode) ? "HORARIO" : "SIN DATOS EN TIEMPO REAL";
+  return noLiveSource(reasonCode) ? "HORARIO" : "SIN DATOS EN TIEMPO REAL";
 }
 
 /** Case, accents and punctuation folded, for matching a `towards` place against stop names. */

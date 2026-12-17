@@ -105,6 +105,8 @@ interface Reading {
   serviceDate: string;
   rowServiceDate: string | null;
   planServiceDate: string | null;
+  trainLabel: string;
+  boardLabel: string | null;
 }
 
 /**
@@ -155,6 +157,8 @@ async function readAll(client: Client, store: Pick<StaticStore, "trainTwins">, n
     serviceDate: t.serviceDate,
     rowServiceDate: row?.serviceDate ?? null,
     planServiceDate: leg?.serviceDate ?? null,
+    trainLabel: t.delayLabel,
+    boardLabel: row?.dataStatus ?? null,
   };
 }
 
@@ -206,6 +210,9 @@ describe("five tools on the recorded snapshots (17:40:13Z)", () => {
     for (const train of ["00192", "15876"]) {
       const r = await readAll(stale, store, later, train);
       expect(r.train).toEqual({ kind: "unknown" });
+      // The same label as the board's row: the feed is there but stale (NO LIVE DATA), not "no live source" (SCHEDULED).
+      expect(r.trainLabel).toBe("NO LIVE DATA");
+      expect(r.boardLabel).toBe("SIN DATOS EN TIEMPO REAL");
       for (const v of [r.board, r.plan, r.check]) expect(v).toEqual({ kind: "stale", reason: "stale-feed" });
     }
   });

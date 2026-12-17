@@ -6,8 +6,9 @@
  *  - LIVE: a value the operator's feed published for this train now (its delay, its reported position).
  *  - LIVE ESTIMATE: derived from live data (scheduled time + the train's live delay; a position
  *    interpolated between stations from that delay).
- *  - SCHEDULED: timetable only (the operator has no usable live feed now).
- *  - NO LIVE DATA: the live feed works but says nothing about this train: timetable times, not known to be on time.
+ *  - SCHEDULED: timetable only (no live source for the operator is in use here: none, disabled, no credentials).
+ *  - NO LIVE DATA: the live feed says nothing usable about this train (it works but omits it, or it is stale,
+ *    failing or unresolvable now): timetable times, not known to be on time. The same split as stop_board.
  */
 import type { CoverageNote, RealtimeProvenance } from "../core/types.js";
 
