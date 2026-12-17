@@ -1,13 +1,16 @@
 # Health check for the public deployment (docs/vercel.md): fails, and GitHub emails the workflow's owner, when
 # /health is unreachable, not "ok" (with several regions: any region not ok), names another default region than
-# Catalonia, or its data snapshot is older than two days (the daily refresh failed twice). A second step fails, on
-# its own, when a timetable ends within 7 days (/health "warnings"): time to check that the publisher has a new file.
+# Catalonia, or its data snapshot is older than two days (the daily refresh failed twice).
+# Timetable horizons (/health "warnings", from 7 days before a feed's last service date): every run lists them as
+# annotations and in the job summary, which sends no email. Only the daily run (and a manual run) fails, once a day,
+# when a timetable ends within 3 days: at most a few emails, only when the publisher is about to run out.
 # Without the VIALO_HEALTH_URL repository variable (forks, local-only use) this does nothing.
 name: Monitor deployment
 
 on:
   schedule:
     - cron: "41 */3 * * *"
+    - cron: "11 7 * * *" # daily: the only run that can fail on a timetable horizon
   workflow_dispatch:
 
 permissions: {}
@@ -25,11 +28,20 @@ jobs:
           body=$(curl -fsS --max-time 30 "$URL")
           echo "$body" | jq '{region, status, version, store: {version: .store.version, ageHours: .store.ageHours}, regions: [.regions[]? | {region, status}], problems}'
           echo "$body" | jq -e '.region == "catalonia" and .status == "ok" and .store.available and .store.ageHours <= 48' > /dev/null
-      - name: Check timetable horizons (ends within 7 days)
+      - name: Check timetable horizons (fails daily within 3 days)
         env:
           URL: ${{ vars.VIALO_HEALTH_URL }}
+          MAY_FAIL: ${{ github.event.schedule == '11 7 * * *' || github.event_name == 'workflow_dispatch' }}
         run: |
           if [ -z "$URL" ]; then echo "VIALO_HEALTH_URL is not set: nothing to check."; exit 0; fi
           body=$(curl -fsS --max-time 30 "$URL")
-          echo "$body" | jq '{warnings: (.warnings // [])}'
-          echo "$body" | jq -e '(.warnings // []) | length == 0' > /dev/null
+          echo "$body" | jq -r '(.warnings // [])[]' | while IFS= read -r w; do
+            echo "::warning::$w"
+            echo "- $w" >> "$GITHUB_STEP_SUMMARY"
+          done
+          days=$(echo "$body" | jq '[.store.feeds[]?.daysLeft, .regions[]?.store.feeds[]?.daysLeft] | map(select(. != null)) | min // empty')
+          echo "Nearest timetable end: ${days:-unknown} day(s)."
+          if [ "$MAY_FAIL" = "true" ] && [ -n "$days" ] && [ "$days" -le 3 ]; then
+            echo "A timetable ends within 3 days: check that the publisher has a newer file and that the daily refresh loads it."
+            exit 1
+          fi
