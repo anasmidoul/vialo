@@ -103,6 +103,26 @@ export const spain: RegionConfig = composeRegion(
           { id: "catalonia", bbox: [0.15, 40.5, 3.35, 42.9] },
           { id: "madrid", bbox: [-4.65, 39.55, -2.75, 41.2] },
         ],
+        // Elsewhere, by autonomous community (rough boxes, 0.2° beyond each border, so a stop near one is in both):
+        // a long search ending in Valencia reads ALSA's coaches there, not every coach in Spain (docs/spain.md, stage 7).
+        zones: (
+          [
+            ["galicia", -9.3, 41.8, -6.7, 43.8],
+            ["asturias", -7.2, 42.9, -4.5, 43.7],
+            ["cantabria", -4.85, 42.75, -3.15, 43.5],
+            ["pais-vasco", -3.45, 42.45, -1.7, 43.45],
+            ["navarra", -2.5, 41.9, -0.7, 43.3],
+            ["la-rioja", -3.15, 41.9, -1.65, 42.65],
+            ["aragon", -2.2, 39.85, 0.8, 42.95],
+            ["castilla-y-leon", -7.1, 40.05, -1.75, 43.25],
+            ["extremadura", -7.55, 37.95, -4.65, 40.5],
+            ["castilla-la-mancha", -5.4, 38.0, -0.9, 41.35],
+            ["valencia", -1.55, 37.85, 0.55, 40.8],
+            ["murcia", -2.35, 37.35, -0.65, 38.75],
+            ["andalucia", -7.55, 36.0, -1.6, 38.75],
+            ["baleares", 1.15, 38.6, 4.35, 40.1],
+          ] as const
+        ).map(([id, w, s, e, n]) => ({ id, bbox: [w - 0.2, s - 0.2, e + 0.2, n + 0.2] as [number, number, number, number] })),
         localMaxKm: 400,
       },
     },

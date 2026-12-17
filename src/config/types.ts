@@ -470,8 +470,17 @@ export interface PlannerConfig {
    * departure window, so a regional search costs what it did before the region grew. Any other search reads the
    * origin area near the departure, the national layer (StaticFeedConfig.nationalLayer) and the destination area
    * over the arrival horizon. Absent: every search reads every service.
+   *
+   * `zones` split "elsewhere" (outside every area) for long searches: an end outside the areas reads only the zones
+   * it lies in (they may overlap, so a stop near a border is in both), not every service elsewhere. A search with
+   * both ends outside the areas, within localMaxKm, still reads all of elsewhere over the departure window. Areas
+   * and zones together: at most 30.
    */
-  areas?: { list: Array<{ id: string; bbox: [number, number, number, number] }>; localMaxKm: number };
+  areas?: {
+    list: Array<{ id: string; bbox: [number, number, number, number] }>;
+    zones?: Array<{ id: string; bbox: [number, number, number, number] }>;
+    localMaxKm: number;
+  };
 }
 
 export interface RegionConfig {

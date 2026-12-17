@@ -8,7 +8,20 @@
  * Times: GTFS service-day seconds (seconds since local midnight of the service date; may be
  * >= 86400). Dates: "YYYYMMDD" strings in the region's timezone.
  */
+import type { PlannerConfig } from "../config/types.js";
 import type { StaticProvenance } from "../core/types.js";
+
+/**
+ * Planning-area bits of a point (service_spans.area_mask is the OR over a service's stops): bit k for each area
+ * containing it (PlannerConfig.areas.list[k]); outside every area, the bits of the zones containing it (bit
+ * list.length + j for zones[j]); outside both, the "elsewhere" bit (list.length + zones.length).
+ */
+export function planningBits(areas: NonNullable<PlannerConfig["areas"]>, p: { lat: number; lon: number }): number {
+  const zones = areas.zones ?? [];
+  const inBoxes = (boxes: Array<{ bbox: [number, number, number, number] }>, shift: number) =>
+    boxes.reduce((b, { bbox: [w, s, e, n] }, k) => (p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n ? b | (1 << (shift + k)) : b), 0);
+  return inBoxes(areas.list, 0) || inBoxes(zones, areas.list.length) || 1 << (areas.list.length + zones.length);
+}
 
 /**
  * One layer of a connection fetch (PlannerConfig.areas): services in any of `areaMask`'s areas, or in the national

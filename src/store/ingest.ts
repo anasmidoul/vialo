@@ -23,7 +23,7 @@ import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
-import { CONN_NO_DROP_OFF, CONN_NO_PICKUP } from "./types.js";
+import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, planningBits } from "./types.js";
 import { decodeCatalogue, joinCatalogue, loadCatalogue, parseCatalogue, type CatalogueReport, type CatalogueRow } from "./place-catalogue.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
 import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
@@ -1125,20 +1125,15 @@ class StoreBuilder {
    */
   /** service_spans.area_mask and .national (PlannerConfig.areas); nothing without areas. */
   private tagServiceAreas(): void {
-    const areas = this.region.planner.areas?.list;
-    if (!areas?.length) return;
-    if (areas.length > 30) throw new Error(`Region '${this.region.id}': at most 30 planning areas`);
+    const areas = this.region.planner.areas;
+    if (!areas?.list.length) return;
+    if (areas.list.length + (areas.zones?.length ?? 0) > 30) throw new Error(`Region '${this.region.id}': at most 30 planning areas and zones`);
     this.log("tagging services with planning areas");
     const db = this.db;
-    const elsewhere = 1 << areas.length;
+    const elsewhere = 1 << (areas.list.length + (areas.zones?.length ?? 0));
     const stopBits = new Map<number, number>();
     for (const s of db.prepare("SELECT stop_idx AS i, lat, lon FROM stops").all() as Array<{ i: number; lat: number; lon: number }>) {
-      let bits = 0;
-      areas.forEach((a, k) => {
-        const [w, so, e, n] = a.bbox;
-        if (s.lon >= w && s.lon <= e && s.lat >= so && s.lat <= n) bits |= 1 << k;
-      });
-      stopBits.set(s.i, bits || elsewhere);
+      stopBits.set(s.i, planningBits(areas, s));
     }
     const masks = new Map<number, number>();
     for (const [svc, stop] of db.prepare("SELECT DISTINCT t.service_idx, st.stop_idx FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx").raw().all() as Array<[number, number]>) {
@@ -1429,7 +1424,7 @@ function computeStoreVersion(
       ...(feed.duplicateTrips ? { duplicateTrips: feed.duplicateTrips } : {}),
       ...(feed.nationalLayer ? { nationalLayer: true } : {}),
     })),
-    ...(region.planner.areas ? { areas: region.planner.areas.list } : {}),
+    ...(region.planner.areas ? { areas: region.planner.areas.list, ...(region.planner.areas.zones ? { zones: region.planner.areas.zones } : {}) } : {}),
     skipped: extra.skipped.map((f) => [f.feedId, f.reason]),
     catalogue: extra.catalogueHash,
   });
