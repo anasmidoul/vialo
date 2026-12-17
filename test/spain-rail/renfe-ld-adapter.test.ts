@@ -90,3 +90,41 @@ describe("Renfe LD quirks, synthetic negatives", () => {
     expect(out.feed.timestamp).toBe(fetchedS + 30);
   });
 });
+
+describe("LD positions header vs the file's HTTP Last-Modified (Renfe's server clock)", () => {
+  // Observed 2026-12-16 23:04Z, 2026-12-17 07:31Z and 09:15Z: both LD files carry the same Last-Modified, equal to
+  // the trip-updates header and to the positions header + 3600 s (± 2 s).
+  it("a current file (Last-Modified = header + 3600 s) is corrected", () => {
+    const out = correctRenfeLd(vp, SPAIN_RAIL_FETCHED_AT, { lastModifiedS: vp.timestamp! + 3601 });
+    expect(out.feed.timestamp).toBe(vp.timestamp! + 3600);
+  });
+
+  it("a file stalled for an hour is not made current, even beside a current trip-updates header (the 2 h branch)", () => {
+    // Written 1 h before the fetch: its header is 2 h behind, so +7200 s would make it look current.
+    const writtenS = fetchedS - 3600;
+    const feed = synthetic({ timestamp: writtenS - 3600 });
+    expect(correctRenfeLd(feed, SPAIN_RAIL_FETCHED_AT, { companionHeader: fetchedS - 5 }).feed.timestamp).toBe(fetchedS);
+    const out = correctRenfeLd(feed, SPAIN_RAIL_FETCHED_AT, { companionHeader: fetchedS - 5, lastModifiedS: writtenS });
+    expect(out.feed.timestamp).toBe(writtenS - 3600);
+    expect(out.corrections.find((c) => c.startsWith("header-clock:"))).toMatch(/NOT moved forward: the file was last modified 3600 s before the fetch/);
+  });
+
+  it("through the adapter on a cold process (no history, no trip-updates header): an old Last-Modified keeps the positions stale", async () => {
+    const { RealtimeService } = await import("../../src/realtime/service.js");
+    const { spainRail } = await import("../../src/regions/spain-rail.js");
+    const { buildSpainRailStore } = await import("../helpers/spain-rail-fixture.js");
+    const { store } = await buildSpainRailStore();
+    const bytes = spainRailSnapshot("vehicle_positions_LD_20261216T174013Z.pb");
+    const at = (lmS: number) => {
+      const f = (async (u: string) =>
+        u.endsWith("/vehicle_positions_LD.pb")
+          ? new Response(bytes, { headers: { "last-modified": new Date(lmS * 1000).toUTCString() } })
+          : new Response("", { status: 404 })) as unknown as typeof fetch;
+      return new RealtimeService(spainRail, store, { fetch: f, env: {}, now: () => (vp.timestamp! + 7200) * 1000 }).vehiclePositions("renfe-ld");
+    };
+    // Fetched 2 h after the raw header: current if the file was just written, stale if it was written 1 h ago.
+    expect((await at(vp.timestamp! + 7200)).coverage).toBe("live");
+    const stalled = await at(vp.timestamp! + 3600);
+    expect([stalled.coverage, stalled.note.reason]).toEqual(["scheduled-only", "stale-feed"]);
+  });
+});

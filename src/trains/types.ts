@@ -118,15 +118,19 @@ export interface TrainView {
    *  - "position-behind": a fresh vehicle report names a stop the train should have left (timetable + that delay)
    *    more than 15 min ago; if the report is right, the train is at least `atLeastSeconds` late;
    *  - "outdated-update": the update that gave the delay still predicts a stop the train should have reached
-   *    (timetable + that delay) `dueSecondsAgo` ago, more than 15 min: the feed has not followed the train.
+   *    (timetable + that delay) `dueSecondsAgo` ago, more than 15 min: the feed has not followed the train;
+   *  - "cancel-conflict": one live feed reports the train cancelled (a bare, trip-level cancellation) and the
+   *    feed of its twin (same physical train, other number) reports it running with a delay: neither is picked
+   *    (71874 on 2026-12-16); `feedDelaySeconds` is the running feed's, `ownFeedCancelled` says which one cancels.
    */
   delayConflict?: {
-    reason: "position-behind" | "outdated-update";
+    reason: "position-behind" | "outdated-update" | "cancel-conflict";
     feedDelaySeconds: number;
     stopId: string;
     stopName: string;
     atLeastSeconds: number | null;
     dueSecondsAgo?: number;
+    ownFeedCancelled?: boolean;
   };
   /** Every stop (single-train answers only). */
   stops?: TrainStopView[];
@@ -135,7 +139,7 @@ export interface TrainView {
   noteCodes: Array<{ code: TrainNoteCode; n?: number }>;
 }
 
-export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live" | "skipped-stops" | "delay-conflict" | "delay-outdated" | "position-behind" | "position-cancelled";
+export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live" | "skipped-stops" | "delay-conflict" | "delay-outdated" | "position-behind" | "position-cancelled" | "cancel-conflict";
 
 export interface TrainFeedStatus {
   operatorId: string;

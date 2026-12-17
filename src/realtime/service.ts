@@ -583,6 +583,7 @@ export class RealtimeService {
     // in the feed) proves the ids still join: it is dropped, not counted against the gate. Renfe AV/LD late at
     // night: 20 of 81 entries (morning cancellations and leftovers), which turned every LD delay off (2026-12-16).
     const ambiguous = kind === "trip-updates" || kind === "vehicle-positions" ? (s?.unresolvedReasons["start-date-ambiguous"] ?? 0) : 0;
+    const byNumber = s?.unresolvedReasons["trip-matched-by-train-number"] ?? 0;
     const rate =
       kind === "alerts"
         ? (s?.informedEntityResolutionRate ?? null)
@@ -596,6 +597,14 @@ export class RealtimeService {
     const stuGateFails = stuRate !== null && stuRate < minStuRate;
     if ((tripGateFails || stuGateFails) && (kind === "trip-updates" || kind === "vehicle-positions")) {
       const ref = core.feedTimestamp ?? Math.floor(core.fetchedAtMs / 1000);
+      const tooOld = s?.unresolvedReasons["static-file-too-old"] ?? 0;
+      if (tooOld) {
+        return make(
+          "no-data",
+          "static-feed-expired",
+          `${tooOld} live ${op.name} trip id(s) come from a newer timetable file than this store's, which is too old to match them by train number (ResolutionConfig.datedTripId), so live updates are not used. Re-run ingestion to load the current timetable.`,
+        );
+      }
       if (this.staticHorizon(op) === null && !this.hasStaticServiceNear(op, ref)) {
         return make(
           "no-data",
@@ -650,7 +659,7 @@ export class RealtimeService {
       return make(
         "live",
         null,
-        `${s?.tripsResolved ?? 0} trip update(s) matched the timetable (${pct(rate)}); ${pct(stuRate)} of stop-time updates matched a scheduled stop.${ambiguous ? ` ${ambiguous} entr${ambiguous === 1 ? "y" : "ies"} left out: the service day could not be told (active on two nearby days).` : ""} Trips absent from the feed have no live information — not "on time".${replay} ${baseline}`,
+        `${s?.tripsResolved ?? 0} trip update(s) matched the timetable (${pct(rate)}); ${pct(stuRate)} of stop-time updates matched a scheduled stop.${byNumber ? ` ${byNumber} matched by train number: the feed's ids are from a newer timetable file than this store's (re-run ingestion).` : ""}${ambiguous ? ` ${ambiguous} entr${ambiguous === 1 ? "y" : "ies"} left out: the service day could not be told (active on two nearby days).` : ""} Trips absent from the feed have no live information — not "on time".${replay} ${baseline}`,
       );
     }
     if (kind === "alerts") {

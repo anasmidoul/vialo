@@ -111,11 +111,13 @@ describe("train twins", () => {
     expect(r.noteCodes.map((c) => c.code)).toContain("twin-live");
   });
 
-  it("one number in both timetables is one train, not an ambiguity; feeds that disagree are both said", async () => {
+  it("one number in both timetables is one train, not an ambiguity; feeds that disagree are both said, neither picked", async () => {
     const { svc } = await spainRailTrains();
     const res = await svc.status({ trainNumber: "71874", language: "es" });
     expect(res.status).toBe("ok");
     expect(res.trains).toHaveLength(1);
-    expect(res.summary).toMatch(/CANCELADO.*también circula como Cercanías C5 71874 \(Bilbao la Concordia → Karrantza, sin cancelación en esos datos\)/);
+    expect(res.trains[0]).toMatchObject({ state: "not-started", delaySeconds: null, delayLabel: "NO LIVE DATA", delayConflict: { reason: "cancel-conflict", ownFeedCancelled: true } });
+    expect(res.summary).not.toMatch(/CANCELADO/);
+    expect(res.summary).toMatch(/cancelación incierta: cancelado según sus datos, en circulación según los otros.*también circula como Cercanías C5 71874 \(Bilbao la Concordia → Karrantza, sin cancelación en esos datos\)/);
   });
 });

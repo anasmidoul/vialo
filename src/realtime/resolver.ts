@@ -16,6 +16,8 @@ export type TripResolution =
       startDate: string;
       startDateSource: "feed" | "inferred";
       stopTimes: StopTimeRow[];
+      /** Matched by train number and service day: the feed's id is from another day's static file (datedTripId). */
+      matchedBy?: "train-number";
     }
   | { ok: false; reason: string };
 
@@ -36,6 +38,7 @@ export class EntityResolver {
   private readonly routeScope: RegExp | null;
   private readonly stopCache = new Map<string, string | null>();
   private readonly stopTimesCache = new Map<string, StopTimeRow[]>();
+  private datedId: RegExp | null = null;
 
   constructor(
     private readonly store: StaticStore,
@@ -136,35 +139,57 @@ export class EntityResolver {
     if (rtTripId === null) return { ok: false, reason: "missing-trip-id" };
     if (this.config.tripIdPrefix === null) return { ok: false, reason: "trips-not-resolvable" };
     const trip = this.store.getTrip(this.config.tripIdPrefix + rtTripId);
-    if (!trip) return { ok: false, reason: "trip-not-in-static" };
+    const byNumber = trip ? null : this.sameTrainOtherFile(rtTripId, refEpoch);
+    if (byNumber && !Array.isArray(byNumber)) return byNumber;
+    const trips = trip ? [trip] : (byNumber ?? []);
+    if (trips.length === 0) return { ok: false, reason: "trip-not-in-static" };
+    const source = trip ? {} : { matchedBy: "train-number" as const };
     if (feedStartDate !== null) {
       if (!/^\d{8}$/.test(feedStartDate)) return { ok: false, reason: "invalid-start-date" };
-      if (!this.store.isServiceActive(trip.serviceId, feedStartDate)) {
-        return { ok: false, reason: "service-inactive-on-start-date" };
-      }
-      return { ok: true, trip, startDate: feedStartDate, startDateSource: "feed", stopTimes: this.stopTimes(trip.tripId) };
+      const on = trips.filter((t) => this.store.isServiceActive(t.serviceId, feedStartDate));
+      if (on.length !== 1) return { ok: false, reason: on.length ? "start-date-ambiguous" : "service-inactive-on-start-date" };
+      return { ok: true, trip: on[0]!, startDate: feedStartDate, startDateSource: "feed", stopTimes: this.stopTimes(on[0]!.tripId), ...source };
     }
     const today = toLocal(refEpoch, this.timezone).date;
-    const candidates = [addDays(today, -1), today, addDays(today, 1)].filter((d) =>
-      this.store.isServiceActive(trip.serviceId, d),
+    const runs = trips.flatMap((t) =>
+      [addDays(today, -1), today, addDays(today, 1)].filter((d) => this.store.isServiceActive(t.serviceId, d)).map((d) => ({ t, d })),
     );
-    if (candidates.length === 0) return { ok: false, reason: "service-inactive-on-start-date" };
-    const stopTimes = this.stopTimes(trip.tripId);
-    if (candidates.length === 1) {
-      return { ok: true, trip, startDate: candidates[0]!, startDateSource: "inferred", stopTimes };
-    }
+    if (runs.length === 0) return { ok: false, reason: "service-inactive-on-start-date" };
+    const ok = (r: { t: TripRow; d: string }): TripResolution => ({ ok: true, trip: r.t, startDate: r.d, startDateSource: "inferred", stopTimes: this.stopTimes(r.t.tripId), ...source });
+    if (runs.length === 1) return ok(runs[0]!);
     // Several active dates (non per-day calendars): choose the one whose schedule is unambiguously
     // closest to the observed times; otherwise refuse to guess.
-    const scored = candidates
-      .map((d) => ({ d, dist: this.distanceToSchedule(stopTimes, d, refEpoch, hints) }))
-      .filter((x): x is { d: string; dist: number } => x.dist !== null)
+    const scored = runs
+      .map((r) => ({ r, dist: this.distanceToSchedule(this.stopTimes(r.t.tripId), r.d, refEpoch, hints) }))
+      .filter((x): x is { r: { t: TripRow; d: string }; dist: number } => x.dist !== null)
       .sort((a, b) => a.dist - b.dist);
     const best = scored[0];
     const second = scored[1];
-    if (best && best.dist <= 6 * 3600 && (!second || second.dist - best.dist >= 3 * 3600)) {
-      return { ok: true, trip, startDate: best.d, startDateSource: "inferred", stopTimes };
-    }
+    if (best && best.dist <= 6 * 3600 && (!second || second.dist - best.dist >= 3 * 3600)) return ok(best.r);
     return { ok: false, reason: "start-date-ambiguous" };
+  }
+
+  /**
+   * ResolutionConfig.datedTripId: the trips of the same train and variant under another file's id, if the static
+   * file is recent enough. No stop check: Renfe copies an update to every variant of a train, so ~10% name a stop
+   * the variant skips, and a timetable change is not told apart from that (02073 on 2026-12-17, see docs/spain-rail.md).
+   * null: the id is not of that form or no trip has that number; a failure when the file is too old.
+   */
+  private sameTrainOtherFile(rtTripId: string, refEpoch: number): TripRow[] | TripResolution | null {
+    const cfg = this.config?.datedTripId;
+    const prefix = this.config?.tripIdPrefix;
+    if (!cfg || !prefix || !this.store.tripsByShortName) return null;
+    this.datedId ??= new RegExp(cfg.pattern);
+    const m = this.datedId.exec(rtTripId);
+    if (!m || m[1] === undefined || m[2] === undefined) return null;
+    const same = this.store
+      .tripsByShortName(m[2])
+      .filter((t) => t.tripId.startsWith(prefix) && this.datedId!.exec(t.tripId.slice(prefix.length))?.[1] === m[1]);
+    if (same.length === 0) return null;
+    const p = this.store.provenance();
+    const fileAt = Date.parse(p.feeds.find((f) => f.feedId === same[0]!.feedId)?.sourceLastModified ?? p.ingestedAt);
+    if (!(refEpoch * 1000 - fileAt <= cfg.maxFileAgeHours * 3_600_000)) return { ok: false, reason: "static-file-too-old" };
+    return same;
   }
 
   /**

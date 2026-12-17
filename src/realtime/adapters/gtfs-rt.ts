@@ -87,8 +87,18 @@ async function fetchGtfsRt(feed: RealtimeFeedConfig, ctx: AdapterContext): Promi
   const sourceUrl = redactUrl(fullUrl);
   const fetchedAtMs = ctx.now();
   let bytes: Uint8Array;
+  let lastModifiedMs: number | undefined;
   try {
-    bytes = await fetchBytes(ctx.fetch, fullUrl, { timeoutMs: ctx.timeoutMs, maxBytes: ctx.maxBytes, headers: auth.headers, credentialed: carriesCredentials(auth) });
+    bytes = await fetchBytes(ctx.fetch, fullUrl, {
+      timeoutMs: ctx.timeoutMs,
+      maxBytes: ctx.maxBytes,
+      headers: auth.headers,
+      credentialed: carriesCredentials(auth),
+      onResponse: (res) => {
+        const lm = Date.parse(res.headers.get("last-modified") ?? "");
+        if (Number.isFinite(lm)) lastModifiedMs = lm;
+      },
+    });
   } catch (e) {
     const status = e instanceof RtFetchError ? e.status : null;
     if (status === 401 || status === 403) {
@@ -97,7 +107,7 @@ async function fetchGtfsRt(feed: RealtimeFeedConfig, ctx: AdapterContext): Promi
     return { ok: false, reason: "fetch-failed", detail: `Fetch failed: ${(e as Error).message}.`, sourceUrl };
   }
   try {
-    return { ok: true, kind: "gtfs-rt", feed: decodeFeed(bytes), fetchedAtMs, sourceUrl };
+    return { ok: true, kind: "gtfs-rt", feed: decodeFeed(bytes), fetchedAtMs, sourceUrl, ...(lastModifiedMs !== undefined ? { lastModifiedMs } : {}) };
   } catch (e) {
     if (e instanceof FeedDecodeError) return { ok: false, reason: "decode-failed", detail: e.message, sourceUrl };
     throw e;

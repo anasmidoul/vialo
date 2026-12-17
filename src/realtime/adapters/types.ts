@@ -69,6 +69,8 @@ export type AdapterOutcome =
       sourceUrl: string;
       /** Corrections an operator-specific adapter applied to the decoded feed (empty/absent = none). */
       corrections?: string[];
+      /** The HTTP Last-Modified of the file (epoch ms), when the server sent one. */
+      lastModifiedMs?: number;
     }
   | {
       ok: true;

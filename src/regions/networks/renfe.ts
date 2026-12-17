@@ -290,6 +290,9 @@ export const renfeNetwork: NetworkModule = {
         // stop updates name a stop the variant does not call at (24 of 233 on 2026-12-16). The trip
         // delay is still right; the stop-level gate is set below that share.
         minStopTimeUpdateMatchRate: 0.8,
+        // Renfe rewrites these ids in its daily file (2026-12-17: 0 of 220 live ids in the 16th's file, 220 by number
+        // + variant, 218 with the same timetable): one missed rebuild keeps live data; two give no live data.
+        datedTripId: { pattern: "^((\\d{5})\\d)\\d{4}-\\d{2}-\\d{2}$", maxFileAgeHours: 48 },
       },
       purchaseChannel: { label: "renfe.com", url: "https://www.renfe.com" },
       noRealtimeReason: null,

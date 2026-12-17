@@ -239,8 +239,16 @@ export function makeView(
   const first = stopRows[0]!;
   const last = stopRows[stopRows.length - 1]!;
   const tuLive = live.tu?.coverage === "live";
-  const cancelled = !!acc && acc.cancelled && !acc.scheduledTrip;
   const twinAcc = (t: (typeof twins)[number]) => all!.accs.get(`${t.live.op.id}|${t.number}|${date}`);
+  const isCancelled = (a: Pick<Acc, "cancelled" | "scheduledTrip"> | null | undefined) => !!a && a.cancelled && !a.scheduledTrip;
+  // One feed reports the train cancelled, its twin's feed reports it running (a live delay): two Renfe feeds about one
+  // train disagree and neither says more (71874 on 2026-12-16: a bare LD cancellation, the Cercanías C5 on time with a
+  // fresh position). Not picked: every tool says the cancellation is unclear and gives scheduled times (delayConflict).
+  const twinLive = twins.map((t) => twinAcc(t)).filter((a): a is Acc => !!a && a.live.tu?.coverage === "live");
+  const twinRunning = twinLive.find((a) => !isCancelled(a) && a.delay !== null);
+  const ownCancelled = isCancelled(acc);
+  const contested = ownCancelled ? twinRunning : tuLive && acc?.delay != null && twinLive.some(isCancelled) ? acc : undefined;
+  const cancelled = ownCancelled && !contested;
   // A twin's live delay counts only while the twin's own part of the run is under way (it says nothing after it).
   // With both, the one observed further along the run is the newer (a tie goes to the preferred representation,
   // e.g. the Cercanías feed's); feeds can lag. A cancelled train takes none.
@@ -248,13 +256,13 @@ export function makeView(
   const underWay = ({ t, a }: TwinAcc) =>
     !!a && !(a.cancelled && !a.scheduledTrip) &&
     nowEpoch >= ep(t.stops[0]!.departureSeconds) + (a.delay ?? 0) && nowEpoch <= ep(t.stops[t.stops.length - 1]!.arrivalSeconds) + (a.delay ?? 0);
-  const twinNow = cancelled
+  const twinNow = cancelled || contested
     ? undefined
     : twins
         .map((t) => ({ t, a: twinAcc(t) }))
         .filter((x) => underWay(x) && x.a!.live.tu?.coverage === "live" && x.a!.delay !== null)
         .sort((x, y) => (y.a!.delayAtSeconds ?? -Infinity) - (x.a!.delayAtSeconds ?? -Infinity) || Number(y.t.preferred) - Number(x.t.preferred))[0];
-  const ownDelay = acc && tuLive ? acc.delay : null;
+  const ownDelay = acc && tuLive && !contested ? acc.delay : null;
   const seen = (s: number | null | undefined) => s ?? -Infinity;
   const twinNewer = !!twinNow && (ownDelay === null || seen(twinNow.a!.delayAtSeconds) > seen(acc!.delayAtSeconds) || (seen(twinNow.a!.delayAtSeconds) === seen(acc!.delayAtSeconds) && twinNow.t.preferred));
   const feedDelay = twinNewer ? twinNow!.a!.delay : ownDelay;
@@ -332,7 +340,9 @@ export function makeView(
       }
     }
   }
-  if (!conflict && outdated && !vpJudged) {
+  if (contested) {
+    conflict = { reason: "cancel-conflict", feedDelaySeconds: contested.delay!, stopId: first.stopId, stopName: stopName(first.stopId), atLeastSeconds: null, ownFeedCancelled: ownCancelled };
+  } else if (!conflict && outdated && !vpJudged) {
     const at = stopRows[obsIdx]!;
     conflict = { reason: "outdated-update", feedDelaySeconds: feedDelay!, stopId: at.stopId, stopName: stopName(at.stopId), atLeastSeconds: null, dueSecondsAgo: nowEpoch - (ep(at.arrivalSeconds) + d) };
   }
@@ -393,6 +403,11 @@ export function makeView(
   if (conflict?.reason === "position-behind") {
     const m = Math.round(conflict.atLeastSeconds! / 60);
     note("delay-conflict", `The feed's delay (${Math.round(conflict.feedDelaySeconds / 60)} min) contradicts the train's reported position (${conflict.stopName}, which it should have left ${m} min ago): the delay is not used; if the position is right, the train is at least ${m} min late.`, m);
+  } else if (conflict?.reason === "cancel-conflict") {
+    note(
+      "cancel-conflict",
+      `The live feeds disagree: ${ownCancelled ? "this number's feed reports the train cancelled, its other number's feed reports it running" : "this number's feed reports the train running, its other number's feed reports it cancelled"} (the same train). Whether it runs is unclear: times are scheduled, not known to be on time.`,
+    );
   } else if (conflict) {
     const m = Math.round(conflict.dueSecondsAgo! / 60);
     note("delay-outdated", `The feed's delay (${Math.round(conflict.feedDelaySeconds / 60)} min) comes with a prediction for ${conflict.stopName} that is ${m} min in the past: it is out of date and not used.`, m);
