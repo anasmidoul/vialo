@@ -157,6 +157,19 @@ describe("planning zones (synthetic)", () => {
     expect((await plan("S_A1", "S_X2")).layers).toEqual([1, "national", 2]);
   });
 
+  it("an origin zone is read over the whole horizon, an origin area only until 2 h after the window", async () => {
+    const ends = async (from: string, to: string) => {
+      let layers: Array<{ to: number }> = [];
+      await new CsaPlanner(zoned, ZONED, (date, f, t, opts) => {
+        layers = opts?.layers ?? [];
+        return zoned.connectionsInWindow(date, f, t, opts);
+      }).plan({ from: { kind: "stop", stopId: from }, to: { kind: "stop", stopId: to }, date: THU, departSeconds: hm("08:00") });
+      return layers.map((l) => l.to);
+    };
+    expect(await ends("S_X1", "S_B1")).toEqual([hm("16:00"), hm("16:00"), hm("16:00")]);
+    expect(await ends("S_A1", "S_B1")).toEqual([hm("12:00"), hm("16:00"), hm("16:00")]);
+  });
+
   it("a local search outside the areas still reads every zone", async () => {
     expect(await plan("S_X1", "S_X2")).toEqual({ legs: ["L_LX"], layers: [2 | 4 | 8] });
   });

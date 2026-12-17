@@ -454,7 +454,9 @@ export class CsaPlanner implements JourneyPlanner {
     if (area?.local) layers = [{ areaMask: area.localMask, from: fetchFrom, to: fetchTo }];
     else if (area)
       layers = [
-        { areaMask: area.origin, from: fetchFrom, to: Math.min(fetchTo, windowEnd + ORIGIN_AREA_SLACK_SECONDS) },
+        // An origin outside the areas is a sparse zone: read over the whole horizon, so a coach boarded there is read to
+        // its end even where it calls in no zone of the search (as when all of elsewhere was one destination layer).
+        { areaMask: area.origin, from: fetchFrom, to: area.originInArea ? Math.min(fetchTo, windowEnd + ORIGIN_AREA_SLACK_SECONDS) : fetchTo },
         { national: true, from: fetchFrom, to: fetchTo },
         { areaMask: area.destination, from: req.departSeconds, to: fetchTo },
       ];
@@ -594,7 +596,7 @@ export class CsaPlanner implements JourneyPlanner {
    * outside the areas reads all of elsewhere (every zone), as before zones; a long one reads only its ends' zones.
    * Undefined without areas or when an end has no coordinates.
    */
-  private areaScope(req: PlanRequest): { origin: number; destination: number; local: boolean; localMask: number } | undefined {
+  private areaScope(req: PlanRequest): { origin: number; destination: number; originInArea: boolean; local: boolean; localMask: number } | undefined {
     const areas = this.region.planner.areas;
     if (!areas?.list.length) return undefined;
     const at = (p: Place): { lat: number; lon: number } | undefined => (p.kind === "stop" ? this.store.getStop(p.stopId) ?? undefined : { lat: p.lat, lon: p.lon });
@@ -606,7 +608,7 @@ export class CsaPlanner implements JourneyPlanner {
     const inAreas = (1 << areas.list.length) - 1;
     const elsewhere = ((1 << ((areas.zones?.length ?? 0) + 1)) - 1) << areas.list.length;
     const localMask = (origin & inAreas) === 0 && (destination & inAreas) === 0 ? elsewhere : origin & destination;
-    return { origin, destination, localMask, local: localMask !== 0 && haversineM(o.lat, o.lon, d.lat, d.lon) <= areas.localMaxKm * 1000 };
+    return { origin, destination, originInArea: (origin & inAreas) !== 0, localMask, local: localMask !== 0 && haversineM(o.lat, o.lon, d.lat, d.lon) <= areas.localMaxKm * 1000 };
   }
 
   /** Map a Place to routable stop indexes with walk times. Adds a note when nothing matches. */
