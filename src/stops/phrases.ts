@@ -27,6 +27,10 @@ export interface BoardPhrases {
   noLinesInTimetable: string;
   /** A station listed for its access data only: the operator has no usable timetable here. */
   noTimetable: (operators: string) => string;
+  /** A listed run whose published times further on are impossible (store/repair.ts): not planned across. */
+  impossibleHop: (line: string, from: string, fromTime: string, to: string, toTime: string, km: number | null) => string;
+  /** A listed departure whose stop call does not fit its run (store/repair.ts): not planned from or to. */
+  callExcluded: (line: string) => string;
   /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
   walkTo: (list: string) => string;
   canceledLater: (list: string) => string;
@@ -80,6 +84,8 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
   noLinesInTimetable: "none in the timetable",
+  impossibleHop: (line, from, ft, to, tt, km) => `Line ${line}: the published times from ${from} (${ft}) to ${to} (${tt}) are not possible${km !== null ? ` (${Math.round(km)} km)` : ""}, so journeys are not planned across that stretch; the times shown are as published.`,
+  callExcluded: (line) => `Line ${line}: the published time or position of this stop does not fit the rest of the run, so journeys are not planned from or to it here; the time shown is as published.`,
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).`,
   walkTo: (list) => `Departures from stops a short walk away: ${list}.`,
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
@@ -172,6 +178,8 @@ const SPANISH: BoardPhrases = {
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
   noLinesInTimetable: "ninguna en el horario",
+  impossibleHop: (line, from, ft, to, tt, km) => `Línea ${line}: los horarios publicados de ${from} (${ft}) a ${to} (${tt}) no son posibles${km !== null ? ` (${Math.round(km)} km)` : ""}, así que no se planifican viajes por ese tramo; las horas mostradas son las publicadas.`,
+  callExcluded: (line) => `Línea ${line}: la hora o la ubicación publicada de esta parada no encaja con el resto del recorrido, así que no se planifican viajes desde ni hasta ella aquí; la hora mostrada es la publicada.`,
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que no se pueden mostrar sus salidas (solo información de la estación y sus accesos).`,
   walkTo: (list) => `Salidas desde paradas a poca distancia a pie: ${list}.`,
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
@@ -254,6 +262,8 @@ const CATALAN: BoardPhrases = {
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
   noLinesInTimetable: "cap a l'horari",
+  impossibleHop: (line, from, ft, to, tt, km) => `Línia ${line}: els horaris publicats de ${from} (${ft}) a ${to} (${tt}) no són possibles${km !== null ? ` (${Math.round(km)} km)` : ""}, així que no es planifiquen viatges per aquesta part del recorregut; les hores mostrades són les publicades.`,
+  callExcluded: (line) => `Línia ${line}: l'hora o la ubicació publicada d'aquesta parada no correspon a la resta del recorregut, així que no es planifiquen viatges des d'ella ni fins a ella aquí; l'hora mostrada és la publicada.`,
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que no es poden mostrar les seves sortides (només informació de l'estació i els seus accessos).`,
   walkTo: (list) => `Sortides des de parades a poca distància a peu: ${list}.`,
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,

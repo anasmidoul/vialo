@@ -16,6 +16,7 @@ import type {
   Footpath,
   RouteRow,
   ScheduledDeparture,
+  TimetableRepair,
   StaticStore,
   StopRow,
   StopTimeRow,
@@ -143,6 +144,8 @@ export class SqliteStore implements StaticStore {
   private readonly prefixRangeCache = new Map<string, { firstServiceDate: string | null; lastServiceDate: string | null } | null>();
   /** Largest window seen so far: initial column capacity for the next one (avoids regrowth). */
   private connectionsHint = 4096;
+  /** timetable_repairs by trip_idx (empty unless a feed has timetableRepair; a few thousand rows at most). */
+  private readonly repairs = new Map<number, TimetableRepair[]>();
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -169,6 +172,23 @@ export class SqliteStore implements StaticStore {
     for (const [idx, id] of ids) {
       this.stopIds[idx] = id;
       this.stopIndex.set(id, idx);
+    }
+    const hasRepairs = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'timetable_repairs'").get();
+    if (hasRepairs) {
+      for (const r of this.db.prepare("SELECT trip_idx, kind, from_stop_idx, to_stop_idx, dep, arr, km FROM timetable_repairs ORDER BY rowid").all() as Array<{
+        trip_idx: number; kind: TimetableRepair["kind"]; from_stop_idx: number; to_stop_idx: number | null; dep: number | null; arr: number | null; km: number | null;
+      }>) {
+        const list = this.repairs.get(r.trip_idx) ?? [];
+        list.push({
+          kind: r.kind,
+          fromStopId: this.stopIds[r.from_stop_idx]!,
+          toStopId: r.to_stop_idx === null ? null : this.stopIds[r.to_stop_idx]!,
+          depSeconds: r.dep,
+          arrSeconds: r.arr,
+          km: r.km,
+        });
+        this.repairs.set(r.trip_idx, list);
+      }
     }
   }
 
@@ -371,6 +391,7 @@ export class SqliteStore implements StaticStore {
             headsign: r.headsign,
             isLastStop: r.last_seq === r.stop_seq,
             timeInterpolated: r.interp === 1,
+            ...(this.repairs.has(r.trip_idx) ? { timetableRepairs: this.repairs.get(r.trip_idx)! } : {}),
           });
         }
       }
