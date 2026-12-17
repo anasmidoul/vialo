@@ -85,10 +85,28 @@ Madrid is served by the **same** deployment as Catalonia, not by a project of it
 - **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. The existing daily deploy hook rebuilds every
   region. `/health` reports `degraded` past `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out,
   per region under `regions`.
-- **The hook rebuilds Production only.** A Preview keeps the timetable of its own build: the preview of 2026-12-16 has
-  Cercanías Madrid until 2027-01-14. Rebuild it (push to the branch, or redeploy) before that date, or Cercanías boards
-  and journeys run out of trips and its live updates no longer match (`static-feed-expired`). The monitor checks
-  Production only.
+- **The hook rebuilds Production only.** A Preview keeps the timetable of its own build. The monitor checks Production
+  only, so nothing warns when a Preview's timetable runs out.
+
+### Preview maintenance (Madrid)
+
+| | |
+|---|---|
+| Preview | `feat/multi-region`, built 2026-12-16 from `f38371e` (later pushes to the branch rebuild it) |
+| Cercanías Madrid timetable ends | **2027-01-14** (`/health` → `regions[madrid].store.feeds`, `renfe-cercanias-madrid`) |
+| Rebuild deadline | **2027-01-07**, a week before the end, so a failed build can be retried |
+| Other Madrid timetables | EMT 2027-12-31, Metro Ligero 2027-12-10, CRTM buses 2028-01-04/05: no action this winter |
+
+- **How to rebuild:** push a commit to `feat/multi-region`, or use Redeploy on the latest Preview deployment of that
+  branch in the Vercel dashboard. Either one downloads Renfe's file again and extends Cercanías by about four weeks. No
+  setting, schedule or environment variable changes.
+- **Check after the rebuild:** `/health` of the new Preview is `ok` for both regions, and
+  `renfe-cercanias-madrid` ends about four weeks after the build date.
+- **If it is not rebuilt:** from 2027-01-15 the Preview's Cercanías boards and journeys have no trips, live updates
+  answer `static-feed-expired`, and `/health` reports `degraded` for Madrid. Catalonia on the Preview and Production
+  are not affected.
+- **Once Madrid is on Production** (not before the maintainer approves it), the daily deploy hook refreshes it and this
+  section no longer applies to Production.
 
 ## Cost
 
