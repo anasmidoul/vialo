@@ -48,7 +48,8 @@ export interface LegRealtime {
   feedTimestamp: string | null;
   /**
    * Non-null when the live time at that leg end is an ESTIMATE, not a published prediction:
-   * "carried-forward-from-earlier-stop" (delay of an earlier stop assumed to persist) or
+   * "carried-forward-from-earlier-stop" (delay of an earlier stop assumed to persist),
+   * "trip-level-delay-applied" (the feed's trip-level delay applied to the timetable) or
    * "other-side-delay-applied" (e.g. an arrival-only update used for the departure).
    */
   departureEstimate: string | null;

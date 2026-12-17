@@ -12,7 +12,7 @@
  */
 import type { PlannerConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
-import { overlayInputs } from "../realtime/overlay.js";
+import { delayDoubtOf, doubtDetail, overlayInputs } from "../realtime/overlay.js";
 import type { StaticStore } from "../store/types.js";
 import { delayDetail, ESTIMATE_REASON } from "./connections.js";
 import { noTripFeedReason, platformChangeDetail, type TripFeedRegion } from "./csa.js";
@@ -160,7 +160,7 @@ function assessLeg(
   const arrivalEstimate = aDet && aDet.basis !== "exact" ? ESTIMATE_REASON[aDet.basis] : null;
   const refEstimate = ad !== null ? arrivalEstimate : departureEstimate;
   const est = refEstimate
-    ? ` (estimate, not an exact prediction: ${refEstimate === ESTIMATE_REASON["carried-forward"] ? "the delay reported at an earlier stop is assumed to persist" : "the feed gave only the other (arrival/departure) delay for this stop"})`
+    ? ` (estimate, not an exact prediction: ${refEstimate === ESTIMATE_REASON["carried-forward"] ? "the delay reported at an earlier stop is assumed to persist" : refEstimate === ESTIMATE_REASON["trip-level"] ? "the feed's trip-level delay is applied to the timetable" : "the feed gave only the other (arrival/departure) delay for this stop"})`
     : "";
   const live = {
     ...base,
@@ -174,6 +174,8 @@ function assessLeg(
   };
   const ref = ad ?? dd;
   if (ref === null) {
+    const doubt = delayDoubtOf(st);
+    if (doubt) return { ...live, status: "scheduled-only", reason: "live-delay-contradicted", detail: doubtDetail(doubt) };
     return { ...live, status: "scheduled-only", reason: "no-prediction-for-leg-stops", detail: "The trip is in the live feed, but with no prediction for this leg's stops; times are scheduled." };
   }
   const reason = refEstimate ? "live-estimate" : null;

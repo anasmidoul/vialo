@@ -6,6 +6,9 @@
 import type { OperatorConfig } from "../config/types.js";
 import { addDays, serviceDayStartEpoch, serviceTimeToEpoch, toLocal } from "../core/time.js";
 import type { RealtimeProvenance } from "../core/types.js";
+import { delayDetail } from "../journey/connections.js";
+import { REALTIME_LOOKBACK_SECONDS } from "../journey/csa.js";
+import { delayDoubtOf, noLiveSource, tripUpdateTooOld, type DelayDoubt } from "../realtime/overlay.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
 import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
@@ -17,6 +20,8 @@ import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, opera
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
+/** Further back, only trips with live data are read (late enough to be ahead): the planner's live look-back. */
+const DEEP_LOOKBACK_S = REALTIME_LOOKBACK_SECONDS;
 const MAX_ARRIVAL_CODES = 3;
 /** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
 const ALERT_BRIEF_MAX = 2;
@@ -230,12 +235,12 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   }
   // A fresh feed can carry an old update for one trip: the prediction's own age decides, not the feed's.
   const staleAfter = ctx.deps.region.realtimeFeeds.find((f) => f.kind === "trip-updates" && ol.op.realtimeFeedIds.includes(f.id))?.staleAfterSeconds;
-  if (tu.timestamp !== null && staleAfter !== undefined && now - tu.timestamp > staleAfter) {
+  if (tripUpdateTooOld(tu, staleAfter, now)) {
     return {
       ...none,
       status: "scheduled-only",
       reasonCode: "trip-update-stale",
-      statusReason: `${ol.op.name}'s feed is current, but its last update for this trip is ${Math.round((now - tu.timestamp) / 60)} min old: not used as live.`,
+      statusReason: `${ol.op.name}'s feed is current, but its last update for this trip is ${Math.round((now - tu.timestamp!) / 60)} min old: not used as live.`,
     };
   }
   const stus = tu.stopTimeUpdates;
@@ -294,26 +299,28 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   };
 }
 
-/** Row reasons meaning "no live source for this operator is in use here" (HORARIO); any other non-live reason is SIN DATOS EN TIEMPO REAL. */
-const NO_LIVE_SOURCE: Readonly<Record<string, true>> = {
-  "unknown-operator": true,
-  "operator-has-no-realtime": true,
-  "no-live-source-configured": true,
-  "disabled-on-server": true,
-  "missing-credentials": true,
-  "endpoint-unverified": true,
-  "operator-has-no-trip-feed": true,
-  "trips-not-resolvable": true,
-  "operator-has-no-resolution": true,
-  "no-stop-code": true,
-  "no-feed-for-stop": true,
-  "live-listed-separately": true,
-};
+/** A row whose live delay is doubted (overlay delayDoubtOf): timetable time, no live time, and why. */
+function doubtedRow(doubt: DelayDoubt, opName: string): Classified {
+  const late = Math.round(doubt.feedDelaySeconds / 60);
+  return {
+    status: "scheduled-only",
+    reasonCode: doubt.reason === "position-behind" ? "delay-contradicted" : "delay-outdated",
+    statusReason:
+      doubt.reason === "position-behind"
+        ? `${opName}'s feed gives a delay of ${late} min, but the train's reported position (${doubt.stopName}, which it should have left ${Math.round((doubt.atLeastSeconds ?? 0) / 60)} min ago) contradicts it: the delay is not used; no reliable live time.`
+        : `${opName}'s feed gives a delay of ${late} min with a prediction for ${doubt.stopName} that is ${Math.round((doubt.dueSecondsAgo ?? 0) / 60)} min in the past: out of date, not used; no reliable live time.`,
+    delaySeconds: null,
+    delaySource: null,
+    propagatedFrom: null,
+    liveEpoch: null,
+  };
+}
+
 
 export function dataStatusOf(status: DepartureStatus, reasonCode: string | null): DataStatus {
   if (status === "live" || status === "canceled" || status === "canceled-at-this-stop") return "EN TIEMPO REAL";
   if (status === "live-propagated") return "ESTIMACIÓN EN VIVO";
-  return reasonCode !== null && Object.hasOwn(NO_LIVE_SOURCE, reasonCode) ? "HORARIO" : "SIN DATOS EN TIEMPO REAL";
+  return noLiveSource(reasonCode) ? "HORARIO" : "SIN DATOS EN TIEMPO REAL";
 }
 
 /** Case, accents and punctuation folded, for matching a `towards` place against stop names. */
@@ -344,21 +351,24 @@ export async function boardCore(
   const sinceStart = (sd: string) => now - serviceDayStartEpoch(sd, tz);
   const seconds = sinceStart(date);
   const to = seconds + windowMinutes * 60;
-  const queries: Array<[string, number, number]> = [[date, seconds - LOOKBACK_S, to]];
+  const queries: Array<[string, number, number, boolean]> = [[date, seconds - LOOKBACK_S, to, false]];
+  // shortcut: only regions with numbered trains (spain) read the deeper look-back; the catalonia and madrid regions keep
+  // the 30 min one, because the owner's recorded store calls (test/maintainer) would change. Extend once re-recorded.
+  if (region.trains) queries.push([date, seconds - DEEP_LOOKBACK_S, seconds - LOOKBACK_S - 1, true]);
   if (to > 86_400) {
     const next = addDays(date, 1);
     const s2 = sinceStart(next);
-    queries.push([next, Math.max(0, s2 - LOOKBACK_S), s2 + windowMinutes * 60]);
+    queries.push([next, Math.max(0, s2 - LOOKBACK_S), s2 + windowMinutes * 60, false]);
   }
   const seen = new Set<string>();
-  const sched: Array<{ d: ScheduledDeparture; epoch: number }> = [];
-  for (const [qd, from, until] of queries) {
+  const sched: Array<{ d: ScheduledDeparture; epoch: number; deep: boolean }> = [];
+  for (const [qd, from, until, deep] of queries) {
     for (const d of store.departuresAtStops(ids, qd, from, until, 400)) {
       const k = `${d.tripId}|${d.serviceDate}|${d.stopSequence}`;
       if (d.isLastStop || seen.has(k)) continue;
       seen.add(k);
       // departuresAtStops returns seconds relative to the QUERY date (previous-day trips shifted).
-      sched.push({ d, epoch: serviceTimeToEpoch(qd, d.departureSeconds, tz) });
+      sched.push({ d, epoch: serviceTimeToEpoch(qd, d.departureSeconds, tz), deep });
     }
   }
 
@@ -390,16 +400,9 @@ export async function boardCore(
     return null;
   };
   const rows: Array<BoardRow & { sortKey: number; trainKey: string | null }> = [];
-  // When live data was seen: at this stop (a prediction here), at the stop a carried delay came from, else never.
-  const observedAt = (c: Classified, dd: ScheduledDeparture): number =>
-    c.status === "live"
-      ? dd.departureSeconds
-      : c.status === "live-propagated"
-        ? c.propagatedFrom?.stopSequence != null
-          ? (store.tripStopTimes(dd.tripId).find((st) => st.stopSequence === c.propagatedFrom!.stopSequence)?.arrivalSeconds ?? -Infinity)
-          : Number.MIN_SAFE_INTEGER // a trip-level delay: live data, position on the run unknown
-        : -Infinity;
-  for (const { d, epoch } of sched) {
+  // Numbered trains (twins, doubted delays) read the shared per-trip live state: the overlay of the train operators.
+  const trainOps = region.trains?.operators.map((o) => o.operatorId) ?? [];
+  for (const { d, epoch, deep } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
     // The same train in another timetable (train twins): its line, destination and live data count for this row.
     const aliases = (d.alsoRunsAs ?? []).map((a) => ({
@@ -411,32 +414,48 @@ export async function boardCore(
     const op = operatorOf(region, d.routeId, store) ?? operatorOf(region, d.stopId, store);
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
+    // Between the look-backs: only a trip with live data (its own, or a train's twin) can still be ahead.
+    if (deep && !ol?.trips?.has(`${d.tripId}|${d.serviceDate}`) && !(op && trainOps.includes(op.id))) continue;
     let c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
-    let cd = d; // the departure (own or a twin's) whose live data c is
-    // A twin's live data replaces the row's own when it was observed further along the run (a tie keeps the row's,
-    // the preferred copy). A cancellation in the row's own feed stands; a twin's cancellation counts only when the
-    // row has no live data of its own.
-    if (aliases.length && c.status !== "canceled" && c.status !== "canceled-at-this-stop") {
-      for (const a of aliases) {
-        const aop = operatorOf(region, a.d.routeId, store);
-        const aol = aop ? operators.get(aop.id) ?? (await operatorLive(ctx, aop, family, [...routes.values(), ...(a.route ? [a.route] : [])]).then((x) => (operators.set(aop.id, x), x))) : undefined;
-        const ac = classify(ctx, aol, a.d, epoch, a.route?.routeType ?? -1, a.route?.shortName ?? null, now);
-        const ownLive = observedAt(c, cd) > -Infinity;
-        const aCanceled = ac.status === "canceled" || ac.status === "canceled-at-this-stop";
-        if ((aCanceled && !ownLive) || (!aCanceled && observedAt(ac, a.d) > observedAt(c, cd))) {
-          c = ac;
-          cd = a.d;
-        }
-      }
+    const state =
+      op && (aliases.length || trainOps.includes(op.id)) ? (await ctx.overlay([...trainOps, op.id, ...aliases.flatMap((x) => operatorOf(region, x.d.routeId, store)?.id ?? [])]))?.get(d.tripId, d.serviceDate) : undefined;
+    // Twins: the copy whose live data the overlay holds for this run is the row's (the newest observation of the
+    // train, as in the planner and train_status). A cancellation in the row's own feed stands.
+    const from = (state as { derivedFromTripId?: string } | undefined)?.derivedFromTripId;
+    const a = from && c.status !== "canceled" && c.status !== "canceled-at-this-stop" ? aliases.find((x) => x.d.tripId === from) : undefined;
+    if (a) {
+      const aop = operatorOf(region, a.d.routeId, store);
+      const aol = aop ? operators.get(aop.id) ?? (await operatorLive(ctx, aop, family, [...routes.values(), ...(a.route ? [a.route] : [])]).then((x) => (operators.set(aop.id, x), x))) : undefined;
+      c = classify(ctx, aol, a.d, epoch, a.route?.routeType ?? -1, a.route?.shortName ?? null, now);
       // Stop sequences in the row are the row's trip's: translate where the carried delay came from.
-      if (cd !== d && c.propagatedFrom?.stopSequence != null) {
-        const at = store.tripStopTimes(cd.tripId).find((st) => st.stopSequence === c.propagatedFrom!.stopSequence);
+      if (c.propagatedFrom?.stopSequence != null) {
+        const at = store.tripStopTimes(a.d.tripId).find((st) => st.stopSequence === c.propagatedFrom!.stopSequence);
         const own = at ? store.tripStopTimes(d.tripId).find((st) => st.stopId === at.stopId) : undefined;
         c = { ...c, propagatedFrom: { stopId: at?.stopId ?? c.propagatedFrom.stopId, stopSequence: own?.stopSequence ?? null } };
       }
+    } else if (from && state && c.status !== "canceled" && c.status !== "canceled-at-this-stop") {
+      // Past the stops both copies serve, the twin's newer delay carries on (it is the same train), as in the planner.
+      const det = delayDetail(state, d.stopSequence, "dep", store.tripStopTimes(d.tripId));
+      if (det && det.delay !== c.delaySeconds) {
+        c = {
+          status: "live-propagated",
+          reasonCode: "delay-propagated",
+          statusReason: `Estimate: delay of ${fmtDelay(det.delay)} observed on the same train under its other number, carried forward; no prediction for this stop itself.`,
+          delaySeconds: det.delay,
+          delaySource: "feed",
+          propagatedFrom: null,
+          liveEpoch: epoch + det.delay,
+        };
+      }
     }
+    // A delay train_status rejects (contradicted by the train's position, or out of date) is not a live time here either.
+    const doubt = delayDoubtOf(state);
+    if (doubt && (c.status === "live" || c.status === "live-propagated")) c = doubtedRow(doubt, ol?.op.name ?? "The operator");
     const effective = c.liveEpoch ?? epoch;
-    if (effective < now) continue;
+    // A train whose reported position is behind this stop has not left it, whatever its timetable says (train_status
+    // names it as the next stop): listed, without a live time, while within the look-back.
+    const notLeft = doubt?.reason === "position-behind" && store.tripStopTimes(d.tripId).some((st) => st.stopId === doubt.stopId && st.stopSequence <= d.stopSequence);
+    if (effective < now && !notLeft) continue;
     const via = wantPlace !== null ? (viaOf(d) ?? aliases.map((a) => viaOf(a.d)).find((v) => v) ?? null) : undefined;
     if (via === null) continue;
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);

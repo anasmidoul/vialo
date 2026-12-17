@@ -12,6 +12,7 @@
  */
 import type { OperatorConfig, RegionConfig, TrainOperatorConfig } from "../config/types.js";
 import { serviceTimeToEpoch, toLocal } from "../core/time.js";
+import { freshness, noLiveSource, tripUpdateTooOld, type OverlayBuildOptions } from "../realtime/overlay.js";
 import type { RtSnapshot, RtTripUpdate, RtVehiclePosition } from "../realtime/types.js";
 import { operatorOf } from "../regions/operator-of.js";
 import type { RouteRow, StaticStore, StopTimeRow, TripRow } from "../store/types.js";
@@ -125,7 +126,12 @@ export function trainVariants(region: RegionConfig, store: StaticStore, opId: st
 }
 
 /** Collect live entries per train. */
-export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = false): { accs: Map<string, Acc>; unmatched: Map<string, { tu: number; vp: number }> } {
+export function collectLive(
+  store: StaticStore,
+  inputs: OperatorLive[],
+  twins = false,
+  fresh: OverlayBuildOptions = {},
+): { accs: Map<string, Acc>; unmatched: Map<string, { tu: number; vp: number }> } {
   const accs = new Map<string, Acc>();
   const unmatched = new Map<string, { tu: number; vp: number }>();
   const acc = (live: OperatorLive, number: string, date: string): Acc => {
@@ -138,7 +144,10 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
     const um = { tu: 0, vp: 0 };
     unmatched.set(live.op.id, um);
     if (live.tu?.coverage === "live") {
+      const staleAfter = fresh.staleAfter?.(live.tu.feedId);
       for (const tu of live.tu.items) {
+        // A trip's own update older than its feed's threshold is not live (as on boards and in the planner).
+        if (tripUpdateTooOld(tu, staleAfter, fresh.now)) continue;
         const trip = tu.tripId ? store.getTrip(tu.tripId) : undefined;
         if (!trip?.shortName || !tu.startDate) {
           um.tu++;
@@ -168,7 +177,10 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
     if (vpUsable) {
       // A position names the same run as the trip update for that trip id (whose day may have been corrected, see
       // normalize.ts dayShift): one train, not two.
-      const runDay = new Map((live.tu?.coverage === "live" ? live.tu.items : []).flatMap((u) => (u.tripId && u.startDate ? [[u.tripId, u.startDate] as const] : [])));
+      // Keyed by static and feed trip id: a run moved to the previous day may also have moved to that day's trip.
+      const runDay = new Map(
+        (live.tu?.coverage === "live" ? live.tu.items : []).flatMap((u) => (u.tripId && u.startDate ? [[u.tripId, u.startDate] as const, ...(u.rtTripId ? [[`rt:${u.rtTripId}`, u.startDate] as const] : [])] : [])),
+      );
       for (const v of live.vp!.items) {
         if (v.lat === null || v.lon === null) continue;
         const trip = v.tripId ? store.getTrip(v.tripId) : undefined;
@@ -176,7 +188,7 @@ export function collectLive(store: StaticStore, inputs: OperatorLive[], twins = 
           um.vp++;
           continue;
         }
-        const a = acc(live, trip.shortName, runDay.get(trip.tripId) ?? v.startDate);
+        const a = acc(live, trip.shortName, runDay.get(trip.tripId) ?? runDay.get(`rt:${v.rtTripId}`) ?? v.startDate);
         a.tripIds.add(trip.tripId);
         a.vps.push(v);
       }
@@ -326,7 +338,9 @@ export function makeView(
   }
   // A leftover entry after the final arrival (+grace) says nothing live about the train.
   const delay = conflict || state === "finished" ? null : feedDelay;
-  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
+  // A feed that is configured but not usable now (stale, failed, unresolvable) is NO LIVE DATA, as on stop_board.
+  const feedDown = !!live.tu && live.tu.coverage !== "live" && !noLiveSource(live.tu.note.reason);
+  const delayLabel: TrainLabel = delay !== null ? "LIVE" : tuLive || feedDown || twins.some((t) => t.live.tu?.coverage === "live") ? "NO LIVE DATA" : "SCHEDULED";
   const etaLabel: TrainLabel = delay !== null ? "LIVE ESTIMATE" : delayLabel;
   const nextStop =
     (state === "running" || state === "not-started") && nextIdx >= 0
@@ -558,8 +572,8 @@ export function buildTrains(
   nowEpoch: number,
   inputs: OperatorLive[],
   opts: ViewOptions = { includeStops: false },
-): { trains: TrainView[]; feeds: TrainFeedStatus[] } {
-  const { accs, unmatched } = collectLive(store, inputs, region.staticFeeds.some((f) => f.trainIdentity));
+): { trains: TrainView[]; feeds: TrainFeedStatus[]; doubts: DelayDoubts } {
+  const { accs, unmatched } = collectLive(store, inputs, region.staticFeeds.some((f) => f.trainIdentity), freshness(region, nowEpoch));
   const trains: TrainView[] = [];
   const leftovers = new Map<string, number>();
   for (const a of accs.values()) {
@@ -572,6 +586,7 @@ export function buildTrains(
     trains.push(v);
   }
   dropTwinViews(store, trains);
+  const doubts = delayDoubtsOf(store, trains);
   trains.sort((x, y) => (x.trainNumber < y.trainNumber ? -1 : x.trainNumber > y.trainNumber ? 1 : x.serviceDate < y.serviceDate ? -1 : 1));
   const feeds: TrainFeedStatus[] = inputs.map((l) => ({
     operatorId: l.op.id,
@@ -583,5 +598,25 @@ export function buildTrains(
     unmatchedVehiclePositions: unmatched.get(l.op.id)?.vp ?? 0,
     leftoverEntries: leftovers.get(l.op.id) ?? 0,
   }));
-  return { trains, feeds };
+  return { trains, feeds, doubts };
+}
+
+/** Trips (tripId|serviceDate) whose live delay train_status does not use, with why (TrainView.delayConflict). */
+export type DelayDoubts = ReadonlyMap<string, NonNullable<TrainView["delayConflict"]>>;
+
+/**
+ * The trips of every train train_status shows with a contradicted delay, and its twins' trips (one physical train,
+ * one verdict). Boards and the planner leave those delays out (realtime/overlay.ts withDelayDoubts), so no tool
+ * shows a delay train_status rejects.
+ */
+function delayDoubtsOf(store: StaticStore, views: TrainView[]): DelayDoubts {
+  const out = new Map<string, NonNullable<TrainView["delayConflict"]>>();
+  for (const v of views) {
+    if (!v.delayConflict) continue;
+    for (const x of v.variants) {
+      out.set(`${x.tripId}|${v.serviceDate}`, v.delayConflict);
+      for (const w of store.trainTwins?.(x.tripId) ?? []) out.set(`${w.tripId}|${v.serviceDate}`, v.delayConflict);
+    }
+  }
+  return out;
 }

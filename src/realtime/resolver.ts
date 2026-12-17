@@ -167,6 +167,28 @@ export class EntityResolver {
     return { ok: false, reason: "start-date-ambiguous" };
   }
 
+  /**
+   * The resolved run moved to another service day (a published delay of about ±1 day, normalize.ts): the same
+   * trip when it runs that day, else the same numbered train's trip that runs that day on the same route and stops
+   * (calendars with one service id per day, e.g. Renfe Cercanías 2049X22132C1 on the 16th, 2050J22132C1 on the
+   * 17th); null when there is not exactly one.
+   */
+  sameRunOn(trip: TripRow, date: string): TripRow | null {
+    if (this.store.isServiceActive(trip.serviceId, date)) return trip;
+    if (!trip.shortName || !this.store.tripsByShortName) return null;
+    const pattern = (id: string) => this.stopTimes(id).map((s) => s.stopId).join(">");
+    const own = pattern(trip.tripId);
+    const hits = this.store
+      .tripsByShortName(trip.shortName)
+      .filter((t) => t.routeId === trip.routeId && this.store.isServiceActive(t.serviceId, date) && pattern(t.tripId) === own);
+    return hits.length === 1 ? hits[0]! : null;
+  }
+
+  /** How far (s) `refEpoch` is from the trip's scheduled run on `date` (0 while it runs). */
+  runDistance(stopTimes: StopTimeRow[], date: string, refEpoch: number): number {
+    return this.distanceToSchedule(stopTimes, date, refEpoch, []) ?? Infinity;
+  }
+
   private distanceToSchedule(stopTimes: StopTimeRow[], date: string, refEpoch: number, hints: TimeHint[]): number | null {
     if (stopTimes.length === 0) return null;
     for (const h of hints) {

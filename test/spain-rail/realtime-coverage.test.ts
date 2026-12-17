@@ -204,7 +204,7 @@ describe("train_status on the recording: skipped stops, contradicting data, canc
   });
 });
 describe("a published delay of about minus one day is a service-day mix-up (SYNTHETIC, the 2026-12-17 00:04 pattern)", () => {
-  it("the update moves to the previous day with the delay that remains; ordinary delays are untouched", async () => {
+  it("the delay that remains is kept; the day stays when the named trip's own run is the one under way (no double move); ordinary delays are untouched", async () => {
     const URL = "https://gtfsrt.renfe.com/trip_updates.pb";
     const ts = SPAIN_RAIL_FETCHED_AT / 1000 - 5;
     const bytes = {
@@ -218,7 +218,9 @@ describe("a published delay of about minus one day is a service-day mix-up (SYNT
     };
     const s = await (await service(bytes, { ms: SPAIN_RAIL_FETCHED_AT })).tripUpdates("renfe-rodalies");
     const [a, b] = s.items;
-    expect([a!.startDate, a!.tripDelay, a!.stopTimeUpdates[0]!.arrivalDelay]).toEqual(["20261215", 300, 300]);
+    // 5149X25448R2 runs only on the 16th and is under way at 17:40: that run is the one 5 min late. (A trip id of the
+    // next day naming a train still on today's run moves to today's trip: test/spain-rail/consistency.test.ts.)
+    expect([a!.startDate, a!.tripDelay, a!.stopTimeUpdates[0]!.arrivalDelay]).toEqual(["20261216", 300, 300]);
     expect([b!.startDate, b!.tripDelay]).toEqual(["20261216", 10200]);
     expect(s.resolution!.unresolvedReasons["delay-day-shifted"]).toBe(1);
   });

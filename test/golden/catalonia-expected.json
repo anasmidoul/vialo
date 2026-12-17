@@ -8,6 +8,94 @@
     "alerts:near-plcat": {
       "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
       "ifChanged": true
+    },
+    "plan:AMB_000079>ROD_71801": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:AMB_000079>ROD_71801@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:FGC_SC>ROD_71801": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:FGC_SC>ROD_71801@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71400>ROD_71801@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>REG_79300": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>REG_79300@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>ROD_71701": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>ROD_71701@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>ROD_72400": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>ROD_72400@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>ROD_79300": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71801>ROD_79300@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71802>ROD_78704": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_71802>ROD_78704@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_77109>ROD_78805": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_77109>ROD_78805@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_79500>ROD_71500": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:ROD_79500>ROD_71500@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:coords": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:max-alt": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:riders": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
     }
   }
 }

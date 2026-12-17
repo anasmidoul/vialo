@@ -23,6 +23,7 @@
  * with live state are re-sorted (k log k) and merged back in one linear pass.
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
+import { tripDelayOf } from "../realtime/overlay.js";
 import type { ConnectionBatch, ConnectionWindowOptions, StaticStore, StopTimeRow } from "../store/types.js";
 
 /** Bit flags on RoutingConnections.rtFlags. */
@@ -75,14 +76,17 @@ export function lowerBound(depTime: Int32Array, length: number, t: number): numb
  *  - "other-side": the feed published only the OTHER side for this stop (e.g. Renfe's arrival-only
  *    updates used for the departure) — an estimate;
  *  - "carried-forward": no entry for this stop; the delay of an earlier stop is assumed to persist
- *    — an estimate.
+ *    — an estimate;
+ *  - "trip-level": no stop entry at or before this stop; the trip-level delay (TripUpdate.delay) is
+ *    applied to the timetable — an estimate.
  */
-export type DelayBasis = "exact" | "other-side" | "carried-forward";
+export type DelayBasis = "exact" | "other-side" | "carried-forward" | "trip-level";
 
 /** Rider-facing reason codes for estimated predictions. */
 export const ESTIMATE_REASON: Record<Exclude<DelayBasis, "exact">, string> = {
   "other-side": "other-side-delay-applied",
   "carried-forward": "carried-forward-from-earlier-stop",
+  "trip-level": "trip-level-delay-applied",
 };
 
 /**
@@ -109,7 +113,8 @@ export function delayDetail(
     const d = e.departureDelay ?? e.arrivalDelay;
     if (d !== null) return { delay: rows ? boundedCarry(state, i, d, seq, side, rows) : d, basis: "carried-forward" };
   }
-  return null;
+  const trip = tripDelayOf(state);
+  return trip !== null ? { delay: trip, basis: "trip-level" } : null;
 }
 
 /**

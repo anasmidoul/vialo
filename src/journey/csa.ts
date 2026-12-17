@@ -27,7 +27,7 @@
 import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig, StaticFeedConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
-import { platformChangedAt } from "../realtime/overlay.js";
+import { delayDoubtOf, doubtDetail, overlayInputs, platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
 import type { ConnectionBatch, ConnectionLayer, ConnectionWindowOptions, Footpath, StaticStore } from "../store/types.js";
@@ -711,7 +711,7 @@ export class CsaPlanner implements JourneyPlanner {
         const published = this.store.footpathsFrom(part.from).some((f) => f.toStop === part.to && f.published);
         pushWalk(rides === 0 ? "access" : "transfer", stopEnd(part.from), stopEnd(part.to), part.seconds, published ? "published" : "estimated");
       } else {
-        const leg = this.transitLeg(part.enter, part.exit, req.date, conns, applyRealtime);
+        const leg = this.transitLeg(part.enter, part.exit, req.date, conns, applyRealtime ? (req.overlay ?? null) : null);
         legs.push(leg);
         clock = conns.arrTime[part.exit]!;
         rides++;
@@ -743,7 +743,8 @@ export class CsaPlanner implements JourneyPlanner {
     };
   }
 
-  private transitLeg(enter: number, exit: number, date: string, conns: RoutingConnections, applyRealtime: boolean): TransitLeg {
+  private transitLeg(enter: number, exit: number, date: string, conns: RoutingConnections, overlay: RealtimeOverlay | null): TransitLeg {
+    const applyRealtime = overlay !== null;
     const tz = this.region.timezone;
     const t = conns.trip[enter]!;
     const tripId = this.store.tripIdOf(t);
@@ -775,17 +776,43 @@ export class CsaPlanner implements JourneyPlanner {
     } else if (!live) {
       const noFeed = noTripFeedReason(this.region, operatorId);
       const opReason = this.region.operators.find((o) => o.id === operatorId)?.noRealtimeReason ?? null;
+      // The operator's feed itself was not usable (stale, failed, offline…): its reason, as check_journey_disruptions gives it.
+      const feed = noFeed === null ? overlayInputs(overlay).find((o) => o.operatorId === operatorId && o.coverage !== "live") : undefined;
+      realtime = feed
+        ? {
+            status: "scheduled-only",
+            reason: feed.reason ?? "operator-scheduled-only",
+            detail: `Live data from ${operatorId} is not usable${feed.reason ? ` (${feed.reason})` : ""}${feed.detail ? `: ${feed.detail}` : ""}; times are scheduled only.`,
+            feedId: null,
+            feedTimestamp: null,
+            departureEstimate: null,
+            arrivalEstimate: null,
+          }
+        : {
+            status: "scheduled-only",
+            reason: noFeed !== null ? "operator-has-no-trip-feed" : "trip-absent-from-overlay",
+            detail: opReason ?? noFeed ?? "No live data for this trip; times are scheduled, not a confirmation that it is on time.",
+            feedId: null,
+            feedTimestamp: null,
+            departureEstimate: null,
+            arrivalEstimate: null,
+          };
+    } else if (live.canceled) {
+      realtime = { status: "canceled", reason: "trip-canceled", detail: "The operator reports this trip as canceled.", feedId: live.feedId, feedTimestamp: live.feedTimestamp, departureEstimate: null, arrivalEstimate: null };
+    } else if (!depPred && !arrPred) {
+      // Live data for the trip, none for this leg (or its delay is rejected): scheduled, as check_journey_disruptions says.
+      const doubt = delayDoubtOf(live);
       realtime = {
         status: "scheduled-only",
-        reason: noFeed !== null ? "operator-has-no-trip-feed" : "trip-absent-from-overlay",
-        detail: opReason ?? noFeed ?? "No live data for this trip; times are scheduled, not a confirmation that it is on time.",
-        feedId: null,
-        feedTimestamp: null,
+        reason: doubt ? "live-delay-contradicted" : "no-prediction-for-leg-stops",
+        detail: doubt ? doubtDetail(doubt) : "The trip is in the live feed, but with no prediction for this leg's stops; times are scheduled.",
+        feedId: live.feedId,
+        feedTimestamp: live.feedTimestamp,
         departureEstimate: null,
         arrivalEstimate: null,
       };
-    } else if (live.canceled) {
-      realtime = { status: "canceled", reason: "trip-canceled", detail: "The operator reports this trip as canceled.", feedId: live.feedId, feedTimestamp: live.feedTimestamp, departureEstimate: null, arrivalEstimate: null };
+      const changed = platformChanges(live, fromSeq, toSeq);
+      if (changed.length) realtime.platformChanged = changed;
     } else {
       const est = (pred: boolean, seq: number, side: "dep" | "arr") => {
         const b = pred ? delayDetail(live, seq, side)?.basis : undefined;
@@ -845,6 +872,7 @@ export class CsaPlanner implements JourneyPlanner {
 
 const ESTIMATE_TEXT: Record<string, string> = {
   "carried-forward-from-earlier-stop": "the delay reported at an earlier stop is assumed to persist",
+  "trip-level-delay-applied": "the feed's trip-level delay is applied to the timetable",
   "other-side-delay-applied": "the feed gave only the other (arrival/departure) delay for this stop",
 };
 

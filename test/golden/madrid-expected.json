@@ -37,6 +37,54 @@
     },
     "plan:q:Moncloa>Getafe": {
       "reason": "a stop id whose lines belong to several operators lists each operator's lines (shared code, resolve_stop): a shared CRTM stop read 'Autobuses urbanos de otros municipios (CRTM): 2, 3A, 4, 6, 428, 447…', putting interurban lines under the urban operator; operatorStops entries gain an additive lineGroups field"
+    },
+    "plan:EMT_49>REN_18000": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:EMT_49>REN_18000@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_10000>REN_98305": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_10000>REN_98305@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_18000>REN_70103": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_18000>REN_70103@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_18101>REN_37002": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_18101>REN_37002@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_35600>REN_18002": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:REN_35600>REN_18002@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:par_8_5708>REN_35002": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "plan:par_8_5708>REN_35002@0800": {
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "ifChanged": true
     }
   }
 }
