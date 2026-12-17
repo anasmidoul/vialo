@@ -164,6 +164,13 @@ export class SqliteStore implements StaticStore {
   private aliasTrips: Uint8Array | null = null;
   /** service_idx → [first, last] connection departure (seconds of its service day), area mask, national (0/1). */
   private spans: Map<number, [number, number, number, number]> | null = null;
+  /**
+   * Per-store memos filled on demand: a plan with live data looks up the id of every trip in its window (74 k on a long
+   * spain search) and the footpaths of every stop it reaches, and the next plans read mostly the same ones. Full, they
+   * hold every trip id (about 40 MB of heap on the spain store) and every footpath (about 25 MB).
+   */
+  private readonly tripIds: Array<string | undefined> = [];
+  private readonly footpathMemo: Array<readonly Footpath[] | undefined> = [];
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -531,9 +538,11 @@ export class SqliteStore implements StaticStore {
   }
 
   tripIdOf(index: number): string {
+    const memo = this.tripIds[index];
+    if (memo !== undefined) return memo;
     const r = this.stmts.tripIdByIdx.get(index) as { trip_id: string } | undefined;
     if (!r) throw new RangeError(`No trip with index ${index}`);
-    return r.trip_id;
+    return (this.tripIds[index] = r.trip_id);
   }
 
   tripIndexOf(tripId: string): number | undefined {
@@ -649,12 +658,14 @@ export class SqliteStore implements StaticStore {
     return batch;
   }
 
-  footpathsFrom(stopIndex: number): Footpath[] {
-    return (this.stmts.footpaths.all(stopIndex) as Array<{ to_idx: number; seconds: number; published: number }>).map((r) => ({
-      toStop: r.to_idx,
-      seconds: r.seconds,
-      published: r.published === 1,
-    }));
+  footpathsFrom(stopIndex: number): readonly Footpath[] {
+    let f = this.footpathMemo[stopIndex];
+    if (!f) {
+      const rows = this.stmts.footpaths.all(stopIndex) as Array<{ to_idx: number; seconds: number; published: number }>;
+      f = Object.freeze(rows.map((r) => Object.freeze({ toStop: r.to_idx, seconds: r.seconds, published: r.published === 1 })));
+      this.footpathMemo[stopIndex] = f;
+    }
+    return f;
   }
 
   feedServiceRanges(): FeedServiceRange[] {

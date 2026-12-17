@@ -198,7 +198,7 @@ export function scanRounds(
   departSeconds: number,
   minTransfer: number | ((trip: number) => number),
   maxRounds: number,
-  footpaths: (stop: number) => Footpath[],
+  footpaths: (stop: number) => readonly Footpath[],
   /** Latest departure from the origin (boarding time minus the walk to it); none = any. */
   leaveOriginBy?: number,
 ): ScanResult {
@@ -466,12 +466,7 @@ export class CsaPlanner implements JourneyPlanner {
 
     let tripCount = 0;
     for (let i = 0; i < conns.length; i++) if (conns.trip[i]! >= tripCount) tripCount = conns.trip[i]! + 1;
-    const fpCache = new Map<number, Footpath[]>();
-    const footpaths = (s: number): Footpath[] => {
-      let f = fpCache.get(s);
-      if (!f) fpCache.set(s, (f = this.store.footpathsFrom(s)));
-      return f;
-    };
+    const footpaths = (s: number) => this.store.footpathsFrom(s);
 
     const maxAlt = Math.max(1, req.maxAlternatives ?? DEFAULT_ALTERNATIVES);
     const maxRounds = cfg.maxTransfers + 1;

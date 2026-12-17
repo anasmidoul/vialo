@@ -278,7 +278,7 @@ export interface StaticStore {
    */
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: ConnectionWindowOptions): ConnectionBatch;
   /** Walking links from a stop index (precomputed at ingest). */
-  footpathsFrom(stopIndex: number): Footpath[];
+  footpathsFrom(stopIndex: number): readonly Footpath[];
 
   // --- fares ---
   fareTables(): FareTables;
