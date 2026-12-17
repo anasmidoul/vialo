@@ -259,6 +259,29 @@ Not in the product yet: answers do not name a stop's town and a town name does n
 source for municipality names (INE's list; reuse allowed with attribution), which is a decision still open. The
 measurement and its per-municipality detail are kept outside the repository.
 
+### Town names for stops (prepared, not wired; 2026-12-17)
+
+CRTM stop names carry no town, so "Soto del Real" or a bus stop in a given town cannot be searched (F25).
+`src/regions/madrid-towns.ts` joins CRTM's open ArcGIS stop layers (M8_Red, M9_Red: a municipality code per stop) with
+INE's municipality list (`26codmun.xlsx`, reference date 1 January 2026) into `stop-towns.csv` (stop id, INE code,
+town). It is tested on an invented workbook only. Run locally on 2026-12-17, it gave a town to 8,319 of the 8,399
+interurban and urban bus stops in the store (99.0%); the 80 others are not in the ArcGIS layers. No code was missing
+from INE's list. The output is kept outside the repository.
+
+**Not published until the licence is settled.** INE allows reuse, commercial included, with attribution ("Fuente:
+Sitio web del INE: www.ine.es", plus the date of the data). Its site footer names CC BY-SA 4.0 but links to CC BY 4.0,
+which matters for share-alike. The maintainer decides; see `docs/madrid-next-tasks.md`.
+
+**Wiring, once allowed (one PR, Madrid only):**
+
+1. Run the generator in `scripts/vercel-build.sh` next to the Metro stations step, with the xlsx downloaded at build
+   time. Fail the build if fewer than 95% of stops get a town.
+2. At ingest, add the town to each stop's search text (`stopNameVocabulary`), so "Soto del Real" finds its stops.
+   Store the town in a `stop_towns` table, which bumps `SCHEMA_VERSION`.
+3. In `resolve_stop` candidates and board headers, show "STOP NAME (Town)" for Madrid.
+4. Credit INE in `attribution` with its wording and date.
+5. Test with invented towns, and re-run the F25 searches.
+
 ### Zero-duration hops
 
 | Feed | Hops with arrival = previous departure | Trips with one |
