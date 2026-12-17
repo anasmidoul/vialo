@@ -461,6 +461,7 @@ class StoreBuilder {
     const routeIdx = new Map<string, number>();
     const dupLabel = feed.duplicateTrips ? new RegExp(feed.duplicateTrips.lineLabel) : null;
     const routeLabels = new Map<number, string>();
+    const aliases = new Map(Object.entries(feed.duplicateTrips?.labelAliases ?? {}));
     const insRoute = db.prepare(
       "INSERT OR IGNORE INTO routes (route_idx, route_id, agency_id, short_name, long_name, route_type, color, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
@@ -481,7 +482,8 @@ class StoreBuilder {
       }
       this.nextRouteIdx++;
       routeIdx.set(id, idx);
-      const label = dupLabel ? lineLabelKey(dupLabel.exec(r.opt("route_short_name") ?? "")?.[1]) : "";
+      const own = dupLabel?.exec(r.opt("route_short_name") ?? "")?.[1];
+      const label = own ? lineLabelKey(aliases.get(own) ?? own) : "";
       if (label) routeLabels.set(idx, label);
       c.routesKept++;
     }
