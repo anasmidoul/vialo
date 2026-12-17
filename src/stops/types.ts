@@ -182,6 +182,18 @@ export interface BoardRow {
   nominalTime?: true;
   /** (additive) Only with a `towards` filter: the later stop of this trip that matched it, with its scheduled time. */
   via?: { stopId: string; name: string; scheduledLocal: string };
+  /**
+   * (additive) Only when the feed's timetable repair (store/repair.ts) touched this run here. "impossible-hop-ahead":
+   * the published times from `from` to `to` further on are impossible, so journeys are not planned across them.
+   * "call-excluded": this stop's published time or position does not fit the run, so journeys are not planned from
+   * or to it. The departure time shown is the published one either way.
+   */
+  timetableRepair?: {
+    kind: "impossible-hop-ahead" | "call-excluded";
+    from: { stopId: string; name: string; scheduledLocal: string | null };
+    to: { stopId: string; name: string; scheduledLocal: string | null } | null;
+    km: number | null;
+  };
 }
 
 export interface LiveStopArrival {

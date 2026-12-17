@@ -398,6 +398,7 @@ export async function boardCore(
     const interp = d.timeInterpolated === true;
     const trip = store.getTrip(d.tripId);
     const nominal = region.staticFeeds.find((f) => f.id === trip?.feedId)?.scheduleKind === "headway-band";
+    const repair = boardRepair(store, d);
     rows.push({
       operatorId: op?.id ?? null,
       routeId: d.routeId,
@@ -430,6 +431,7 @@ export async function boardCore(
           ? "scheduled (estimated between timetable points)"
           : "scheduled",
       ...(nominal ? { nominalTime: true as const } : {}),
+      ...(repair ? { timetableRepair: repair } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
@@ -754,7 +756,15 @@ export function boardSummary(
   const unchecked = [...new Set(alertFeeds.filter((x) => x.coverage !== "live").map((f) => shortOp(f.name)))];
   if (unchecked.length) parts.push(P.alertsUnchecked(unchecked.join(", ")));
   // A short opening line (with the time the answer is for), the departures, then one closing line.
-  const closing = [...tail, ...status, ...parts].join(" ");
+  const repairs = [...new Map(shown.flatMap((i) => (i.row?.timetableRepair ? [[`${i.line}|${i.row.timetableRepair.kind}|${i.row.timetableRepair.from.stopId}`, i] as const] : []))).values()]
+    .slice(0, 2)
+    .map((i) => {
+      const r = i.row!.timetableRepair!;
+      return r.kind === "call-excluded" || !r.to
+        ? P.callExcluded(i.line) // a cut always has its `to` stop (boardRepair)
+        : P.impossibleHop(i.line, r.from.name, r.from.scheduledLocal ?? "?", r.to.name, r.to.scheduledLocal ?? "?", r.km);
+    });
+  const closing = [...tail, ...status, ...repairs, ...parts].join(" ");
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
     ...(opts.noTimetableOperators?.length ? [P.noTimetable(opts.noTimetableOperators.join(", "))] : []),
@@ -867,4 +877,21 @@ export function accessOnlyOperators(region: StopsDeps["region"], store: StopsDep
     if (op && !serving.has(op.id)) ops.set(op.id, op);
   }
   return [...ops.values()];
+}
+
+/** Published service-day seconds as HH:MM (past-midnight times wrap). */
+const hhmm = (sec: number | null): string | null =>
+  sec === null ? null : `${String(Math.floor(sec / 3600) % 24).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}`;
+
+/** What a board row says about a run its feed's timetable repair touched (store/repair.ts), if anything here. */
+function boardRepair(store: StopsDeps["store"], d: ScheduledDeparture): BoardRow["timetableRepair"] | undefined {
+  const list = d.timetableRepairs;
+  if (!list?.length) return undefined;
+  const stop = (id: string, sec: number | null) => ({ stopId: id, name: store.getStop(id)?.name ?? id, scheduledLocal: hhmm(sec) });
+  const here = list.find((r) => r.kind === "call-excluded" && r.fromStopId === d.stopId);
+  if (here) return { kind: "call-excluded", from: stop(here.fromStopId, here.depSeconds), to: null, km: null };
+  // The part a rider boards here ends before an impossible hop: say where.
+  const ahead = list.find((r) => r.kind === "cut-after" && r.toStopId !== null);
+  if (ahead) return { kind: "impossible-hop-ahead", from: stop(ahead.fromStopId, ahead.depSeconds), to: ahead.toStopId ? stop(ahead.toStopId, ahead.arrSeconds) : null, km: ahead.km };
+  return undefined;
 }

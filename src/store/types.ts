@@ -72,6 +72,23 @@ export interface ScheduledDeparture {
   isLastStop: boolean;
   /** True if the time is an estimate interpolated at ingest, not a published timetable time. */
   timeInterpolated: boolean;
+  /** Set when the feed's timetableRepair split this run (store/repair.ts): what the board should say about it. */
+  timetableRepairs?: TimetableRepair[];
+}
+
+/**
+ * A repair of one run (store/repair.ts). cut-after: the run's published times from fromStopId to toStopId are
+ * impossible (depSeconds → arrSeconds, km straight line) and journeys are not planned past them; cut-before: the
+ * same, seen from the part after the hop; call-excluded: fromStopId's call (arrSeconds/depSeconds as published)
+ * does not fit the run and is out of journey planning. Times are of the trip's service day, unshifted.
+ */
+export interface TimetableRepair {
+  kind: "cut-after" | "cut-before" | "call-excluded";
+  fromStopId: string;
+  toStopId: string | null;
+  depSeconds: number | null;
+  arrSeconds: number | null;
+  km: number | null;
 }
 
 /**

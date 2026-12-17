@@ -81,6 +81,10 @@ export const madrid: RegionConfig = {
       // Checked 2026-12-16: 5,787 trips repeat an earlier one field for field (route, service, headsign, direction, stops, times; only the
       // trip_id differs), so boards listed e.g. two 628 buses at Moncloa at 22:05.
       dropIdenticalTrips: true,
+      // Coverage audit (docs/research/madrid-coverage-audit.md) F14–F16, checked 2026-12-17: most repeated departures are one run
+      // published under two services that both run that day (times within 2 s), and some hops are impossible (e.g. about 31 km in
+      // under 5 minutes). No CRTM real-time feed joins these trip ids, so trips may be narrowed and split (store/repair.ts).
+      timetableRepair: { nearDuplicateSeconds: 2, implausibleHops: { minKm: 3, maxKmh: 150 } },
     },
     {
       id: "crtm-urbanos",
@@ -99,6 +103,7 @@ export const madrid: RegionConfig = {
       filterRationale: null,
       // As crtm-interurbanos: 1,008 repeated trips on 2026-12-16.
       dropIdenticalTrips: true,
+      timetableRepair: { nearDuplicateSeconds: 2, implausibleHops: { minKm: 3, maxKmh: 150 } },
     },
     {
       id: "crtm-metro-ligero",
