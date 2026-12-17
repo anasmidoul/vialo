@@ -97,6 +97,11 @@ export interface TransitLeg {
    * rider must phone the operator in advance ("phone-agency") or tell the driver ("tell-driver") to board / alight.
    */
   onRequest?: { boarding?: OnRequest; alighting?: OnRequest };
+  /**
+   * (additive) Only when true: the live feed matched this train by number to a trip of the previous daily timetable
+   * file (Renfe AV/LD renames trip ids daily; the store is one file behind): its timetable times may have changed.
+   */
+  timetableFromPreviousFile?: true;
 }
 
 export type OnRequest = "phone-agency" | "tell-driver";

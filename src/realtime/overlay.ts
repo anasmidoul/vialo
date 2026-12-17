@@ -63,6 +63,23 @@ export function platformChangedAt(state: TripRealtimeState, stopSequence: number
   return (state as TripRealtimeState & Partial<PlatformChanges>).platformChangedStopSequences?.includes(stopSequence) === true;
 }
 
+/**
+ * (additive) Only when true: the live feed named this trip with an id from a newer daily timetable file than the
+ * store's, and it was matched by train number (RtTripUpdate.matchedBy): the store's times for it come from the
+ * previous file and may have changed. Kept through twins (the trip's own state) and doubts.
+ */
+interface OlderTimetable {
+  timetableFromPreviousFile: true;
+}
+
+/** True when the trip's timetable times come from the previous daily file (see OlderTimetable). */
+export function olderTimetableOf(state: TripRealtimeState | undefined): boolean {
+  return (state as (TripRealtimeState & Partial<OlderTimetable>) | undefined)?.timetableFromPreviousFile === true;
+}
+
+/** Rider-facing note for a trip matched by train number (journeys; boards and train_status word it per language). */
+export const OLDER_TIMETABLE_DETAIL = "Timetable times from the previous daily timetable file (the live feed matched this train by number): they may have changed.";
+
 /** (additive) The trip-level delay (TripUpdate.delay): it holds from the first stop until the first stop entry. */
 interface TripLevel {
   tripDelay: number;
@@ -141,8 +158,9 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[],
       // whatever the order, as on stop boards and in train_status.
       const prev = states.get(key);
       if (prev && !(prev.canceled && !canceled)) continue;
-      const state: TripRealtimeState & PlatformChanges & Partial<TripLevel> = {
+      const state: TripRealtimeState & PlatformChanges & Partial<TripLevel> & Partial<OlderTimetable> = {
         ...(tripDelay !== null ? { tripDelay } : {}),
+        ...(tu.matchedBy === "train-number" ? { timetableFromPreviousFile: true as const } : {}),
         tripId: tu.tripId,
         serviceDate: tu.startDate,
         canceled,

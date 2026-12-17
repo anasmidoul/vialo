@@ -30,7 +30,7 @@
 import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig, StaticFeedConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
-import { delayDoubtOf, doubtDetail, overlayInputs, platformChangedAt } from "../realtime/overlay.js";
+import { delayDoubtOf, doubtDetail, olderTimetableOf, overlayInputs, platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
 import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, planningBits, type ConnectionBatch, type ConnectionLayer, type ConnectionWindowOptions, type Footpath, type StaticStore, type StopTimeRow } from "../store/types.js";
@@ -868,6 +868,7 @@ export class CsaPlanner implements JourneyPlanner {
       arrivalInterpolated: rowAt(toSeq)?.interpolated === true,
       ...onRequestOf(rowAt(fromSeq), rowAt(toSeq)),
       ...(this.region.staticFeeds?.find((f) => f.id === trip.feedId)?.scheduleKind === "headway-band" ? { nominalTime: true as const } : {}),
+      ...(applyRealtime && olderTimetableOf(live) ? { timetableFromPreviousFile: true as const } : {}),
     };
   }
 }

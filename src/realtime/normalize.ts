@@ -194,6 +194,7 @@ export function normalizeTripUpdates(
       vehicleLabel: tu.vehicleLabel,
       platformHint: parsePlatformHint(tu.vehicleLabel, opts.platformPattern ?? null),
       timestamp: tu.timestamp,
+      ...(res.ok && res.matchedBy ? { matchedBy: res.matchedBy } : {}),
     });
   }
   return { items, stats: stats.build() };

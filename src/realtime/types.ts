@@ -66,6 +66,11 @@ export interface RtTripUpdate {
   /** Non-standard platform hint parsed from vehicle labels (e.g. Renfe "PLATF.(6)"), flagged as informal. */
   platformHint: string | null;
   timestamp: number | null;
+  /**
+   * (additive) Only when the feed's trip id is from a newer daily timetable file than the store's and the trip was
+   * matched by train number (ResolutionConfig.datedTripId): the store's times for it come from the previous file.
+   */
+  matchedBy?: "train-number";
 }
 
 export interface LocalizedText {
