@@ -103,6 +103,18 @@ export interface StaticFeedConfig {
    */
   trainIdentity?: { group: string; rank: number };
   /**
+   * The feed republishes services that feeds loaded before it also publish (e.g. a national coach operator's file and a
+   * regional consortium's, for the lines it runs there). A trip of this feed is not loaded when other trips verifiably
+   * are the same bus: bus or coach routes (route_type 3, 200–299, 700–799) of the same line (`lineLabel`, a regex with
+   * one group read from this feed's route_short_name, compared with the other feed's route_short_name: first word,
+   * case-insensitive, an "L"/"L-" before a digit ignored), leaving the trip's first stop within 2 min, calling at every
+   * stop of the trip in the same order (each within 150 m, times within 10 min), letting riders board and alight
+   * wherever this trip does, and running on every day this trip runs from the day before ingestion on. Anything less (a
+   * stop, a day, a boarding or a time the others lack) loads the trip whole. Counted in tripsFiltered, with a warning.
+   * Applied wherever the trip runs, never by area.
+   */
+  duplicateTrips?: { lineLabel: string };
+  /**
    * The feed may be missing (e.g. its only source needs a credential this deployment lacks): when no
    * source is usable, ingestion skips it and records why in the store meta instead of failing.
    */
