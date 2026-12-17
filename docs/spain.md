@@ -262,3 +262,131 @@ settings. It also checks that a Barcelona search reads only the Catalan area.
 - `fareUnavailableByOperator` gives the first listed operator's reason when an itinerary mixes networks without
   fares (Madrid's and Renfe's).
 - No measured coverage baseline for `spain`.
+
+### Stage 7: national planner performance (2026-12-17)
+
+**Problem.** On a Vercel Preview (spain, before ALSA), a long national `plan_journey` billed 5.6–7.0 s of CPU,
+Sants→Girona 2.0–2.3 s, `check_journey_disruptions` 1.8 s. With ALSA, searches ending outside Catalonia and Madrid
+were about 40 % slower.
+
+**Where the time went** (spain store with ALSA, 1,039 MB, 10.3 M connections; `scripts/national-bench.mts`, which
+also lists the time in each store call):
+- **Reading connections**: 60–75 % of a plan. A window read one row per connection, about 0.4 µs each
+  (0.16 µs in SQLite, the rest building a JS array per row). Madrid → Barcelona reads 1.98 M: 0.75–0.92 s.
+- **Trip ids with live data** (as `plan_journey` runs by default): one query per trip in the window to look up its
+  live state, 74 k on Madrid → Barcelona, 0.4–0.65 s.
+- **Footpaths**: one query per stop reached and per plan, 0.1–0.2 s.
+- The scan itself (10–12 M connection visits over the rounds) is small.
+- **`check_journey_disruptions`** prefetched one unlayered window, every service in Spain over four hours, then
+  never used it: with planning areas every plan reads its own layers.
+- **Live data**: each call after the realtime cache expires decodes the Renfe feeds again, about 0.4–0.6 s of CPU
+  (`train_status` list costs about that). The laptop planner benchmarks of earlier stages left it out.
+- **The ALSA +40 %.** Everything outside the two areas was one "elsewhere" area, and a long search reads its
+  destination area over the 16 h horizon. With ALSA, elsewhere held every coach in Spain, so Madrid → València read
+  every ALSA service in Spain (887 k connections instead of 668 k).
+
+**Why Vercel is 5–10× a laptop.** A Vercel vCPU ran about 2.5× slower per call (measured for Catalonia), each call
+decodes live feeds the laptop benches skipped, and pages of the store are often cold. A cold page cache can be
+simulated on macOS without `purge` (it needs root) with an APFS clone (`cp -c`): a new file shares the blocks but
+none of the cached pages. On a clone, a new process's first long plan costs 1.2–1.5× the warm CPU (Madrid →
+Barcelona 1.53 s instead of 1.03–1.22 s; with live data 1.96–2.10 s instead of 1.48–1.63 s), and the per-trip id
+lookups take 1.3–2.2 s of wall time instead of 0.4 s. Laptop × 2.5 for the CPU, plus cold pages and the live-feed
+decode, gives the 5–7 s seen on the Preview. The cold-cache share does not show in a warm laptop benchmark, so the
+changes below reduce work (rows, queries, bytes), not only laptop CPU.
+
+**Changes** (one commit each):
+1. **Trip ids and footpaths kept per store** (`SqliteStore.tripIdOf`, `footpathsFrom`), filled on demand like the
+   transfer-buffer memo. Full, they hold every trip id (about 40 MB of heap) and every footpath.
+2. **Zones** (`PlannerConfig.areas.zones`): "elsewhere" split into one overlapping box per autonomous community
+   (0.2° beyond each border). A long search reads the zone(s) of an end outside the areas, not all of elsewhere.
+   A search with both ends outside the areas within `localMaxKm` still reads all of elsewhere, so those local
+   answers cannot change. An origin zone is read over the whole horizon (an origin area keeps the 2 h slack), so a
+   coach boarded there is followed to its end as before. ALSA stays national: every coach is still read wherever it
+   calls in an end's zone; only coaches in zones the search does not touch are skipped.
+3. **Connection blocks** (schema `ws-a.12`): `connection_blocks` packs a service's connections per hour of
+   departure into one blob of int32 columns; a fetch reads one rowid range per service and cuts the first and last
+   block to the window. Same connections, same order. The old table is a virtual table (`connections`) for one-off
+   scans (coverage facts, map segments, tests). A departure after 63 h goes in the last block (the spain feeds have
+   one at 69.8 h).
+4. **No disruption prefetch** in regions with planning areas.
+
+**Measured** on this Mac, shared with other jobs. Every run started at a 1-minute load under 3 (2.2–3.0; some
+ended higher, up to 5.7), runs before and after interleaved. Before: `feat/spain` at 48d0b79 on its store. After:
+this branch on a store built from the same files. Ranges are the medians of 5 plans from each run: 2 runs before
+and 4 after for the planner, 1 and 2 for whole calls.
+
+Planner CPU, scheduled only (2026-12-17), with connections read:
+
+| Query | Before | After |
+|---|---|---|
+| Regional: Sants → Mataró | 261–299 ms (271 k) | 155–166 ms (271 k) |
+| Regional: Sants → Girona | 251–278 ms (271 k) | 116–163 ms (271 k) |
+| Regional: Atocha → Alcalá | 288–306 ms (366 k) | 134–149 ms (366 k) |
+| National: Madrid → Barcelona | 1,032–1,221 ms (1.98 M) | 513–562 ms (1.98 M) |
+| National: Madrid → Sevilla | 776–830 ms (887 k) | 325–366 ms (715 k) |
+| National: Madrid → València | 814–823 ms (887 k) | 339–373 ms (658 k) |
+| National: Barcelona → València | 778–827 ms (726 k) | 301–341 ms (508 k) |
+| ALSA outside the areas: Oviedo → Gijón (local) | 113–117 ms (62 k) | 85–121 ms (62 k) |
+
+With recorded live data (2026-12-16 18:45, as `plan_journey` runs by default):
+
+| Query | Before | After |
+|---|---|---|
+| Sants → Mataró / Sants → Girona | 403–506 ms | 164–203 ms |
+| Atocha → Alcalá | 456–662 ms | 185–213 ms |
+| Madrid → Barcelona | 1,479–1,627 ms (1.44 M) | 604–632 ms (1.44 M) |
+| Madrid → Sevilla | 1,063–1,119 ms (787 k) | 411–505 ms (692 k) |
+| Madrid → València | 1,117–1,123 ms (787 k) | 418–469 ms (662 k) |
+| Barcelona → València | 955–1,464 ms (574 k) | 366–485 ms (453 k) |
+
+Whole MCP calls (in-memory client, live feeds decoded again on every call, as on Vercel after the cache expires):
+
+| Call | Before | After |
+|---|---|---|
+| `plan_journey` Sants → Girona / Atocha → Alcalá | 902–1,182 ms | 642–774 ms |
+| `plan_journey` Madrid → Barcelona | 1,810–2,024 ms | 1,032–1,178 ms |
+| `plan_journey` Madrid → Sevilla / València, Barcelona → València | 1,283–1,557 ms | 778–999 ms |
+| `plan_journey` ALSA Madrid Av. América → Granada | 1,307–1,379 ms | 760–1,175 ms |
+| `check_journey_disruptions` Sants → Girona / Atocha → Alcalá | 1,111–1,455 ms | 573–877 ms |
+| `check_journey_disruptions` Madrid → Barcelona | 1,630–1,783 ms | 869–928 ms |
+| `train_status` (list) | 395–423 ms | 393–579 ms (unchanged: live-feed decode) |
+
+- **First plan of a new process on a cold store** (APFS clone): Madrid → Barcelona 1.53 s → 1.21–1.32 s CPU,
+  with live data 1.96–2.10 s → 1.69–1.72 s. The first plan with live data still looks up 77 k trip ids on a cold
+  trips table (2.7–3.3 s of wall time, mostly waiting on reads); the next plans find them in the memo.
+- **Store** 1,039.3 MB → 986.3 MB (blocks: 25 bytes a connection against 33). **Build** on the same files: 122 s
+  → 136 s of user CPU (the packing; wall time is not comparable, load was 5–10), peak RSS 477 → 551 MB (the
+  largest service's rows are packed in one piece).
+- **After the rebase on PR #37** (ALSA duplicates dropped, store with ALSA and OUIGO, 10.26 M connections): one
+  more run of this branch, load 2.4–2.9: offline Madrid → Barcelona 494 ms, Madrid → Sevilla 356 ms, Madrid →
+  València 408 ms, Barcelona → València 343 ms, Av. América → Granada 425 ms, Sants → Girona 111 ms, Atocha →
+  Alcalá 150 ms; with live data 591, 415, 450, 388, 405, 179 and 174 ms. The store is 982.5 MB; the build took
+  105.4 s of user CPU and 563 MB peak RSS, against 103.8 s and 516 MB for `feat/spain` (858ef5b) on the same files.
+- **Memory** while serving: heap 147–172 MB before, 159–160 MB after; peak RSS 571–767 MB before, 585–749 MB after
+  (RSS counts mapped store pages). The memos add at most about 65 MB of heap when every trip id and footpath is held.
+
+**Same answers.**
+- `spain` golden answers on Catalonia's and Madrid's question sets, offline and with recorded live data: identical
+  to `feat/spain` (858ef5b, with PR #37) on the same feed files, ALSA included (0 differences in 374 answers), and
+  0 unexplained against `spain-catalonia-expected.json` and `spain-madrid-expected.json`. `catalonia` and
+  `madrid` on their own stores: 0 unexplained.
+- The four Barcelona–Madrid journeys (`scripts/spain-journeys.mts`): the same itineraries, with 1.2–1.6 s of CPU
+  instead of 1.7–3.5 s.
+- Zones, 300 random long searches (≥ 150 km, 45 % between ALSA stops) on one store, with and without zones: 298
+  identical. One gains a later alternative (A Coruña → Torrejón: the origin zone is now read past the slack); one
+  takes another coach with the same arrival (Avilés → Alfarràs). The searches read 10.5 % fewer connections.
+  An earlier run of 200 searches before the origin-zone fix lost one later alternative of a 632 km ALSA journey:
+  that is what the fix restores.
+
+**Not done, with their measurements**
+- **Destination window.** The destination area is most of a long search: Catalonia over the 16 h horizon is 1.34 M
+  of Madrid → Barcelona's 1.98 M; Madrid's area until 2 h after the window is 590 k; the national layer only 68 k.
+  - Starting it at the earliest arrival in the area can be proven not to change answers (services entirely inside
+    the area cannot be boarded before then), but it saves about 2 of the 16 h, roughly 10 %.
+  - Ending it earlier is what would pay, but it can drop an answer: a later alternative with fewer changes is
+    found only by reading past the best arrival, because a round that finds nothing scans to the horizon. It
+    needs a decision on which alternatives may go.
+- **Live-feed decode per call** (0.4–0.6 s CPU, about 40 % of a long `plan_journey` now): a longer realtime cache
+  for the planner, or decoding only the feeds of the operators a plan uses.
+- **mmap**: the store opens with `mmap_size` 256 MB of a 986 MB file. Not changed: on the laptop the page cache
+  hides the difference, and on Vercel the mapped pages count against the instance's memory.
