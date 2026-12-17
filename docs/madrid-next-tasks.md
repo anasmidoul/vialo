@@ -1,6 +1,6 @@
 # Madrid: next tasks and what each one needs (prepared 2026-12-17)
 
-Three separate tasks follow the timetable work (PRs #36–#42). None of them is started. Each needs a decision or an
+Three separate tasks, and the external steps they depend on (section D), follow the timetable work (PRs #36–#42). None of them is started. Each needs a decision or an
 action that only the maintainer can take. Decision codes (M1–M4) and findings (F…, B…, U…) refer to
 [research/madrid-coverage-audit.md](research/madrid-coverage-audit.md).
 
@@ -73,5 +73,71 @@ Metro's station-count rule was not found and Renfe singles would stay unknown.
 | EMT Fuenlabrada (timetable + live) | Feeds respond; no licence stated (F22, B5) | M2: written licence from EMTF, or the NAP copy (needs a NAP login), or leave out | NAP login for option (b) | Unstated |
 | Town names on stops, search by town | Measured privately (U4, #40) | Decision: use INE's municipality list | None | INE: reuse incl. commercial, attribution "Elaboración propia con datos extraídos del sitio web del INE"; licence name unclear (CC BY vs BY-SA) |
 | Renfe long distance, OUIGO, iryo, ALSA | National Spain workstream, not Madrid's | Handled there | NAP key (OUIGO, ALSA) | Per operator, in that workstream |
+
+## D. External dependencies: exact steps (read 2026-12-17)
+
+Every step below is the maintainer's: Vialo's tooling never registers, signs in, accepts terms or writes to anyone.
+Pages were read without an account; where a page could not be read automatically, it says so.
+
+### What any permission request must cover
+
+So that a yes is usable, a written permission (EMTF, Metro, CRTM) should state: the data (feeds or endpoints); that it
+may be served **through a public, free MCP server to AI assistants and their users**; commercial reuse or not; the
+credit line; any rate limit; how long answers may be cached (Vialo keeps live data ≤ 20 s in memory); and whether the
+permission can end, with what notice.
+
+### EMT Fuenlabrada (decision M2)
+
+The feeds Vialo found (Optibus, static GTFS valid two weeks at a time, plus GTFS-RT) state no licence (F22). Two routes:
+
+1. **The NAP copy (dataset 1628, "GTFS, GTFS RT").** Register at https://nap.transportes.gob.es/Account/SignIn
+   ("Formulario de Registro"). Required fields: email, password, first name, surname. Optional fields:
+   organisation, position. No tax id is asked. Two boxes accept the
+   [conditions of use](https://nap.transportes.gob.es/condiciones-uso) and the
+   [data licence](https://nap.transportes.gob.es/licencia-datos); whether an approval step follows is not stated.
+   Downloads through the API carry an `ApiKey` header. How the key is issued is only visible after sign-in. Licence
+   (MITRAMS "LDA"):
+   - commercial and non-commercial reuse allowed;
+   - credit "MITRAMS" as the source, and on digital platforms "Powered by MITRAMS" with a link to transportes.gob.es;
+   - redistribute "bajo el mismo tipo de licencia";
+   - **where the original publisher's licence is more restrictive, it prevails.** EMTF states none, so this route
+     reduces the risk without removing it.
+
+   The key goes in a local `.env`, and on Vercel only with approval.
+2. **A written licence from EMTF**, covering the points above.
+
+After either route: a feed config with a local-env override (like the CRTM feeds) and `reportTimetableGaps: true`, a
+daily refresh (the file is valid for only about two weeks), the credit line, and tests on invented rows.
+
+### Official Madrid fares (decision M3)
+
+- **BOCM:** its [legal notice](https://www.bocm.es/aviso-legal) has no reuse clause. It reserves the site's works and
+  calls unauthorised reproduction, except for personal use, an infringement. It does not address the bulletins' content.
+  Spanish copyright law (TRLPI art. 13) leaves legal provisions and official acts, such as a fares order, outside
+  copyright. Whether that settles reuse is a legal judgement for the maintainer, not a finding here.
+- **Comunidad de Madrid open data** (https://www.comunidad.madrid/gobierno/datos-abiertos, linked from the BOCM footer)
+  was not checked for a machine-readable fares table. Check it first.
+- **If (a) is chosen:**
+  1. Use the 2027 fares order once it is published.
+  2. Write one dated table per zone and product, each row citing the BOCM issue and page.
+  3. Treat Renfe singles and Metro's station-count rule as unknown unless they are in the order.
+  4. Give `fare_quote` the table's date and source.
+  5. Test with an invented table.
+
+### Metro de Madrid and CRTM live data (decision M4)
+
+- **Metro:** no open data or developer programme was found. Its
+  [legal notice](https://www.metromadrid.es/es/aviso-legal) blocks automated reads ("bloqueada por los sistemas de
+  seguridad"), so U2 stays open: the maintainer reads it in a browser. Without a written permission, nothing is built:
+  the app backend and the website are never used. With one: an adapter in `src/realtime/adapters/`, configured for
+  the operator `metro-madrid`, which needs Metro trips first (see "When CRTM republishes a valid Metro GTFS" in
+  [madrid.md](madrid.md)).
+- **CRTM:** https://datos.crtm.es and its
+  [conditions page](https://datos.crtm.es/pages/condiciones) render no text without a browser, so whether the open
+  licence covers live data, and any request route, was not read. The maintainer checks both in a browser. Live
+  interurban arrivals and CRTM alerts need either an open feed or a written agreement (F17, B3). The undocumented
+  widgets API is never used.
+- **INE (town names):** the footer's licence name (CC BY 4.0 or CC BY-SA 4.0) also needs a browser check. The reuse
+  terms read earlier already allow commercial use with attribution.
 
 Nothing above contacts an operator, accepts a licence or creates an account; each of those steps is the maintainer's.
