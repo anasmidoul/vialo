@@ -6,7 +6,7 @@
 import type Database from "better-sqlite3";
 import { HOT_QUERIES } from "../../src/store/sqlite-store.js";
 
-export const LARGE_TABLES = ["stop_times", "connections", "stop_areas", "calendar_dates", "trips", "stops", "footpaths", "stop_routes"];
+export const LARGE_TABLES = ["stop_times", "connections", "connection_blocks", "stop_areas", "calendar_dates", "trips", "stops", "footpaths", "stop_routes"];
 
 export const PLAN_PARAMS: Record<keyof typeof HOT_QUERIES, unknown[]> = {
   stopById: ["x"],
@@ -29,7 +29,7 @@ export const PLAN_PARAMS: Record<keyof typeof HOT_QUERIES, unknown[]> = {
   calendarActiveRange: [20261211, 20261211],
   calendarDatesOn: [20261211],
   departures: [1, 0, 3600],
-  connections: [1, 0, 3600],
+  connections: [64, 127],
   footpaths: [1],
 };
 
