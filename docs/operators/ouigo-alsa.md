@@ -214,16 +214,19 @@ after PR #32).
    an area whose regional feed is loaded (CRTM, ATM). **Owner's decision.**
 2. **"Elsewhere" is one planning area.** Any search ending outside Catalonia and Madrid reads all of ALSA across
    Spain. More areas, or a tighter destination window, would bound it.
-3. **OUIGO**: the NAP's current file has expired. Whether the 2026-08-20 history file is newer data is unchecked. A
-   current file would load without code changes, but its train numbers stay unconfirmed.
+3. **OUIGO**: the NAP's current file has expired. The 2026-08-20 history file is not newer OUIGO data: it is an
+   expired, pan-European UIC MERITS export, not GTFS, with doubtful reuse rights. It is not integrated (checked
+   2026-12-17, [national-coverage.md](national-coverage.md#ouigo-the-nap-history-file-of-2026-08-20)). A current
+   file would load without code changes, but its train numbers stay unconfirmed.
 4. The 29 Canary routes are kept as route rows without trips. This is harmless: nothing that needs a trip shows
    them.
 
 ## Not downloaded or not verified
 
-- **OUIGO's newest history file** (2026-08-20, NAP file id 172384) is newer than the file the NAP serves as
-  current. It was not downloaded: the task allowed one download per dataset, and Vialo reads only the current file.
-  Whether it covers dates after 2026-12-12 is unknown.
+- **OUIGO's newest history file** (2026-08-20, NAP history id 172384): downloaded and checked on 2026-12-17.
+  - It is a UIC MERITS EDIFACT export of 34 countries' railways, not an OUIGO GTFS.
+  - It is valid 2026-08-11 to 2026-12-12, with no service after that.
+  - It is not integrated: see [national-coverage.md](national-coverage.md).
 - **OUIGO train numbers**: not checked against tickets or boards (no open source).
 - **ALSA's stop names**: the station layout was not checked against ALSA's own site (alsa.com refuses automated
   requests).

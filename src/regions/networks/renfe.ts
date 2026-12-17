@@ -15,6 +15,7 @@
  *    when absent, and skipped when the bundle's calendar has expired. Scheduled only: neither publishes
  *    open real-time data (docs/operators/ouigo-alsa.md, checked 2026-12-16).
  *  - iryo: no official open feed. Not covered (an unofficial community GTFS exists; not used).
+ *  - Ex-FEVE metre-gauge lines: in the two Renfe files above (docs/operators/national-coverage.md, 2026-12-17).
  */
 import type { OperatorConfig, RealtimeFeedConfig, StaticFeedConfig, TrainOperatorConfig } from "../../config/types.js";
 import type { NetworkModule } from "../compose.js";
@@ -345,10 +346,10 @@ export const renfeNetwork: NetworkModule = {
   ],
 
   coverageNotes: [
-    "iryo: not covered. iryo trains are not in Vialo's timetables, journeys or live data: iryo publishes no official open timetable or live feed (none on the National Access Point or datos.gob.es, checked 2026-12-16; an unofficial community GTFS exists and is not used).",
-    "OUIGO (NAP file 1766) and ALSA (NAP file 1133): timetables only, and only when the server has NAP_API_KEY (both National Access Point downloads need it); without it neither is loaded and no OUIGO train or ALSA coach is answered. An expired file is not loaded either (coverage_report then lists it as NOT loaded, expired). ALSA's Canary Islands lines are left out (another time zone). Never live: neither publishes open live departures, delays, cancellations, vehicle positions or alerts.",
+    "iryo: not covered. iryo trains are not in Vialo's timetables, journeys or live data: iryo publishes no official open timetable or live feed (the National Access Point lists iryo as an operator with no dataset; nothing on datos.gob.es or data.renfe.com; checked 2026-12-17; an unofficial community GTFS exists and is not used).",
+    "OUIGO (NAP file 1766) and ALSA (NAP file 1133): timetables only, and only when the server has NAP_API_KEY (both National Access Point downloads need it); without it neither is loaded and no OUIGO train or ALSA coach is answered. An expired file is not loaded either (coverage_report then lists it as NOT loaded, expired): OUIGO's current NAP file ended on 2026-12-12 and the NAP publishes no newer OUIGO timetable (checked 2026-12-17), so no OUIGO train is answered. ALSA's Canary Islands lines are left out (another time zone). Never live: neither publishes open live departures, delays, cancellations, vehicle positions or alerts.",
     "ALSA publishes stops where a coach only sets down or only picks up passengers: journeys never board or leave a coach there and departure boards leave out a coach that only sets down, but a board does not say at which later stops a departing coach only sets down, and lines_at_stop lists a line that only sets down here without saying so.",
-    "Ex-FEVE lines outside the Renfe AV/LD/MD and Cercanías files (e.g. Bilbao–Santander) are not covered: their NAP file needs a key and its last public copy had expired.",
+    "Ex-FEVE metre-gauge lines are covered through Renfe's own files (checked 2026-12-17): the regional trains (Bilbao–Santander, Santander–Oviedo, Oviedo–Llanes, Oviedo–Ferrol, Ferrol–Ribadeo, Bilbao–León) are in the AV/LD/MD timetable with a live delay per train, and the Cercanías lines of Asturias, Cantabria, Bilbao, Ferrol, León and Cartagena–Los Nietos are in the Cercanías timetable with live delays, positions and alerts where Renfe publishes them. Tourist trains (e.g. Transcantábrico) are not covered.",
   ],
   fareUnavailable: {
     code: "no-official-price-data",
