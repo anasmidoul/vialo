@@ -556,8 +556,16 @@ class StoreBuilder {
       this.tick();
     }
 
+    // --- stops in another time zone (excludeStopTimezones): their trips are not loaded ---
+    const otherZone = new Set<string>();
+    if (feed.excludeStopTimezones?.length) {
+      const zones = new Set(feed.excludeStopTimezones);
+      for await (const r of rows("stops.txt")) if (zones.has(r.opt("stop_timezone") ?? "")) otherZone.add(SS(r.get("stop_id")));
+    }
+    let otherZoneTrips = 0;
+
     // --- stop_times (grouped by trip; one trip buffered at a time) ---
-    const filteredStops = feed.includeRouteIdPattern !== null;
+    const filteredStops = feed.includeRouteIdPattern !== null || otherZone.size > 0;
     const referenced = new Set<string>();
     const stageLookup = db.prepare("SELECT route_idx, service_idx, headsign, direction_id, short_name FROM trips_stage WHERE trip_id = ?");
     const emittedLookup = db.prepare("SELECT trip_idx, route_idx FROM trips WHERE trip_id = ?");
@@ -599,6 +607,12 @@ class StoreBuilder {
         return;
       }
       const g = group;
+      if (otherZone.size > 0 && buf.some((st) => otherZone.has(st.stopId))) {
+        c.stopTimesFiltered += buf.length;
+        buf = [];
+        if (g.lateIdx === null) otherZoneTrips++;
+        return;
+      }
       const { rows: timed, interpolated, dropped } = interpolateTrip(buf);
       buf = [];
       c.stopTimesInterpolated += interpolated;
@@ -696,7 +710,14 @@ class StoreBuilder {
     const noStopTimes = db
       .prepare("SELECT count(*) AS n FROM trips_stage s WHERE NOT EXISTS (SELECT 1 FROM trips t WHERE t.trip_id = s.trip_id)")
       .get() as { n: number };
-    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates;
+    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates - otherZoneTrips;
+    if (otherZoneTrips > 0) {
+      c.tripsKept -= otherZoneTrips;
+      c.tripsFiltered += otherZoneTrips;
+      warnings.push(
+        `${otherZoneTrips} trip(s) not loaded: they call at stops in time zone ${feed.excludeStopTimezones!.join(", ")} (stops.txt stop_timezone), whose times would be misread in the region's time zone (count: tripsFiltered).`,
+      );
+    }
     db.exec("DELETE FROM trips_stage");
     log(`stop_times done: ${c.stopTimesKept} kept, ${c.stopTimesFiltered} filtered, ${c.stopTimesInterpolated} interpolated`);
     if (c.frequencyRowsIgnored > 0) {
@@ -1256,6 +1277,7 @@ function computeStoreVersion(
       trim: feed.trimFields,
       include: feed.includeRouteIdPattern,
       exclude: feed.excludeAgencyIds,
+      ...(feed.excludeStopTimezones?.length ? { excludeStopTimezones: feed.excludeStopTimezones } : {}),
       fares: feed.hasFares,
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
       shortName: feed.tripShortNamePattern ?? null,

@@ -21,8 +21,8 @@ Status on 2026-12-17, on the current production configuration (`vialo` project).
 | Rodalies de Catalunya (núcleo 51) | yes | **live**, trip-level delay | **live** | **live**, timestamped | informal `PLATF.(n)` hint | **live** |
 | Cercanías Madrid (núcleo 10) | yes | **live** (missing in some minutes; a gap of up to 180 s is filled from the previous snapshot) | **live** | **live** | informal hint | **live** |
 | Cercanías elsewhere (20 Asturias, 30 Sevilla, 31 Cádiz, 32 Málaga, 40 València, 41 Murcia/Alicante, 45/46/47, 60 Bilbao, 61 San Sebastián, 62 Santander, 70 Zaragoza) | yes | **live** | **live** | **live** | informal hint | **live** where Renfe publishes an alert (none seen for 20, 31, 45–47, 62, 70) |
-| OUIGO | **not loaded** (NAP GTFS needs `NAP_API_KEY`; none is configured) | – (no open source) | – | – | – | – |
-| ALSA | **not loaded** (same) | – | – | – | – | – |
+| OUIGO | **not loaded**: needs `NAP_API_KEY` (none on Vercel), and with a key the NAP file is skipped as **expired** (its calendar ended on 2026-12-12; checked 2026-12-17) | – (no open source) | – | – | – | – |
+| ALSA | **yes with `NAP_API_KEY`** (NAP GTFS, valid 2025-01-01 to 2028-01-01, updated daily; none on Vercel, so not loaded there). Canary Islands lines left out; set-down/pick-up-only stops applied in plans and boards | – (no open source) | – | – | – | – |
 | iryo | **not covered** (no official open data; the community GTFS is not used) | – | – | – | – | – |
 | FGC | yes | **off**: GTFS-RT is open and measured, but disabled on Vercel until its reuse terms are resolved | off | off | – | off |
 | AMB buses | yes | **live**, stop-level GTFS-RT trip updates | read from trip updates if AMB publishes them (none documented) | – | – | **live** (only while fresh) |
@@ -68,7 +68,8 @@ so, and gives the feed's age.
 - **One day of measurements:** the Renfe counts in [spain-rail.md](spain-rail.md#real-time-coverage) are
   observations from 2026-12-16, not guarantees.
 - **What would change the matrix:**
-  - a NAP key would load OUIGO and ALSA timetables, still without real-time;
+  - a NAP key on Vercel would load ALSA's timetable (and OUIGO's once the NAP publishes a current file), still
+    without real-time;
   - a TMB key on Vercel would make TMB arrivals live there;
   - a decision on FGC's terms would switch its live data on.
 
@@ -77,7 +78,7 @@ so, and gives the feed's age.
 | Operator | Real-data check | Tests |
 |---|---|---|
 | Renfe (all products and núcleos) | [spain-rail.md § Real-time coverage](spain-rail.md#real-time-coverage), live samples 2026-12-16 | `test/spain-rail/realtime-coverage.test.ts`, `realtime-mcp.test.ts`, `trains.test.ts`, `twins.test.ts`, `renfe-ld-adapter.test.ts`, `test/realtime/renfe-madrid.test.ts` |
-| OUIGO, ALSA | [operators/ouigo-alsa.md](operators/ouigo-alsa.md) | `test/spain-rail/mcp-tools.test.ts` |
+| OUIGO, ALSA | [operators/ouigo-alsa.md](operators/ouigo-alsa.md) (NAP files downloaded 2026-12-17) | `test/spain-rail/mcp-tools.test.ts`, `nap-feeds.test.ts`, `ingest.test.ts` |
 | iryo | [operators/iryo.md](operators/iryo.md) | `test/spain-rail/mcp-tools.test.ts` ("iryo: not covered") |
 | FGC, AMB, TMB, TRAM, Sagalés | [realtime-sources.md](realtime-sources.md) (2026-12-12) | maintainer recordings (`test/maintainer/realtime/*`), `test/realtime/*` |
 | EMT, CRTM, Metro de Madrid | [realtime-sources.md § Madrid](realtime-sources.md#madrid-checked-2026-12-16) | `test/realtime/emt-alerts.test.ts`, `emt-arrivals.test.ts` |
