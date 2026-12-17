@@ -86,6 +86,14 @@ describe("spain-rail MCP tools", () => {
     expect(note).toMatch(/timetables, journeys or live data/);
   });
 
+  it("coverage notes place ex-FEVE lines in Renfe's own files, timetable and live kept apart", () => {
+    const note = spainRail.coverageNotes?.find((n) => n.startsWith("Ex-FEVE"));
+    expect(note).toMatch(/AV\/LD\/MD timetable with a live delay per train/);
+    expect(note).toMatch(/Cercanías timetable with live delays/);
+    expect(note).toMatch(/checked 2026-12-17/);
+    expect(note).not.toMatch(/NAP/);
+  });
+
   it("coverage_report: OUIGO and ALSA are timetable-only, never live, and the missing NAP key is named", async () => {
     const r = await call(client, "coverage_report");
     for (const name of ["OUIGO España", "ALSA"]) {

@@ -36,6 +36,18 @@ open-data portals. The unofficial community GTFS (`deryclem.github.io/iryo-gtfs`
 | https://iryo.eu/, https://iryo.eu/es, https://iryo.eu/es/home, https://iryo.eu/robots.txt | 403 "Acceso denegado" (WAF). Not bypassed. |
 | https://www.adif.es/estado-de-la-red, https://www.adif.es/viajeros/estaciones | 403. Undocumented web pages; would not count even if readable. |
 
+## Re-checked 2026-12-17 with the NAP key
+
+- The NAP lists iryo as operator 3501 ("Iryo", iryo.eu) with **no dataset** (`conjuntosDatos: []`).
+- No iryo organisation exists on the NAP.
+- None of the NAP's 172 datasets names iryo.
+- datos.gob.es and data.renfe.com have no iryo dataset.
+- Option 1 below has therefore been tried: there is no file to add.
+- A UIC MERITS export found in OUIGO's NAP history contains iryo services. It expired on 2026-12-12 and is not openly
+  licensed, so it is not a source.
+
+Details: [national-coverage.md](national-coverage.md#iryo).
+
 ## What would change this (owner's decision)
 
 Vialo never obtains credentials itself. Options:

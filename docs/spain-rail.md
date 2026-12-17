@@ -253,4 +253,6 @@ existing project behind `mcp.vialoo.es` (see [spain.md](spain.md)). The separate
   file); the Cercanías file covers about 4 weeks. Re-ingest daily.
 - Estimates are timetable + current delay, never per-stop predictions. Estimated positions are
   straight lines between stations.
-- Ex-FEVE lines missing from both Renfe files are not covered.
+- Ex-FEVE metre-gauge lines are in the two Renfe files (regional trains as `VRFV` in AV/LD/MD, the Cercanías lines in
+  their núcleos), with Renfe's live data: no separate source is needed (docs/operators/national-coverage.md,
+  2026-12-17). Tourist trains are not covered.
