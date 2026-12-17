@@ -286,7 +286,7 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       const t0 = Date.now();
       const c0 = process.cpuUsage();
       await transport.handleRequest(req, res, body);
-      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), status: res.statusCode });
+      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), rssMb: rssMb(), status: res.statusCode });
       return;
     }
 
@@ -304,7 +304,7 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       const t0 = Date.now();
       const c0 = process.cpuUsage();
       await s.transport.handleRequest(req, res, body);
-      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), status: res.statusCode });
+      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), rssMb: rssMb(), status: res.statusCode });
       return;
     }
 
@@ -373,6 +373,11 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
 }
 
 /** Process CPU time since `c0`, in ms: the call's own cost when calls do not overlap, an upper bound when they do. */
+/** Resident memory of this process after the call (MB): the only memory figure a Hobby plan can read (its logs). */
+function rssMb(): number {
+  return Math.round(process.memoryUsage.rss() / 1_048_576);
+}
+
 function cpuMsSince(c0: NodeJS.CpuUsage): number {
   const d = process.cpuUsage(c0);
   return Math.round((d.user + d.system) / 1000);
