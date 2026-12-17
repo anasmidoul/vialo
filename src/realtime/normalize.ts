@@ -164,18 +164,28 @@ export function normalizeTripUpdates(
       stats.outOfScope++;
       continue;
     }
-    const res = resolver.resolveTrip(tu.trip.tripId, tu.trip.startDate, tu.timestamp ?? ref, hintsFrom(tu.stopTimeUpdates, resolver));
+    let res = resolver.resolveTrip(tu.trip.tripId, tu.trip.startDate, tu.timestamp ?? ref, hintsFrom(tu.stopTimeUpdates, resolver));
     stats.trip(res.ok, res.ok ? undefined : res.reason);
     const shift = dayShift(tu.delay ?? tu.stopTimeUpdates.find((x) => x.arrival?.delay != null)?.arrival?.delay ?? null);
     const fix = (d: number | null) => (d === null || shift === 0 ? d : d - shift * DAY_S);
     if (shift !== 0) stats.unresolved("delay-day-shifted");
+    let startDate = res.ok ? res.startDate : tu.trip.startDate;
+    if (shift !== 0 && res.ok) {
+      const day = addDays(res.startDate, shift);
+      // An inferred day already nearest to the train's run (the resolver's choice) is not moved again; the delay is still corrected.
+      const keep = res.startDateSource === "inferred" && resolver.runDistance(res.stopTimes, res.startDate, ref) <= resolver.runDistance(res.stopTimes, day, ref);
+      // Moved: that day's run of the same train, so boards and the planner (which match trip and day) find it too.
+      const trip = keep ? null : resolver.sameRunOn(res.trip, day);
+      if (!keep) startDate = day;
+      if (trip && trip !== res.trip) res = { ...res, trip, stopTimes: resolver.stopTimes(trip.tripId) };
+    }
     const stus = tu.stopTimeUpdates.map((s) => normalizeStu(s, res, resolver, stats));
     items.push({
       entityId: tu.entityId,
       rtTripId: tu.trip.tripId,
       tripId: res.ok ? res.trip.tripId : null,
       routeId: res.ok ? res.trip.routeId : null,
-      startDate: res.ok ? (shift ? addDays(res.startDate, shift) : res.startDate) : tu.trip.startDate,
+      startDate,
       startDateSource: res.ok ? res.startDateSource : tu.trip.startDate !== null ? "feed" : null,
       scheduleRelationship: tripSr(tu.trip.scheduleRelationship),
       tripDelay: fix(tu.delay),
