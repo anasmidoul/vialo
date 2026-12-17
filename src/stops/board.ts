@@ -459,7 +459,10 @@ export async function boardCore(
     const doubt = delayDoubtOf(state);
     if (doubt && (c.status === "live" || c.status === "live-propagated")) c = doubtedRow(doubt, ol?.op.name ?? "The operator");
     const effective = c.liveEpoch ?? epoch;
-    if (effective < now) continue;
+    // A train whose reported position is behind this stop has not left it, whatever its timetable says (train_status
+    // names it as the next stop): listed, without a live time, while within the look-back.
+    const notLeft = doubt?.reason === "position-behind" && store.tripStopTimes(d.tripId).some((st) => st.stopId === doubt.stopId && st.stopSequence <= d.stopSequence);
+    if (effective < now && !notLeft) continue;
     const via = wantPlace !== null ? (viaOf(d) ?? aliases.map((a) => viaOf(a.d)).find((v) => v) ?? null) : undefined;
     if (via === null) continue;
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);
