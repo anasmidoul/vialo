@@ -22,6 +22,8 @@ import { parseGtfsTime } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
+import { recordRouteServiceDays } from "./gaps.js";
+import { emptyRepairCounts, mergeRepeatedRuns, repairWarnings, splitImpossibleHops, type RepairCounts } from "./repair.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
 import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
@@ -919,11 +921,29 @@ class StoreBuilder {
   }
 
   /** Derived tables and indexes, after all feeds are loaded. */
-  finalize(): { connectionsDropped: number; hopQuality: Map<string, { dropped: number; droppedTrips: number; rounded: number; roundedTrips: number }> } {
+  finalize(): {
+    connectionsDropped: number;
+    hopQuality: Map<string, { dropped: number; droppedTrips: number; rounded: number; roundedTrips: number }>;
+    repairs: Map<string, RepairCounts>;
+  } {
     const db = this.db;
     const planner = this.region.planner;
+    const repairFeeds = this.region.staticFeeds.filter((f) => f.timetableRepair);
+    const repairs = new Map(repairFeeds.map((f) => [f.id, emptyRepairCounts()]));
+    if (repairFeeds.length) {
+      this.log("timetable repairs: repeated runs");
+      mergeRepeatedRuns(db, repairFeeds, repairs);
+    }
     this.log("deriving trips.last_seq");
     db.exec("UPDATE trips SET last_seq = (SELECT max(stop_seq) FROM stop_times st WHERE st.trip_idx = trips.trip_idx)");
+    if (repairFeeds.length) {
+      this.log("timetable repairs: impossible hops");
+      splitImpossibleHops(db, repairFeeds, repairs);
+    }
+    if (this.region.staticFeeds.some((f) => f.reportTimetableGaps)) {
+      this.log("recording route service days (timetable gaps)");
+      recordRouteServiceDays(db, this.region.staticFeeds);
+    }
 
     this.log("deriving connections (LEAD over stop_times)");
     const windowed = `
@@ -1020,7 +1040,7 @@ class StoreBuilder {
 
     this.log("building secondary indexes");
     db.exec(POST_LOAD_DDL);
-    return { connectionsDropped: dropped, hopQuality };
+    return { connectionsDropped: dropped, hopQuality, repairs };
   }
 
   private flushPairs(pairs: Array<[number, number, number]>, upsert: Database.Statement): void {
@@ -1070,6 +1090,8 @@ function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFe
       fares: feed.hasFares,
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
       ...(feed.dropIdenticalTrips ? { dropIdenticalTrips: true } : {}),
+      ...(feed.timetableRepair ? { timetableRepair: feed.timetableRepair } : {}),
+      ...(feed.reportTimetableGaps ? { reportTimetableGaps: true } : {}),
     })),
   });
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);
@@ -1148,8 +1170,10 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
         log(`[${feed.id}] ingesting`);
         reports.push(await builder.ingestFeed(feed, src, hash));
       }
-      const { connectionsDropped, hopQuality } = builder.finalize();
+      const { connectionsDropped, hopQuality, repairs } = builder.finalize();
       for (const r of reports) {
+        const rc = repairs.get(r.feedId);
+        if (rc) r.warnings.push(...repairWarnings(rc));
         const q = hopQuality.get(r.feedId);
         if (q?.dropped) {
           r.warnings.push(

@@ -13,6 +13,7 @@ import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
 import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
 import { boardPhrases } from "./phrases.js";
+import { reportsTimetableGaps, timetableGapsAt, type TimetableGapNote } from "../store/gaps.js";
 import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
@@ -398,6 +399,7 @@ export async function boardCore(
     const interp = d.timeInterpolated === true;
     const trip = store.getTrip(d.tripId);
     const nominal = region.staticFeeds.find((f) => f.id === trip?.feedId)?.scheduleKind === "headway-band";
+    const repair = boardRepair(store, d);
     rows.push({
       operatorId: op?.id ?? null,
       routeId: d.routeId,
@@ -430,6 +432,7 @@ export async function boardCore(
           ? "scheduled (estimated between timetable points)"
           : "scheduled",
       ...(nominal ? { nominalTime: true as const } : {}),
+      ...(repair ? { timetableRepair: repair } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
@@ -554,7 +557,16 @@ export function boardSummary(
   notes: string[],
   unlocated: StopAlert[] = [],
   alertFeeds: Array<Pick<OperatorAlerts, "name" | "coverage" | "reason" | "provenance" | "alerts">> = [],
-  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage; noTimetableOperators?: string[]; walkTo?: WalkTo[] } = {},
+  opts: {
+    shown?: number;
+    filter?: BoardFilter;
+    windowMinutes?: number;
+    prefer?: BoardPrefer;
+    language?: BoardLanguage;
+    noTimetableOperators?: string[];
+    walkTo?: WalkTo[];
+    timetableGaps?: TimetableGapNote[];
+  } = {},
 ): string {
   const P = boardPhrases(opts.language);
   const L = (d: DataStatus) => P.labels[d];
@@ -683,7 +695,7 @@ export function boardSummary(
     const serves = f.line ? [...core.routes.values()].some((r) => (r.shortName ?? "").trim().toUpperCase() === f.line!.trim().toUpperCase()) : true;
     head.push(
       !serves
-        ? P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable)
+        ? [P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable), ...noTripLine(deps, f.line!).map(P.lineWithoutTrips)].join(" ")
         : P.noDeparture(f.line, f.towards, opts.windowMinutes ?? 60, notes.length > 0),
     );
   }
@@ -754,7 +766,16 @@ export function boardSummary(
   const unchecked = [...new Set(alertFeeds.filter((x) => x.coverage !== "live").map((f) => shortOp(f.name)))];
   if (unchecked.length) parts.push(P.alertsUnchecked(unchecked.join(", ")));
   // A short opening line (with the time the answer is for), the departures, then one closing line.
-  const closing = [...tail, ...status, ...parts].join(" ");
+  const repairs = [...new Map(shown.flatMap((i) => (i.row?.timetableRepair ? [[`${i.line}|${i.row.timetableRepair.kind}|${i.row.timetableRepair.from.stopId}`, i] as const] : []))).values()]
+    .slice(0, 2)
+    .map((i) => {
+      const r = i.row!.timetableRepair!;
+      return r.kind === "call-excluded" || !r.to
+        ? P.callExcluded(i.line) // a cut always has its `to` stop (boardRepair)
+        : P.impossibleHop(i.line, r.from.name, r.from.scheduledLocal ?? "?", r.to.name, r.to.scheduledLocal ?? "?", r.km);
+    });
+  const gapLines = (opts.timetableGaps ?? []).map((g) => P.weekdayGap(g.lines, g.weekdays, g.lastDate));
+  const closing = [...tail, ...status, ...repairs, ...gapLines, ...parts].join(" ");
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
     ...(opts.noTimetableOperators?.length ? [P.noTimetable(opts.noTimetableOperators.join(", "))] : []),
@@ -810,9 +831,14 @@ export async function stopBoard(
   // record whose platforms the timetable does not link to it (CRTM Metro Ligero est_10_… vs par_10_…).
   const accessOnly = accessOnlyOperators(deps.region, deps.store, family, core.operators);
   const walkTo = core.routes.size === 0 && (accessOnly.length || (stop.locationType === 1 && family.some((s) => s.locationType === 2))) ? walkableStops(deps.store, stop) : [];
+  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, new Set(core.routes.keys()), toLocal(args.now, tz).date) : [];
   const shownNotes = expired ? [expired] : [];
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
-  const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
+  const notes = [
+    ...shownNotes,
+    ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`),
+    ...gaps.map((g) => boardPhrases("en").weekdayGap(g.lines, g.weekdays, g.lastDate)),
+  ];
   return {
     status: "ok",
     ...cov,
@@ -824,6 +850,7 @@ export async function stopBoard(
     alerts,
     ...(unlocatedAlerts.length ? { unlocatedAlerts } : {}),
     notes,
+    ...(gaps.length ? { timetableGaps: gaps } : {}),
     ...(walkTo.length ? { walkTo } : {}),
     summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, shownNotes, unlocatedAlerts, opAlerts, {
       // Three departures unless the caller asked for a number.
@@ -834,6 +861,7 @@ export async function stopBoard(
       ...(args.language ? { language: args.language } : {}),
       ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name) } : {}),
       ...(walkTo.length ? { walkTo } : {}),
+      ...(gaps.length ? { timetableGaps: gaps } : {}),
     }),
   };
 }
@@ -867,4 +895,28 @@ export function accessOnlyOperators(region: StopsDeps["region"], store: StopsDep
     if (op && !serving.has(op.id)) ops.set(op.id, op);
   }
   return [...ops.values()];
+}
+
+/** Published service-day seconds as HH:MM (past-midnight times wrap). */
+const hhmm = (sec: number | null): string | null =>
+  sec === null ? null : `${String(Math.floor(sec / 3600) % 24).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}`;
+
+/** What a board row says about a run its feed's timetable repair touched (store/repair.ts), if anything here. */
+function boardRepair(store: StopsDeps["store"], d: ScheduledDeparture): BoardRow["timetableRepair"] | undefined {
+  const list = d.timetableRepairs;
+  if (!list?.length) return undefined;
+  const stop = (id: string, sec: number | null) => ({ stopId: id, name: store.getStop(id)?.name ?? id, scheduledLocal: hhmm(sec) });
+  const here = list.find((r) => r.kind === "call-excluded" && r.fromStopId === d.stopId);
+  if (here) return { kind: "call-excluded", from: stop(here.fromStopId, here.depSeconds), to: null, km: null };
+  // The part a rider boards here ends before an impossible hop: say where.
+  const ahead = list.find((r) => r.kind === "cut-after" && r.toStopId !== null);
+  if (ahead) return { kind: "impossible-hop-ahead", from: stop(ahead.fromStopId, ahead.depSeconds), to: ahead.toStopId ? stop(ahead.toStopId, ahead.arrSeconds) : null, km: ahead.km };
+  return undefined;
+}
+
+/** The line names asked for that the timetable lists without any trip (store/gaps.ts): [] or [line]. */
+function noTripLine(deps: StopsDeps, line: string): string[] {
+  if (!reportsTimetableGaps(deps.region)) return [];
+  const want = line.trim().toUpperCase();
+  return (deps.store.linesWithoutTrips?.() ?? []).some((l) => (l.shortName ?? "").trim().toUpperCase() === want) ? [line.trim()] : [];
 }

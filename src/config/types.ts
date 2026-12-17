@@ -64,6 +64,22 @@ export interface StaticFeedConfig {
    */
   dropIdenticalTrips?: boolean;
   /**
+   * Repairs for a feed whose published timetable has known defects (see src/store/repair.ts). Published times are
+   * never changed and nothing is invented. Off by default; set per feed after checking the feed's data.
+   * - nearDuplicateSeconds: a trip that repeats an earlier one (same route, headsign, direction and stops, every
+   *   time within this many seconds) is listed only on dates the earlier one does not run.
+   * - implausibleHops: a hop over minKm that takes no time or implies more than maxKmh (straight line) is not ridden
+   *   across in journey planning; boards keep the published times and say so.
+   * Not for feeds whose trip ids are joined by real-time data: repaired trips get new ids or dates.
+   */
+  timetableRepair?: { nearDuplicateSeconds?: number; implausibleHops?: { minKm: number; maxKmh: number } };
+  /**
+   * Report this feed's timetable gaps in answers (store/gaps.ts): lines published without any trip, and weekdays on which
+   * a line's published service ends while it continues on other days. Answers say a gap in the published timetable is
+   * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
+   */
+  reportTimetableGaps?: boolean;
+  /**
    * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
    * frequency and the published times are nominal; answers say so (nominalTime) and never present
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.
