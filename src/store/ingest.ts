@@ -73,6 +73,8 @@ export interface FeedCounts {
   frequencyTripsRejected: number;
   /** frequencies.txt rows not expanded because the feed is configured with frequencies: "ignore". */
   frequencyRowsIgnored: number;
+  /** Trips not stored because an earlier trip of the feed is identical (feed option dropIdenticalTrips). */
+  identicalTripsDropped: number;
   /**
    * Rows of this feed dropped because their id already belongs to an EARLIER feed (ids are global in
    * the store): route rows; trips whose service_id is another feed's; trips whose trip_id is another
@@ -186,7 +188,7 @@ export interface IngestResult {
 function emptyCounts(): FeedCounts {
   return {
     agencies: 0, routesKept: 0, routesFiltered: 0, tripsKept: 0, tripsFiltered: 0, tripsWithoutStopTimes: 0,
-    frequencyTemplates: 0, frequencyTripsExpanded: 0, frequencyTripsRejected: 0, frequencyRowsIgnored: 0,
+    frequencyTemplates: 0, frequencyTripsExpanded: 0, frequencyTripsRejected: 0, frequencyRowsIgnored: 0, identicalTripsDropped: 0,
     idCollisions: { routes: 0, services: 0, trips: 0 }, stopTimesKept: 0, stopTimesFiltered: 0,
     stopTimesInterpolated: 0, stopTimesDropped: 0, stopTimesNonContiguous: 0, stopsKept: 0, stopsFiltered: 0,
     stopsMerged: 0, danglingStops: 0, services: 0, calendarRows: 0, calendarDatesRows: 0, transfersUsed: 0,
@@ -526,6 +528,9 @@ class StoreBuilder {
     const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint) VALUES (?, ?, ?, ?, ?, ?, ?)");
     const emittedTemplates = new Set<string>();
     let feedFrequencyCapHit = false;
+    // dropIdenticalTrips: one digest per stored trip of this feed (route, service, headsign, direction, stops and times).
+    const tripDigests = new Set<string>();
+    const droppedIdentical = new Set<string>();
 
     const stopIndexFor = (stopId: string): number => {
       let e = this.stops.get(stopId);
@@ -602,10 +607,21 @@ class StoreBuilder {
         if (overTemplate) warnings.push(`frequencies.txt: trip ${g.tripId} expands to more than ${this.limits.perTemplate} trips; extra trips dropped.`);
         return;
       }
+      if (feed.dropIdenticalTrips) {
+        const digest = createHash("sha1")
+          .update(JSON.stringify([g.routeIdx, g.serviceIdx, g.headsign, g.directionId, timed.map((t) => [t.stopId, t.arr, t.dep])]))
+          .digest("base64");
+        if (tripDigests.has(digest)) {
+          c.identicalTripsDropped++;
+          droppedIdentical.add(g.tripId);
+          return;
+        }
+        tripDigests.add(digest);
+      }
       emitTrip(g.tripId, g, timed, 0);
     };
     const openGroup = (tripId: string): TripGroup | null => {
-      if (emittedTemplates.has(tripId)) return null;
+      if (emittedTemplates.has(tripId) || droppedIdentical.has(tripId)) return null;
       const stage = stageLookup.get(tripId) as
         | { route_idx: number; service_idx: number; headsign: string | null; direction_id: number | null }
         | undefined;
@@ -653,12 +669,18 @@ class StoreBuilder {
     const noStopTimes = db
       .prepare("SELECT count(*) AS n FROM trips_stage s WHERE NOT EXISTS (SELECT 1 FROM trips t WHERE t.trip_id = s.trip_id)")
       .get() as { n: number };
-    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates;
+    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates - c.identicalTripsDropped;
+    c.tripsKept -= c.identicalTripsDropped; // counted when staged; a dropped repeat is not stored
     db.exec("DELETE FROM trips_stage");
     log(`stop_times done: ${c.stopTimesKept} kept, ${c.stopTimesFiltered} filtered, ${c.stopTimesInterpolated} interpolated`);
     if (c.frequencyRowsIgnored > 0) {
       warnings.push(
         `frequencies.txt: ${c.frequencyRowsIgnored} row(s) not expanded (frequencies: "ignore"); each trip keeps its own stop_times (count: frequencyRowsIgnored). ${feed.filterRationale ?? ""}`.trim(),
+      );
+    }
+    if (c.identicalTripsDropped > 0) {
+      warnings.push(
+        `trips: ${c.identicalTripsDropped} trip(s) not stored because an earlier trip of this feed has the same route, service, headsign, direction, stops and times (only the trip_id differs; dropIdenticalTrips), so a run is listed once (count: identicalTripsDropped).`,
       );
     }
     const collided = Object.entries(c.idCollisions).filter(([, n]) => n > 0);
@@ -1047,6 +1069,7 @@ function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFe
       exclude: feed.excludeAgencyIds,
       fares: feed.hasFares,
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
+      ...(feed.dropIdenticalTrips ? { dropIdenticalTrips: true } : {}),
     })),
   });
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);

@@ -267,7 +267,8 @@ export class RealtimeService {
   }
 
   /**
-   * Operators of a static stop, attributed like src/stops (stopOperatorIds): by the agencies of the
+   * Operators of a static stop, attributed like src/stops (stopOperatorIds, except its rule for stations known from
+   * access-data entrances, which have no stop-arrival feed): by the agencies of the
    * routes serving the stop or its child platforms (shared operatorOf: route agency first, then
    * prefix); by the stop id's prefix only when no route serves it.
    */

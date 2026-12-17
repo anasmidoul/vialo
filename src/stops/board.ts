@@ -670,7 +670,7 @@ export function boardSummary(
   ];
 
   const head: string[] = [];
-  if (shown.length === 0 && !opts.noTimetableOperators?.length) {
+  if (shown.length === 0 && !(opts.noTimetableOperators?.length && core.routes.size === 0)) {
     const f = opts.filter ?? {};
     const linesHere = (): string => {
       const by = new Map<string, Set<string>>();
@@ -805,9 +805,11 @@ export async function stopBoard(
   const cov = await ctx.coverages(perOperator);
   const ages = feedAges(core, cov.realtimeProvenance);
   const expired = expiredNote(deps.region, deps.store, stopOperatorIds(deps.region, deps.store, stop), args.now);
-  // A station known only from an access-data feed (no line serves it): say why there are no departures.
-  const accessOnly = core.routes.size === 0 ? accessOnlyOperators(deps.region, deps.store, family) : [];
-  const walkTo = accessOnly.length ? walkableStops(deps.store, stop) : [];
+  // Operators known here only from an access-data feed (e.g. Metro at a station or at a bus interchange): say why
+  // they have no departures. With no line at all, point to stops with lines a short walk away; also for a station
+  // record whose platforms the timetable does not link to it (CRTM Metro Ligero est_10_… vs par_10_…).
+  const accessOnly = accessOnlyOperators(deps.region, deps.store, family, core.operators);
+  const walkTo = core.routes.size === 0 && (accessOnly.length || (stop.locationType === 1 && family.some((s) => s.locationType === 2))) ? walkableStops(deps.store, stop) : [];
   const shownNotes = expired ? [expired] : [];
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
   const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
@@ -830,7 +832,8 @@ export async function stopBoard(
       windowMinutes,
       ...(args.prefer ? { prefer: args.prefer } : {}),
       ...(args.language ? { language: args.language } : {}),
-      ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name), walkTo } : {}),
+      ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name) } : {}),
+      ...(walkTo.length ? { walkTo } : {}),
     }),
   };
 }
@@ -853,14 +856,15 @@ function walkableStops(store: StopsDeps["store"], stop: StopRow): WalkTo[] {
   return out;
 }
 
-/** Operators (by stop id prefix) of a stop family that comes from a stopAccess "expose" feed; [] otherwise. */
-function accessOnlyOperators(region: StopsDeps["region"], store: StopsDeps["store"], family: StopRow[]): OperatorConfig[] {
+/** Operators (by stop id prefix) of the stops of a family that come from a stopAccess "expose" feed and run no line here (`serving`); [] otherwise. */
+export function accessOnlyOperators(region: StopsDeps["region"], store: StopsDeps["store"], family: StopRow[], serving: { has(operatorId: string): boolean }): OperatorConfig[] {
   const exposing = new Set((region.staticFeeds ?? []).filter((f) => f.stopAccess === "expose").map((f) => f.id));
   if (!family.some((s) => exposing.has(s.feedId))) return [];
   const ops = new Map<string, OperatorConfig>();
   for (const s of family) {
+    if (!exposing.has(s.feedId)) continue;
     const op = operatorOf(region, s.stopId, store);
-    if (op) ops.set(op.id, op);
+    if (op && !serving.has(op.id)) ops.set(op.id, op);
   }
   return [...ops.values()];
 }

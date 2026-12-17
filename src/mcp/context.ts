@@ -49,7 +49,22 @@ export interface Services {
   now: () => number;
 }
 
-export class AppContext {
+/**
+ * What tools, the MCP server and /health use: one region's AppContext, or a RegionRouter (router.ts) that
+ * answers each call from the region the call names (several regions in one process).
+ */
+export interface ToolContext {
+  readonly region: RegionConfig;
+  readonly now: () => number;
+  /** Every served region's name, for "outside the area this server covers" messages; absent: region.name. */
+  readonly coverageName?: string;
+  hasStore(): boolean;
+  get(): Services;
+  runLeased<T>(fn: () => Promise<T> | T, opts?: LeaseOptions): Promise<T>;
+  use<T>(fn: (s: Services) => Promise<T> | T): Promise<T>;
+}
+
+export class AppContext implements ToolContext {
   readonly region: RegionConfig;
   readonly now: () => number;
   private readonly manager: StoreManager;

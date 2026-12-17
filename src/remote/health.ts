@@ -7,12 +7,13 @@
  * status: "ok"; "degraded" (store older than the max age, a timetable past its last service date, or
  * the last refresh failed); "unavailable" (no store ingested yet: HTTP 503).
  */
-import type { AppContext } from "../mcp/context.js";
+import type { ToolContext } from "../mcp/context.js";
+import { RegionRouter } from "../mcp/router.js";
 import { PACKAGE_VERSION } from "../mcp/server.js";
 import type { RefreshStatus } from "./refresh.js";
 
 export interface HealthInputs {
-  ctx: AppContext;
+  ctx: ToolContext;
   realtimeMode: "online" | "offline" | "replay";
   refresh: RefreshStatus | null;
   sessions: { active: number; max: number };
@@ -38,6 +39,8 @@ export interface Health {
   refresh: RefreshStatus | null;
   sessions: { active: number; max: number };
   problems: string[];
+  /** Several regions in one process: each region's own status (the top level is the default region's, worst status overall). */
+  regions?: Array<Pick<Health, "region" | "status" | "store" | "problems">>;
 }
 
 /** YYYYMMDD of `ms` in `timeZone`. */
@@ -46,6 +49,20 @@ function localDate(ms: number, timeZone: string): string {
 }
 
 export function health(inp: HealthInputs): Health {
+  if (!(inp.ctx instanceof RegionRouter)) return regionHealth(inp);
+  const per = inp.ctx.contexts.map((ctx) => regionHealth({ ...inp, ctx }));
+  const first = per[0]!;
+  // The default region decides "unavailable" (503); another region without a store is a problem, not an outage.
+  const status = first.status === "unavailable" ? "unavailable" : per.some((h) => h.status !== "ok") ? "degraded" : "ok";
+  return {
+    ...first,
+    status,
+    problems: per.flatMap((h) => h.problems.map((p) => `${h.region}: ${p}`)),
+    regions: per.map(({ region, status, store, problems }) => ({ region, status, store, problems })),
+  };
+}
+
+function regionHealth(inp: HealthInputs): Health {
   const { ctx } = inp;
   const now = ctx.now();
   const base = {

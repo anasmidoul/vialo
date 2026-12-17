@@ -38,7 +38,7 @@ None of the tools keeps per-session state, so their answers are identical to the
 | `TRANSIT_MCP_HTTP_STATELESS` | `1` (fixed) | Instances do not share sessions. |
 | `TRANSIT_MCP_HTTP_TRUST_PROXY_HOPS` | `1` | Vercel's edge sets `X-Forwarded-For` to the client address. |
 | `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` | the project setting, plus `VERCEL_URL`, `VERCEL_BRANCH_URL` and `VERCEL_PROJECT_PRODUCTION_URL` | Host check. Set it to your custom domain, e.g. `mcp.example.org`. |
-| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | `fgc` | FGC live data stays off until its reuse terms are resolved ([data-licensing.md](data-licensing.md)). Renfe and AMB live data stay on: their terms allow it (AMB checked word for word on 2026-12-15). TMB live data needs keys, which are not set, so TMB is scheduled-only. |
+| `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | `fgc` | A project value adds to this default, never replaces it. FGC live data stays off until its reuse terms are resolved ([data-licensing.md](data-licensing.md)). Renfe and AMB live data stay on: their terms allow it (AMB checked word for word on 2026-12-15). TMB live data needs keys, which are not set, so TMB is scheduled-only. |
 
 Do not set TMB keys or other secrets in a public deployment unless you intend to serve that data publicly.
 
@@ -57,7 +57,7 @@ Do not set TMB keys or other secrets in a public deployment unless you intend to
    - Leave the apex's existing records alone.
    - A CAA record, if present, must allow Let's Encrypt.
    - Set the project environment variable `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` to the custom host (for example `mcp.example.org`) for Production. Otherwise the server answers 403 on that host, because the host names Vercel provides are fixed when each deployment is built.
-6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health` (a second region's deployment: `VIALO_MADRID_HEALTH_URL`; the monitor also checks that `/health` reports the expected region). Two workflows use it, and each fails on its own, so GitHub's failure email names which one broke. Without the variable both do nothing. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
+6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health` (the monitor also checks that `/health` names Catalonia as the default region). Two workflows use it, and each fails on its own, so GitHub's failure email names which one broke. Without the variable both do nothing. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
    - **`Monitor deployment`: is the server up?** Every 3 hours it reads `/health`. It fails when the endpoint is down, not `ok`, or its data is older than 48 hours.
    - **`Monitor AMB live data`: are AMB live arrivals flowing?** Five times a day (06:41 to 18:41 UTC, every 3 hours) it runs `scripts/amb-live-check.ts`. The script calls `stop_board` on `https://<host>/mcp`, the MCP endpoint next to `/health`, the way a client does. It reads the answer's own provenance and checks two signals:
      1. **Feed:** the `amb-trip-updates` feed is `live` and at most 180 s old. 180 s is the server's own limit for that feed (`staleAfterSeconds`), past which answers stop calling AMB data live. AMB publishes every 30 s and the server caches it for 30 s, so a normal answer is 30 to 90 s old.
@@ -79,18 +79,14 @@ Do not set TMB keys or other secrets in a public deployment unless you intend to
 
 ## More than one region
 
-One Vercel project serves one region. A second region is a second project on the same repository and branch, with:
+One project, one deployment, every region: set `TRANSIT_MCP_REGIONS` (for example `catalonia,madrid`; the first is the
+default region). The build ingests each region and checks that no stop, route or trip id exists in two of them; the
+function routes each tool call to the region it names. Unset, the project serves `TRANSIT_MCP_REGION` (Catalonia) alone.
+Design, routing rules, measurements and the national rail plan: [multi-region.md](multi-region.md).
 
-- `TRANSIT_MCP_REGION` set in the project (it reaches the build command and the function);
-- its own host in `TRANSIT_MCP_HTTP_ALLOWED_HOSTS`, its own deploy hook secret (`VERCEL_MADRID_DEPLOY_HOOK_URL` for
-  Madrid) and its own monitor variable (`VIALO_MADRID_HEALTH_URL`);
-- `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` naming only that region's operators: `api/_defaults.js` applies the FGC
-  default to Catalonia only;
-- its own firewall rule (one custom rule per project on Hobby).
-
-Each deployment ingests only its region, so it can never serve another region's store, and `/health` names the region.
-**Projects in one Hobby team share the team's allowances**, and a pause stops every project of the team. Madrid's plan:
-[madrid.md](madrid.md#deployment-prepared-not-done).
+Production does not set it yet. Enable it for the Preview environment first, then for Production, each with the
+maintainer's approval. The deploy hook, monitor and firewall rule stay as they are: one of each covers every region,
+and `/health` keeps `region` as the default region and lists each region under `regions`.
 
 ## Limits and cost (Hobby plan)
 

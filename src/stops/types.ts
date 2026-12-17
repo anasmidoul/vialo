@@ -20,6 +20,8 @@ export interface StopsDeps {
   store: StaticStore;
   realtime: RealtimeSource;
   region: RegionConfig;
+  /** Every served region's name (several regions in one server); absent: region.name. */
+  coverageName?: string;
 }
 
 // --- resolveStop / linesAtStop ------------------------------------------------------------
@@ -308,6 +310,8 @@ export interface NearbyResult extends Coverages {
   stops: NearbyStop[];
   /** Stops within the radius not listed (limit/work cap) or served by no line. */
   omitted: { beyondLimit: number; withoutService: number };
+  /** (additive) Stations within the radius of operators known only from access data (e.g. Metro de Madrid): no departures can be listed for them. */
+  noTimetable?: Array<{ stopId: string; name: string; distanceM: number; operatorIds: string[] }>;
   liveArrivals: LiveStopArrival[];
   /** Answer-level caveats, e.g. an expired static timetable for operators in the area. */
   notes: string[];

@@ -2,13 +2,17 @@
 
 `TRANSIT_MCP_REGION=madrid`. Region config: [src/regions/madrid.ts](../src/regions/madrid.ts).
 
+What is still missing to cover the whole Comunidad de Madrid, with evidence, open questions and the roadmap, is in
+the coverage audit of 2026-12-17, [research/madrid-coverage-audit.md](research/madrid-coverage-audit.md) (PR #31): the
+baseline for the remaining Madrid work.
+
 ## What riders get
 
 | Network | Timetable | Live | Disruptions |
 |---|---|---|---|
-| Cercanías Madrid (Renfe, C1–C10) | Renfe's own GTFS | **EN TIEMPO REAL / ESTIMACIÓN EN VIVO** from Renfe GTFS-RT (trip updates, cancellations, vehicle positions with platform hints) | Renfe alerts |
+| Cercanías Madrid (Renfe: C1–C5, C7, C8a/b, C9, C10; C9 is published as a bus) | Renfe's own GTFS | **EN TIEMPO REAL / ESTIMACIÓN EN VIVO** from Renfe GTFS-RT (trip updates, cancellations, vehicle positions with platform hints) | Renfe alerts |
 | EMT Madrid buses | EMT's GTFS, times **nominal** ("Horario aproximado": EMT runs by frequency) | None by default. Arrivals adapter built, **unverified**, used only with EMT credentials and even then never shown as live | EMT alerts (live, open feed) |
-| Interurban buses (CRTM) | CRTM M89 | None: CRTM publishes no open real-time data | None: "could not be checked", never "no disruptions" |
+| Interurban buses (CRTM) | CRTM M89 | None: CRTM publishes no open real-time data | None: no alert source. Stop answers say "no alert feed available — unknown, not 'no disruption'"; journey checks say "Alerts could not be checked for …" |
 | Urban buses of other towns (CRTM) | CRTM M9 | None | None (as above) |
 | Metro Ligero / Tranvía de Parla | CRTM M10 | None | None (as above) |
 | Metro de Madrid | **None**: CRTM's Metro GTFS expired on 2026-05-27 | None | None (as above) |
@@ -42,49 +46,76 @@ requested for this work.
 |---|---|---|
 | D1 | EMT MobilityLabs credentials | None. The arrivals adapter is built and tested on synthetic responses; it makes no call without credentials and is never labelled live until real responses are captured with your credentials (`npm run verify:emt`). |
 | D2 | EMT Fuenlabrada | Off: its licence is unresolved. |
-| D3 | Deployment | Prepared up to a preview; nothing created on Vercel, no DNS change. |
+| D3 | Deployment | Preview only: `TRANSIT_MCP_REGIONS=catalonia,madrid` set for the Preview environment (2026-12-16). Production not set; no DNS change. |
 | D4 | Research report in the repository | Kept out of this branch. |
 | D5 | Figures derived from non-Renfe data | Outcomes and aggregate counts only (as for AMB). |
 | D6 | Metro in journey planning | No Metro legs. A Metro station is reached on foot through its walking links. |
 
 ## Known limitations
 
-- **Metro:** no departures, no journey legs, no disruptions. Stations, entrances and static step-free flags only, which
-  say nothing about lifts working now.
-- **Interurban, urban and light-rail buses:** timetable only, never live, no alert source.
-- **EMT:** times are nominal; no live arrivals without verified credentials.
+- **Metro:** no departures, no journey legs, and no alert source: disruptions are reported as unknown, never as "no
+  disruption". Stations, entrances and static step-free flags only, which say nothing about lifts working now.
+- **CRTM interurban and urban buses, Metro Ligero / Tranvía de Parla:** timetable only (SEGÚN HORARIO), never live. No
+  alert source, so disruptions are reported as unknown, never as "no disruption".
+- **EMT:** times are nominal. EMT publishes no open trip updates or vehicle positions. Without MobilityLabs credentials
+  no arrivals call is made (SEGÚN HORARIO); with them, arrivals are labelled SIN DATOS EN TIEMPO REAL until
+  `npm run verify:emt` confirms their format. Service alerts are live (open feed).
 - **Fares:** none (CRTM publishes empty fare files).
 - **Geography:** CRTM interurban lines reach stops in Guadalajara, Toledo, Segovia and Ávila; the bbox includes them.
   Fuenlabrada's municipal buses (EMTF) are missing.
+- **Metro Ligero station records:** CRTM's M10 feed links 1 of its 57 platforms to a station. The other 13 station
+  records (`est_10_…`) have entrances but no line, and `resolve_stop` lists them next to their platform (`par_10_…`,
+  same number and name). `stop_board` at such a station record names the platform and other stops with lines a short
+  walk away (`walkTo`). The link is not inferred in the data.
+- **Repeated CRTM runs:** some runs are published twice under two trip ids (see Data quality); they are stored once,
+  so a real second bus published as an identical trip would also be listed once.
 - **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
   (e.g. "Atocha") answers ambiguous and lists EMT stops before Renfe's station. Pass `operator_id` to narrow it.
 - **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
 
-## Deployment (prepared, not done)
+## Deployment (Preview only)
 
-Nothing below has been created. Each step needs the maintainer's approval.
+Madrid is served by the **same** deployment as Catalonia, not by a project of its own ([multi-region.md](multi-region.md)):
 
-- **Build.** `scripts/vercel-build.sh` (the project's `buildCommand`) reads `TRANSIT_MCP_REGION`. With `madrid` it
-  generates the Metro stations feed, then ingests Madrid. Each build starts clean, so `includeFiles: data/store/**` holds
-  only Madrid's store. A Madrid deployment opens `data/store/madrid` or nothing: with only Catalonia's data it answers
-  503 and `/health` reports `region: "madrid"`, `unavailable` (`test/remote/stateless.test.ts`).
-- **Project environment variables:**
+- **Enabled on Preview** (2026-12-16) with `TRANSIT_MCP_REGIONS=catalonia,madrid`. Production needs the same variable,
+  with the maintainer's approval. The build (`scripts/vercel-build.sh`) generates the Metro stations feed and ingests
+  Madrid after Catalonia. Without the variable, a deployment serves Catalonia alone.
+- **Self-hosted:** `TRANSIT_MCP_REGION=madrid` serves Madrid alone. It opens `data/store/madrid` or nothing: with only
+  Catalonia's data it answers 503 and `/health` reports `region: "madrid"`, `unavailable` (`test/remote/stateless.test.ts`).
+- **Live data switches:** `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` may name Madrid operators as `madrid:<id>`; the FGC
+  default that `api/_defaults.js` applies concerns Catalonia only.
+- **EMT credentials** (`EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY`, + optional `EMT_API_KEY`): only
+  after D1 and after deciding a personal key may serve the public. **Secret.**
+- **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. The existing daily deploy hook rebuilds every
+  region. `/health` reports `degraded` past `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out,
+  per region under `regions`.
+- **The hook rebuilds Production only.** A Preview keeps the timetable of its own build. The monitor checks Production
+  only, so nothing warns when a Preview's timetable runs out.
 
-  | Variable | Value | Secret |
-  |---|---|---|
-  | `TRANSIT_MCP_REGION` | `madrid` (build and runtime) | no |
-  | `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` | the Madrid host | no |
-  | `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` | empty, or Madrid operator ids only (an unknown id stops startup) | no |
-  | `VERCEL_SUPPORT_LARGE_FUNCTIONS` | `1` if the project is not enrolled automatically (store about 383 MB) | no |
-  | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY` (+ optional `EMT_API_KEY`) | only after D1 and after deciding a personal key may serve the public | **yes** |
+### Preview maintenance (Madrid)
 
-  `api/_defaults.js` applies no default to Madrid.
-- **Daily refresh is mandatory:** Renfe's timetable covers only 2–4 weeks. Repository secret
-  `VERCEL_MADRID_DEPLOY_HOOK_URL` (the refresh workflow calls it when set). `/health` reports `degraded` past
-  `TRANSIT_MCP_STORE_MAX_AGE_HOURS` and when a feed's timetable has run out.
-- **Monitoring:** repository variable `VIALO_MADRID_HEALTH_URL`. The monitor fails when `/health` is not ok, older than
-  48 h, or reports another region than `madrid`. The Catalonia check now asserts `region: "catalonia"` too.
-- **Firewall:** a per-IP rate-limit rule like Catalonia's (Hobby: one custom rule per project, [vercel.md](vercel.md)).
+| | |
+|---|---|
+| Preview | the latest ready deployment of `feat/multi-region` (each push rebuilds it; a failed build leaves the previous one serving) |
+| Cercanías Madrid timetable ends | about four weeks after that deployment's build; the builds of 2026-12-16 end on **2027-01-14** (`/health` → `regions[madrid].store.feeds`, `renfe-cercanias-madrid`) |
+| Rebuild deadline | a week before that end: **2027-01-07** for the builds of 2026-12-16, so a failed build can be retried |
+| Other Madrid timetables | EMT 2027-12-31, Metro Ligero 2027-12-10, CRTM buses 2028-01-04/05: no action this winter |
+
+- **How to rebuild:** push a commit to `feat/multi-region`, or use Redeploy on the latest Preview deployment of that
+  branch in the Vercel dashboard. No setting, schedule or environment variable changes.
+- **A rebuild extends Cercanías only if Renfe has published a newer file.** Renfe does not republish every day: the
+  rebuild of 2026-12-17 07:25 UTC still ended on 2027-01-14, because `fomento_transit.zip` was still the one of
+  2026-12-16 03:09 UTC. Before rebuilding near the deadline, check its `Last-Modified` header. Production's Rodalies
+  (Catalonia) depends on the same file.
+- **Check after the rebuild:** the deployment is Ready (not Error), `/health` of the new Preview is `ok` for both
+  regions, and `renfe-cercanias-madrid` ends about four weeks after the build date.
+- **A build can fail on one source:** on 2026-12-17 a Preview build stopped at "fetch failed" while downloading CRTM's
+  Metro stations (the service answered again minutes later). The previous Preview kept serving; push or redeploy again.
+- **If it is not rebuilt:** from 2027-01-15 the Preview's Cercanías boards and journeys have no trips, live updates
+  answer `static-feed-expired`, and `/health` reports `degraded` for Madrid. Catalonia on the Preview and Production
+  are not affected.
+- **Once Madrid is on Production** (not before the maintainer approves it), the daily deploy hook refreshes it and this
+  section no longer applies to Production.
 
 ## Cost
 
@@ -102,25 +133,26 @@ machine:
 | `service_alerts`, `coverage_report`, `fare_quote` | ≤ 4 ms | ≤ 1 ms |
 
 Madrid costs about 0.7× Catalonia per call. Vercel bills about 2.5× the laptop time ([vercel.md](vercel.md)), so expect
-roughly 0.6–0.8 s of Active CPU per `plan_journey` on Vercel. Not measured on a Vercel preview yet.
+roughly 0.6–0.8 s of Active CPU per `plan_journey` on Vercel. Measured on the Vercel preview (2026-12-16): 17 Madrid
+calls used 3,766 ms of CPU in total; `plan_journey` 716–982 ms, `check_journey_disruptions` 787 ms
+([multi-region.md](multi-region.md)).
 
 **Risk to the other projects.** On 2026-12-16 the `vialo` project shares the Hobby team "Anas's Project" with
-`vialo-web`, `portfolio`, `milo` and `nextjs-dashboard`. A Madrid project in that team draws on the **same** 4 CPU-hours a
-month, and when they run out Hobby pauses **every** project in the team, the portfolio included. The current Active CPU
-use could not be read through the API (Hobby has no billing records); check the team's Usage tab before creating the
-project. Prefer a separate Hobby team for the Madrid project, and keep the firewall rule.
+`vialo-web`, `portfolio`, `milo` and `nextjs-dashboard`. Madrid traffic draws on the **same** 4 CPU-hours a month, and
+when they run out Hobby pauses **every** project in the team, the portfolio included. The current Active CPU use could
+not be read through the API (Hobby has no billing records); check the team's Usage tab before enabling Madrid.
 
 ## Data quality (CRTM, EMT, Renfe): measured 2026-12-16
 
 Measured on the real feeds of 2026-12-11 (CRTM) and 2026-12-15/16 (EMT, Renfe), ingested with the Madrid config (store
-`70aedd2c10ff`). Only aggregate outcomes are listed. No CRTM or EMT row is copied into this repository.
+`40cb0df7fcd6`, after repeated trips are dropped). Only aggregate outcomes are listed. No CRTM or EMT row is copied into this repository.
 
 ### Times that go backwards inside a trip
 
 | Feed | Less than 60 s back (planned as zero-duration hops) | 60 s or more back (left out of planning) |
 |---|---|---|
 | crtm-urbanos | 2,021 hops in 2,021 trips | 29 hops in 29 trips |
-| crtm-interurbanos | 39 hops in 39 trips | 131 hops in 129 trips |
+| crtm-interurbanos | 39 hops in 39 trips | 129 hops in 127 trips |
 | crtm-metro-ligero, emt, renfe-cercanias-madrid | none | none |
 
 The sub-minute cases follow one pattern:
@@ -141,8 +173,8 @@ boards show them as CRTM publishes them. Catalonia has 4 such hops, all 115 s or
 
 | Feed | Hops with arrival = previous departure | Trips with one |
 |---|---|---|
-| crtm-interurbanos | 9,820 of 1,373,049 (0.7%) | 582 |
-| crtm-urbanos | 47,159 of 433,470 (10.9%) | 4,958 |
+| crtm-interurbanos | 9,190 of 1,260,095 (0.7%) | 551 |
+| crtm-urbanos | 41,495 of 407,929 (10.2%) | 4,761 |
 | other feeds | none | none |
 
 These are minute-rounded timetables: consecutive stops share a minute. They are valid GTFS. The planner rides them
@@ -165,6 +197,22 @@ between the bus and Cercanías stops. The links below were measured between stop
 The walking links come from distance alone (400 m radius, 24 nearest stops). CRTM publishes no transfers. Inside
 the underground interchanges (Moncloa, Plaza de Castilla, Avenida de América, Príncipe Pío), real walking times
 differ from straight-line distance.
+
+### Repeated trips
+
+CRTM publishes some runs twice: same route, service, headsign, direction, shape, stops and times; only the trip_id
+differs (for example two line 628 runs leaving Moncloa at 22:05 on 2026-12-16).
+
+| Feed | Repeated trips (stored once) |
+|---|---|
+| crtm-interurbanos | 5,787 |
+| crtm-urbanos | 1,008 |
+| other feeds | none |
+
+Boards used to list such a run twice. The feed option `dropIdenticalTrips` (set on these two feeds only) stores the
+first copy and counts the others (`identicalTripsDropped`, with an ingest warning). Two runs that differ in any stop
+or time are both kept: at Moncloa two line 629 runs still leave at 22:05: same stops, but different times further along and
+different calendars (daily and weekdays).
 
 ### Other checks
 
@@ -198,7 +246,7 @@ What riders get instead, chosen among the three options of the plan:
 | Generator (strict: unexpected data fails the run and the Vercel build) | `src/regions/madrid-metro-stations.ts` |
 | Feed | `crtm-metro-stations`, local source `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`. `scripts/vercel-build.sh` generates it before the Madrid ingest. |
 | Operator | `metro-madrid` (prefixes of CRTM's Metro GTFS: `4__`, `par_4_`, `est_4_`, `acc_4_`) |
-| Rider-facing | `resolve_stop` (`access` field and one summary line); `stop_board` says why there are no departures (es/en/ca) and names up to 3 stops with lines a short walk away (`walkTo`, from the ingest footpaths); `service_alerts` reports Metro as unknown, never "no disruption", also at bus interchanges that are Metro stations |
+| Rider-facing | `resolve_stop` (`access` field and one summary line; `operator_id: "metro-madrid"` also finds the interchange stations `est_90_…`, through their entrances); `stop_board` says why Metro has no departures (es/en/ca), also at a bus interchange that is a Metro station (Moncloa), and at a Metro-only station names up to 3 stops with lines a short walk away (`walkTo`, from the ingest footpaths); `nearby` names the Metro stations within the radius and says why no departures are listed for them (`noTimetable`); `service_alerts` reports Metro as unknown, never "no disruption", also at bus interchanges that are Metro stations |
 | Journeys | A Metro station has no platforms, so `plan_journey` starts or ends there on foot, through its walking links to the nearby Cercanías, bus and light-rail stops (for example Aranjuez → Chamartín: C3, then a walk). There is never a Metro leg. |
 
 Real output on 2026-12-16:
@@ -246,12 +294,40 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 
 ### When CRTM republishes a valid Metro GTFS
 
-1. Add a static feed for it, with source `https://www.arcgis.com/sharing/rest/content/items/5c7f2951962540d69ffe8f640d94c246/data`
-   and no `idPrefix`.
+1. Add a static feed for it, with no `idPrefix`. Its source is the republished item's `/data` URL. The expired item
+   (`5c7f2951962540d69ffe8f640d94c246`) has answered 403 and been missing from CRTM's public items since 2026-12-17, so
+   a republished file will probably have a new id. Look for a Metro GTFS item in the ArcGIS search
+   `owner:ConsorcioRegional`, new validity dates on NAP dataset 933, or MobilityData catalogs issue #1776.
 2. Remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`. If CRTM's own `wheelchair_boarding`
    values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
 3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
 4. Re-check the 90% join and the calendar before enabling it.
+
+## Live data and freshness: checks of 2026-12-16
+
+- **Renfe snapshots without Madrid trips:** Renfe's trip-updates feed sometimes publishes a snapshot with no Madrid
+  (`10…`) trips at all: 3 of 13 distinct snapshots in 4 minutes (82, 81 and 73 entities, against 125–138 with 54–57
+  Madrid trips). For the 15–20 s such a snapshot is cached, Cercanías answers say "the feed is fresh but carries no trip
+  updates" and label times SEGÚN HORARIO; the next snapshot is live again. Seen identically on two previews and locally.
+  PR #29 (`holdLastCompleteSnapshot` on `renfe-madrid-trip-updates`) serves the last complete snapshot instead, at most
+  180 s old and labelled with its own age. Until it is merged, the behaviour above applies.
+
+- **Renfe Cercanías trip updates** carry one stop update per trip (plus a trip-level delay). For a train that has not
+  started, it is usually "delay 0 at the 2nd stop" (46 of 49 such updates at 22:01, 53 of 56 at 17:36). `stop_board`
+  carries a stop update forward to later stops and applies the trip-level delay to earlier ones, labelled
+  ESTIMACIÓN EN VIVO with "Estimate: …" in `statusReason` (GTFS-RT propagation); EN TIEMPO REAL is only used for the
+  stop the update names. In 15 snapshots (21:01–21:18 and 17:36, 1,479 Madrid trip updates) no update named a stop
+  whose predicted time was more than 5 minutes in the past, so no stale "on time" was carried forward. The same feed
+  did repeat such a stale update for one Rodalies (Catalonia) train; Catalonia's handling is unchanged by this work.
+- **EMT alerts** are fetched on demand when an answer involves an EMT stop or line: about 0.4 s from Spain, cached
+  120 s, failures cached briefly, fetch timeout 10 s. A first EMT `stop_board` on a fresh instance waits for that
+  fetch (and for the first reads of the store), which is the wall time seen on the preview with little CPU. No other
+  network call is made for EMT: the arrivals source needs credentials and is not called without them.
+- **Coverage baseline:** `coverage_report` shows the store the Renfe baseline was measured on (`70aedd2c10ff`) next
+  to the store in use; each operator summary adds that the rates describe that earlier store, while every live
+  snapshot is checked against the open timetable when it is fetched. Catalonia works the same way.
+- **Fares:** `fare_quote` and `recommend_fare_title` answer the error `no-fare-data` ("no price can be quoted or
+  compared, and none is guessed"); `plan_journey` says "fare unknown: region has no fare data".
 
 ## Journey planner performance
 

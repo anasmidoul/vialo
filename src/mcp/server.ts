@@ -3,7 +3,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { creditsShown, feedsShown, withAttribution } from "./attribution.js";
 import { briefView } from "./brief.js";
-import type { AppContext } from "./context.js";
+import { z } from "zod";
+import type { ToolContext } from "./context.js";
+import { RegionRouter } from "./router.js";
 import { registerCoverageTools } from "./tools/coverage.js";
 import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
@@ -37,8 +39,18 @@ export const PACKAGE_VERSION: string = (() => {
   return "0.0.0-unknown";
 })();
 
-export function createServer(ctx: AppContext): McpServer {
-  const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+/** Added to the instructions when one server covers several regions (RegionRouter). */
+export function regionsInstructions(router: RegionRouter): string {
+  const names = router.contexts.map((c) => `${c.region.name} (${c.region.id})`).join(", ");
+  return (
+    `- Regions: this server covers ${names}. A stop id or a location selects its region, and so do a journey's place names; resolve_stop searches every region when given only a name. When several regions match, the answer asks: ask the rider, then pass region. ` +
+    "Pass region only to narrow a name, zone or coverage question. Journeys between regions are not available yet: say so instead of combining answers."
+  );
+}
+
+export function createServer(ctx: ToolContext): McpServer {
+  const instructions = ctx instanceof RegionRouter ? `${SERVER_INSTRUCTIONS}\n${regionsInstructions(ctx)}` : SERVER_INSTRUCTIONS;
+  const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions });
   leaseEveryTool(server, ctx);
   registerFareTools(server, ctx);
   registerStopTools(server, ctx);
@@ -56,7 +68,7 @@ export function createServer(ctx: AppContext): McpServer {
  * in each tool file.
  */
 /** Feeds of the store leased for this call; [] when none has been ingested. */
-function storeFeedIds(ctx: AppContext): string[] {
+function storeFeedIds(ctx: ToolContext): string[] {
   try {
     return ctx.get().store.provenance().feeds.map((f) => f.feedId);
   } catch {
@@ -65,7 +77,7 @@ function storeFeedIds(ctx: AppContext): string[] {
 }
 
 /** Credits for a brief text: the datasets behind the stops and lines it shows; null when none is identified. */
-function textCredits(ctx: AppContext, structured: Record<string, unknown>) {
+function textCredits(ctx: ToolContext, structured: Record<string, unknown>) {
   try {
     const feeds = feedsShown(ctx.get().store, structured);
     return feeds.size ? creditsShown(ctx.region, structured, feeds) : null;
@@ -74,19 +86,36 @@ function textCredits(ctx: AppContext, structured: Record<string, unknown>) {
   }
 }
 
-function leaseEveryTool(server: McpServer, ctx: AppContext): void {
+function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
   const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown;
   (server as unknown as { registerTool: (...a: unknown[]) => unknown }).registerTool = (...a: unknown[]) => {
     const handler = a[a.length - 1];
+    const router = ctx instanceof RegionRouter ? ctx : null;
+    const config = a[1] as { inputSchema?: Record<string, unknown> } | undefined;
+    // Several regions: every tool takes an optional region (one-region servers keep their schemas unchanged).
+    if (router && config?.inputSchema) {
+      // operator_id (resolve_stop) was described from the default region alone: list every region's, refuse others.
+      const opIds = [...new Set(router.contexts.flatMap((c) => c.region.operators.map((o) => o.id)))] as [string, ...string[]];
+      const byRegion = router.contexts.map((c) => `${c.region.id}: ${c.region.operators.map((o) => `'${o.id}'`).join(", ")}`).join("; ");
+      config.inputSchema = {
+        ...config.inputSchema,
+        ...("operator_id" in config.inputSchema
+          ? { operator_id: z.enum(opIds).optional().describe(`Operator id, by region: ${byRegion}`) }
+          : {}),
+        region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region to answer from; omit when a stop id or location is given (it selects the region)"),
+      };
+    }
     if (typeof handler === "function") {
       a[a.length - 1] = (...args: unknown[]) => {
         // The SDK passes RequestHandlerExtra (with the request's AbortSignal) as the last argument.
         const extra = args[args.length - 1] as { signal?: unknown } | undefined;
         const signal = extra && extra.signal instanceof AbortSignal ? extra.signal : undefined;
-        return ctx.runLeased(async () => {
-          const result = (await (handler as (...x: unknown[]) => unknown)(...args)) as CallToolResult;
-          return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0], (s) => textCredits(ctx, s)));
-        }, { signal });
+        const call = () =>
+          ctx.runLeased(async () => {
+            const result = (await (handler as (...x: unknown[]) => unknown)(...args)) as CallToolResult;
+            return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0], (s) => textCredits(ctx, s)));
+          }, { signal });
+        return router ? router.dispatch(String(a[0]), args[0], call) : call();
       };
     }
     return register(...a);

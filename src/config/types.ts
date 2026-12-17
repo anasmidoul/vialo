@@ -55,6 +55,15 @@ export interface StaticFeedConfig {
    */
   frequencies?: "expand" | "ignore";
   /**
+   * true: a trip identical to an earlier trip of this feed (same route, service, headsign, direction, and the same
+   * stops at the same times; only the trip_id differs) is not stored. Dropped trips are counted
+   * (identicalTripsDropped) and reported as a warning. For feeds that publish one run under several trip ids, which
+   * would otherwise appear twice on departure boards. Default false: every trip is kept.
+   * Assumes each trip's stop_times rows are contiguous (a non-contiguous trip is counted as stopTimesNonContiguous).
+   * Not for feeds whose trip ids are joined by real-time data or trip-specific alerts: a dropped trip_id no longer matches.
+   */
+  dropIdenticalTrips?: boolean;
+  /**
    * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
    * frequency and the published times are nominal; answers say so (nominalTime) and never present
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.

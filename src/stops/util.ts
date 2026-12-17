@@ -119,6 +119,7 @@ export function fmtDelay(s: number): string {
 export function checkLocation(
   region: RegionConfig,
   args: { lat?: number; lon?: number; consent?: boolean },
+  coverageName = region.name,
 ): LocationRefusal | null {
   const alternatives = [
     "Give a place or stop name (resolve_stop with a name).",
@@ -141,7 +142,7 @@ export function checkLocation(
   }
   const [minLon, minLat, maxLon, maxLat] = region.bbox;
   if (args.lat < minLat || args.lat > maxLat || args.lon < minLon || args.lon > maxLon) {
-    return refuse("out-of-region", `The location is outside the area this server covers (${region.name}); no stops or alerts are known there.`);
+    return refuse("out-of-region", `The location is outside the area this server covers (${coverageName}); no stops or alerts are known there.`);
   }
   return null;
 }
@@ -161,6 +162,10 @@ export function stopOperatorIds(region: RegionConfig, store: StaticStore, stop: 
     const op = operatorOf(region, stop.stopId, store);
     if (op) ids.add(op.id);
   }
+  // A station listed by an access-data feed (e.g. a Metro interchange est_90_…, which no operator prefix covers)
+  // belongs to the operator of its entrances too, as in service_alerts. Only regions with such a feed (Madrid).
+  const viaEntrances = entranceOperator(region, store, stop.parentStation ?? stop.stopId);
+  if (viaEntrances) ids.add(viaEntrances.id);
   return ids;
 }
 
