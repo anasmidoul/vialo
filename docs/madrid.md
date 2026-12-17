@@ -263,3 +263,41 @@ store, Apple M1). On 2026-12-16 it measured:
 
 Madrid fetches more connections per window (344k against 272k at 08:00), but its median query is faster. Details are in
 `docs/perf-baselines.md`, section "Journey planner — Madrid".
+
+## Renfe snapshots without Madrid trips
+
+Renfe publishes one national trip-updates feed, and some of its snapshots leave the Madrid network out entirely: 3 of 13
+distinct snapshots in 4 minutes on 2026-12-16 (73–82 entities and no Madrid trip, against 125–138 entities with 54–57
+Madrid trips). Without a guard, Cercanías answers said "the feed carries no trip updates" and showed SEGÚN HORARIO for
+the 15–20 s such a snapshot was cached.
+
+`renfe-madrid-trip-updates` sets `holdLastCompleteSnapshot` (`minTripsInLastComplete: 10`, `minShareOfLastComplete:
+0.5`). A fresh snapshot with fewer than half the Madrid trips of the last complete one (which had at least 10) is not
+used. Answers come from that last complete snapshot while it is at most `staleAfterSeconds` (180 s) old:
+
+- it keeps its own `fetchedAt`, feed timestamp and `ageSeconds`, so every answer shows its real age (`stop_board`: "Live
+  feed: Renfe 120 s old"; `plan_journey` and `check_journey_disruptions`: "120 s old, cached");
+- `heldOver` names the latest snapshot and its trip count. It is in the snapshot's provenance (`stop_board`
+  `realtimeProvenance`), in `plan_journey` `realtimeOperators[]` and in `check_journey_disruptions`
+  `report.provenance[]`, and only while a snapshot is held: other answers have no such key;
+- the coverage detail (`detail` of the operator's feed status) ends with a sentence that starts "Held snapshot:" and gives
+  both trip counts and the held snapshot's age. Text summaries do not mention the hold; they show the age;
+- past 180 s the latest snapshot is used as fetched, so answers say "no trip updates" again; a stale snapshot is never
+  served as live.
+
+The guard needs a recent complete snapshot in the same server process, so it does nothing, and an incomplete snapshot is
+used as fetched (as before the guard), when:
+
+- **traffic is low:** the last Madrid trip-updates request was more than 180 s ago, so the last complete snapshot is
+  already too old;
+- **an instance has just started** (a cold start on Vercel, or a new instance under load): it has no complete snapshot
+  yet, and each instance keeps its own;
+- **the timetable store has just been refreshed:** a new store gets a new live-data service, and the last complete
+  snapshot is not carried over.
+
+In each case the answer is the honest fallback: SEGÚN HORARIO with "the feed carries no trip updates" until the next
+complete snapshot.
+
+A gradual drop, such as the end of the service day, is not held: each snapshot keeps at least half the previous one's trips,
+and a last complete snapshot with fewer than 10 trips is never held. No other feed or region sets the option, so
+Catalonia's Renfe feeds behave as before (`test/realtime/renfe-madrid-hold.test.ts`).

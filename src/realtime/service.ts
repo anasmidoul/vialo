@@ -57,6 +57,8 @@ interface CachedCore {
   sourceQualifier: string | null;
   /** Stop arrivals: the response shape was verified against a real keyed response. */
   verifiedLive: boolean;
+  /** Served in place of an incomplete later snapshot (holdLastCompleteSnapshot). */
+  heldOver?: { fetchedAtMs: number; feedTimestamp: number | null; trips: number };
 }
 
 interface Failure {
@@ -88,6 +90,8 @@ export class RealtimeService {
   private readonly cache: TtlCache<CachedCore>;
   private readonly inflight: TtlCache<CachedCore | Failure>;
   private readonly failures: TtlCache<Failure>;
+  /** Last complete trip-updates snapshot per cache key, for feeds with holdLastCompleteSnapshot. */
+  private readonly lastComplete = new Map<string, CachedCore>();
 
   constructor(
     private readonly region: RegionConfig,
@@ -308,6 +312,13 @@ export class RealtimeService {
     return feeds.find((f) => !f.stopIdPrefixes || f.stopIdPrefixes.some((p) => stopId.startsWith(p)));
   }
 
+  private heldText(feed: RealtimeFeedConfig, core: CachedCore, ageSeconds: number | null): string {
+    const h = core.heldOver!;
+    const latest = h.feedTimestamp !== null ? iso(h.feedTimestamp * 1000) : `fetched ${iso(h.fetchedAtMs)}`;
+    const held = core.feedTimestamp !== null ? iso(core.feedTimestamp * 1000) : `fetched ${iso(core.fetchedAtMs)}`;
+    return `Held snapshot: the latest one (${latest}) carried ${h.trips} trip(s) in scope against ${core.stats?.tripsTotal ?? 0} in the last complete one, so the last complete one (${held}, ${ageSeconds ?? "?"}s old) is used until a complete snapshot arrives, and never past ${feed.staleAfterSeconds}s.`;
+  }
+
   private sourceLabel(feed: RealtimeFeedConfig, qualifier: string | null): string {
     return qualifier ? `${feed.sourceLabel} — ${qualifier}` : feed.sourceLabel;
   }
@@ -399,13 +410,45 @@ export class RealtimeService {
         sourceQualifier: outcome.kind === "gtfs-rt" ? null : outcome.sourceQualifier,
         verifiedLive: outcome.kind === "stop-arrivals" ? outcome.verifiedLive === true : outcome.kind === "structured-alerts",
       };
-      this.cache.set(key, c, feed.ttlSeconds);
-      return c;
+      const held = this.holdIfIncomplete(feed, kind, key, c);
+      // A held snapshot is cached only until it reaches the stale threshold, then the next call fetches again.
+      this.cache.set(key, held?.core ?? c, held?.ttlSeconds ?? feed.ttlSeconds);
+      return held?.core ?? c;
     });
     if ("failure" in result) return this.noData(op.id, feed.id, result.reason, result.detail, result.sourceUrl);
     const core = result;
     // A concurrent caller that joined an in-flight fetch still gets fromCache=false: it was fetched now.
-    return this.finish<T>(op, feed, kind, core, false);
+    // A held snapshot was not fetched now: it is served from memory.
+    return this.finish<T>(op, feed, kind, core, core.heldOver !== undefined);
+  }
+
+  /**
+   * holdLastCompleteSnapshot: the last complete snapshot to serve in place of an incomplete fresh one,
+   * with how long it may still be cached, or null to use the fresh one (which becomes the last complete
+   * one unless it is incomplete). Past staleAfterSeconds the last complete one is dropped, never served.
+   */
+  private holdIfIncomplete(feed: RealtimeFeedConfig, kind: RealtimeFeedKind, key: string, fresh: CachedCore): { core: CachedCore; ttlSeconds: number } | null {
+    const hold = kind === "trip-updates" ? feed.holdLastCompleteSnapshot : undefined;
+    if (!hold) return null;
+    const trips = fresh.stats?.tripsTotal ?? 0;
+    const last = this.lastComplete.get(key);
+    const lastTrips = last?.stats?.tripsTotal ?? 0;
+    const incomplete = last !== undefined && lastTrips >= hold.minTripsInLastComplete && trips < lastTrips * hold.minShareOfLastComplete;
+    if (!last || !incomplete) {
+      this.lastComplete.set(key, fresh);
+      return null;
+    }
+    // The older of feed age and time since fetch: a feed clock running ahead (within the skew tolerance) must not stretch the hold.
+    const lastAge = this.now() / 1000 - Math.min(last.feedTimestamp ?? Infinity, last.fetchedAtMs / 1000);
+    const left = Math.floor(feed.staleAfterSeconds - lastAge);
+    if (left < 1) {
+      this.lastComplete.delete(key);
+      return null;
+    }
+    return {
+      core: { ...last, heldOver: { fetchedAtMs: fresh.fetchedAtMs, feedTimestamp: fresh.feedTimestamp, trips } },
+      ttlSeconds: Math.min(feed.ttlSeconds, left),
+    };
   }
 
   private normalize(
@@ -459,8 +502,19 @@ export class RealtimeService {
       feedTimestamp: core.feedTimestamp !== null ? iso(core.feedTimestamp * 1000) : null,
       ageSeconds,
       fromCache,
+      ...(core.heldOver
+        ? {
+            heldOver: {
+              latestFetchedAt: iso(core.heldOver.fetchedAtMs),
+              latestFeedTimestamp: core.heldOver.feedTimestamp !== null ? iso(core.heldOver.feedTimestamp * 1000) : null,
+              latestTrips: core.heldOver.trips,
+              heldTrips: core.stats?.tripsTotal ?? 0,
+            },
+          }
+        : {}),
     };
-    const note = this.assess(op, feed, kind, core, ageSeconds, nowMs);
+    const assessed = this.assess(op, feed, kind, core, ageSeconds, nowMs);
+    const note = core.heldOver ? { ...assessed, detail: `${assessed.detail} ${this.heldText(feed, core, ageSeconds)}` } : assessed;
     // Stop arrivals: seconds-to-arrival are relative to NOW, recomputed from the absolute prediction
     // at every read (a cached answer must not repeat the countdown as of fetch time). A prediction
     // whose time has passed is no longer an upcoming arrival and is dropped.

@@ -95,6 +95,15 @@ export interface RealtimeFeedConfig {
   /** Source label shown in provenance. */
   sourceLabel: string;
   /**
+   * Trip-updates feeds only. A fresh snapshot is incomplete when the last complete one had at least
+   * `minTripsInLastComplete` in-scope trips and the fresh one has fewer than `minShareOfLastComplete` of
+   * that count (none at all included). An incomplete snapshot is not used while the last complete one is
+   * at most `staleAfterSeconds` old: answers come from that one, with its own fetchedAt, feed timestamp
+   * and age, and say so. For a shared feed whose publisher sometimes leaves a whole network out (Renfe's,
+   * for Cercanías Madrid). Absent = every snapshot is used as fetched.
+   */
+  holdLastCompleteSnapshot?: { minTripsInLastComplete: number; minShareOfLastComplete: number };
+  /**
    * Regex with ONE capture group extracting an informal platform hint from vehicle labels
    * (operator-specific, non-standard; e.g. Renfe "PLATF.(6)"). null/absent = no hint parsed.
    */

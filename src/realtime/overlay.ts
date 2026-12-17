@@ -7,6 +7,7 @@
  * through operators().
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
+import type { RealtimeProvenance } from "../core/types.js";
 import type { RtSnapshot, RtTripUpdate } from "./types.js";
 
 /**
@@ -26,6 +27,8 @@ export interface OverlayInput {
   feedTimestamp: string | null;
   ageSeconds: number | null;
   fromCache: boolean | null;
+  /** (additive) Present only when an earlier complete snapshot is served in place of an incomplete one (holdLastCompleteSnapshot). */
+  heldOver?: RealtimeProvenance["heldOver"];
 }
 
 /** Full per-operator provenance of an overlay (for overlays not built here: core fields, nulls elsewhere). */
@@ -70,6 +73,7 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
       feedTimestamp: p?.feedTimestamp ?? null,
       ageSeconds: p?.ageSeconds ?? null,
       fromCache: p?.fromCache ?? null,
+      ...(p?.heldOver ? { heldOver: p.heldOver } : {}),
     });
     if (snap.coverage !== "live") continue;
     for (const tu of snap.items) {
