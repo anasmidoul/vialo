@@ -17,6 +17,7 @@ import type { StaticStore } from "../store/types.js";
 import { formatCents } from "../fares/index.js";
 import { describeExpired, expiredLabel, relevantExpired, type ExpiredTimetable } from "../store/horizon.js";
 import { reportsTimetableGaps, timetableGapsAt } from "../store/gaps.js";
+import { operatorsWithoutTimetable } from "../store/horizon.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { serviceDayStartEpoch, walkMinutes } from "../core/time.js";
 import { CsaPlanner, type CsaRegion, type FetchConnections } from "./csa.js";
@@ -329,6 +330,17 @@ export function compareItineraries(
   return { alternatives: order, recommended: 0, referenceTitle, explanation: lines.join(" "), recommendationReason: reason, eligibilityNote };
 }
 
+/** Operators no journey can use because they have no timetable (store/horizon.ts), one note each; [] elsewhere. */
+export function excludedOperatorNotes(store: CompareDeps["store"], region: CsaRegion): PlanNote[] {
+  return operatorsWithoutTimetable(store, region).map((op) => {
+    const name = op.name ?? op.id;
+    return {
+      code: "operator-excluded",
+      message: `${name} is not included: there is no valid timetable for it, so these journeys never use it; a journey by ${name} may be faster or more direct.`,
+    };
+  });
+}
+
 /** Plan with the CSA planner, then compare. */
 export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promise<ComparedPlan> {
   const plan = await new CsaPlanner(deps.store, deps.region, deps.fetchConnections).plan(req);
@@ -358,6 +370,8 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
     });
   }
   notes.push(...gapNotes);
+  const excluded = excludedOperatorNotes(deps.store, deps.region);
+  notes.push(...excluded);
   const expired = relevantExpired(deps.expiredTimetables?.(req.date) ?? [], legs);
   const expiredSentence = describeExpired(expired, req.date);
   if (expiredSentence) {
@@ -378,6 +392,6 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
   const explanation =
     plan.itineraries.length === 0
       ? notes.map((n) => n.message).join(" ") || cmp.explanation
-      : [cmp.explanation, ...timing.map((n) => n.message), ...(expiredSentence ? [expiredSentence] : []), ...gapNotes.map((n) => n.message)].join(" ");
+      : [cmp.explanation, ...timing.map((n) => n.message), ...(expiredSentence ? [expiredSentence] : []), ...gapNotes.map((n) => n.message), ...excluded.map((n) => n.message)].join(" ");
   return { ...cmp, explanation, notes, realtimeApplied: plan.realtimeApplied };
 }

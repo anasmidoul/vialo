@@ -149,6 +149,8 @@ export class SqliteStore implements StaticStore {
   private readonly repairs = new Map<number, TimetableRepair[]>();
   /** route_service_days (feeds with reportTimetableGaps; a few hundred rows), read on first use. */
   private gaps: { without: LineWithoutTrips[]; lapses: WeekdayLapse[] } | null = null;
+  /** hasTripsForRouteIdPrefix answers, per prefix (a handful of operator prefixes). */
+  private readonly routePrefixTrips = new Map<string, boolean>();
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -544,6 +546,18 @@ export class SqliteStore implements StaticStore {
       return { feedId: f.feedId, idPrefix: f.idPrefix ?? null, firstServiceDate: range.first, lastServiceDate: range.last };
     });
     return this.rangeCache.map((r) => ({ ...r }));
+  }
+
+  hasTripsForRouteIdPrefix(prefix: string): boolean {
+    let hit = this.routePrefixTrips.get(prefix);
+    if (hit === undefined) {
+      // Range scan on the UNIQUE route_id index: [prefix, prefix + U+FFFF).
+      const row = this.db
+        .prepare("SELECT 1 FROM routes r WHERE r.route_id >= @lo AND r.route_id < @hi AND EXISTS (SELECT 1 FROM trips t WHERE t.route_idx = r.route_idx) LIMIT 1")
+        .get({ lo: prefix, hi: prefix + "\uffff" });
+      this.routePrefixTrips.set(prefix, (hit = row !== undefined));
+    }
+    return hit;
   }
 
   serviceRangeForIdPrefix(prefix: string): { firstServiceDate: string | null; lastServiceDate: string | null } | null {
