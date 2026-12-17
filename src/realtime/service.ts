@@ -438,7 +438,8 @@ export class RealtimeService {
       this.lastComplete.set(key, fresh);
       return null;
     }
-    const lastAge = this.now() / 1000 - (last.feedTimestamp ?? last.fetchedAtMs / 1000);
+    // The older of feed age and time since fetch: a feed clock running ahead (within the skew tolerance) must not stretch the hold.
+    const lastAge = this.now() / 1000 - Math.min(last.feedTimestamp ?? Infinity, last.fetchedAtMs / 1000);
     const left = Math.floor(feed.staleAfterSeconds - lastAge);
     if (left < 1) {
       this.lastComplete.delete(key);

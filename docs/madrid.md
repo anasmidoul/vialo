@@ -263,3 +263,23 @@ store, Apple M1). On 2026-12-16 it measured:
 
 Madrid fetches more connections per window (344k against 272k at 08:00), but its median query is faster. Details are in
 `docs/perf-baselines.md`, section "Journey planner — Madrid".
+
+## Renfe snapshots without Madrid trips
+
+Renfe publishes one national trip-updates feed, and some of its snapshots leave the Madrid network out entirely: 3 of 13
+distinct snapshots in 4 minutes on 2026-12-16 (73–82 entities and no Madrid trip, against 125–138 entities with 54–57
+Madrid trips). Without a guard, Cercanías answers said "the feed carries no trip updates" and showed SEGÚN HORARIO for
+the 15–20 s such a snapshot was cached.
+
+`renfe-madrid-trip-updates` sets `holdLastCompleteSnapshot` (`minTripsInLastComplete: 10`, `minShareOfLastComplete:
+0.5`). A fresh snapshot with fewer than half the Madrid trips of the last complete one (which had at least 10) is not
+used. Answers come from that last complete snapshot while it is at most `staleAfterSeconds` (180 s) old:
+
+- it keeps its own `fetchedAt`, feed timestamp and `ageSeconds`;
+- `provenance.heldOver` names the latest snapshot and its trip count, and the coverage detail starts "Held snapshot:";
+- past 180 s the latest snapshot is used as fetched, so answers say "no trip updates" again; a stale snapshot is never
+  served as live.
+
+A gradual drop, such as the end of the service day, is not held: each snapshot keeps at least half the previous one's trips,
+and a last complete snapshot with fewer than 10 trips is never held. No other feed or region sets the option, so
+Catalonia's Renfe feeds behave as before (`test/realtime/renfe-madrid-hold.test.ts`).

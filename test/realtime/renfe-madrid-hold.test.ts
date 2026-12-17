@@ -133,6 +133,20 @@ describe("Renfe Madrid: incomplete snapshots", () => {
     }
   });
 
+  it("a feed clock running ahead does not stretch the hold past 180 s since the fetch", async () => {
+    const h = harness();
+    h.state.body = snapshot(55); // 45 s ahead of this server at fetch time (within the 60 s skew tolerance)
+    await h.read();
+    h.state.at = 150;
+    h.state.body = snapshot(145, 0);
+    expect((await h.read()).provenance!.heldOver).toBeDefined(); // 140 s since the fetch
+    h.state.at = 195;
+    h.state.body = snapshot(190, 0);
+    const snap = await h.read(); // feed age 140 s, but 185 s since the fetch
+    expect(snap.provenance!.heldOver).toBeUndefined();
+    expect(snap).toMatchObject({ coverage: "scheduled-only", note: { reason: "no-trip-updates" } });
+  });
+
   it("is not applied when the last complete snapshot was small (e.g. the end of the service day)", async () => {
     const h = harness();
     h.state.body = snapshot(0, 8);
