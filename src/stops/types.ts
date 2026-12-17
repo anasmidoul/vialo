@@ -284,6 +284,11 @@ export interface StopBoardResult extends Coverages {
   notes: string[];
   /** (additive) For a station without a timetable (access data only): stops with lines a short walk away. */
   walkTo?: WalkTo[];
+  /**
+   * (additive) Only for feeds with reportTimetableGaps (store/gaps.ts): lines here whose published service on today's
+   * weekday ended while other days continue, grouped. A gap in the published data, not evidence of no service.
+   */
+  timetableGaps?: Array<{ lines: string[]; weekdays: number[]; lastDate: string }>;
   summary: string;
 }
 
