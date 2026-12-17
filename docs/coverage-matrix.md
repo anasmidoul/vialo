@@ -22,7 +22,7 @@ Status on 2026-12-17, on the current production configuration (`vialo` project).
 | Cercanías Madrid (núcleo 10) | yes | **live** (missing in some minutes; a gap of up to 180 s is filled from the previous snapshot) | **live** | **live** | informal hint | **live** |
 | Cercanías elsewhere (20 Asturias, 30 Sevilla, 31 Cádiz, 32 Málaga, 40 València, 41 Murcia/Alicante, 45/46/47, 60 Bilbao, 61 San Sebastián, 62 Santander, 70 Zaragoza) | yes | **live** | **live** | **live** | informal hint | **live** where Renfe publishes an alert (none seen for 20, 31, 45–47, 62, 70) |
 | OUIGO | **not loaded**: needs `NAP_API_KEY` (none on Vercel), and with a key the NAP file is skipped as **expired** (its calendar ended on 2026-12-12; checked 2026-12-17) | – (no open source) | – | – | – | – |
-| ALSA | **yes with `NAP_API_KEY`** (NAP GTFS, valid 2025-01-01 to 2028-01-01, updated daily; none on Vercel, so not loaded there). Canary Islands lines left out; set-down/pick-up-only stops not applied | – (no open source) | – | – | – | – |
+| ALSA | **yes with `NAP_API_KEY`** (NAP GTFS, valid 2025-01-01 to 2028-01-01, updated daily; none on Vercel, so not loaded there). Canary Islands lines left out; set-down/pick-up-only stops applied in plans and boards | – (no open source) | – | – | – | – |
 | iryo | **not covered** (no official open data; the community GTFS is not used) | – | – | – | – | – |
 | FGC | yes | **off**: GTFS-RT is open and measured, but disabled on Vercel until its reuse terms are resolved | off | off | – | off |
 | AMB buses | yes | **live**, stop-level GTFS-RT trip updates | read from trip updates if AMB publishes them (none documented) | – | – | **live** (only while fresh) |

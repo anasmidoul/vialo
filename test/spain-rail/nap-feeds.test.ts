@@ -201,7 +201,7 @@ describe("OUIGO and ALSA timetables (synthetic bundles with the NAP files' struc
     await Promise.all([night.close(), later.close()]);
   });
 
-  it("plan_journey: an ALSA leg is timetable-only and carries the boarding-restriction note", async () => {
+  it("plan_journey: an ALSA leg is timetable-only", async () => {
     const r = await call(client, "plan_journey", { from_stop_id: `ALSA_${ALSA_STOP_A}`, to_stop_id: `ALSA_${ALSA_STOP_C}`, date: "2026-12-16", time: "18:45" });
     expect(r.isError).toBe(false);
     const legs = (r.s.plan.alternatives[0].itinerary.legs as Structured[]).filter((l) => l.mode === "transit");
@@ -209,7 +209,7 @@ describe("OUIGO and ALSA timetables (synthetic bundles with the NAP files' struc
     expect(legs[0]).toMatchObject({ operatorId: "alsa", tripId: "ALSA_000000900009000100000002", serviceDate: "20261216", realtimeDepartureSeconds: null });
     expect(legs[0]!.realtime).toMatchObject({ status: "scheduled-only", reason: "operator-has-no-trip-feed" });
     expect(r.text).toMatch(/those times are scheduled, not confirmed/);
-    expect(r.text).toMatch(/set-down or pick-up only/);
+    expect(r.text).not.toMatch(/does not apply these restrictions/);
     expect(r.text).toMatch(/MITRAMS/);
   });
 

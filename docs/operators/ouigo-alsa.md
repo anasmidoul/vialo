@@ -68,9 +68,11 @@ key the owner already had, and no one was contacted.
   lines are **not loaded** (`excludeStopTimezones`). Five more stops are in France (Europe/Paris) or Andorra, with
   the same offset as Madrid; they are kept.
 - **Pick-up and drop-off restrictions**: 12,093 intermediate stop events on 2,920 trips (8 %) are set-down-only,
-  pick-up-only or "arrange by phone" (types 1 and 2). Vialo stores no `pickup_type`/`drop_off_type` for any feed. So
-  a plan or a board may offer an ALSA coach where it cannot be boarded or left. The coverage notes and every plan
-  with an ALSA leg say so. **This must be fixed before production** (see "Open issues").
+  pick-up-only or "arrange by phone" (types 1 and 2). Vialo applies them as for every feed (PR #32, see
+  `docs/stops.md`): a plan never boards a coach where it only sets down nor leaves it where it only picks up, and a
+  board never lists a coach that only sets down. A board does not say at which later stops a departing coach only
+  sets down, and `lines_at_stop` lists a line that only sets down at a stop without saying so; the coverage notes
+  say this.
 
 ## Licence and attribution
 
@@ -120,6 +122,7 @@ In answers, every OUIGO or ALSA time is SEGÚN HORARIO / SCHEDULED. Plan legs ca
   - No train model: ALSA coaches are not in `train_status`.
   - Canary Islands lines excluded by `excludeStopTimezones: ["Atlantic/Canary"]`.
   - Not in the national layer (`nationalLayer: false`): see the measurements below.
+  - Pick-up and drop-off restrictions applied by the shared code (planner, boards), as for every feed.
 - **OUIGO**: under `OUIGO_`, in the national layer like Renfe's long-distance trains, but never in Renfe's train
   identity group. An OUIGO train is a different operator's train, so it is never paired as a twin of a Renfe train,
   even at the same stations and times (tested).
@@ -152,7 +155,7 @@ Planner CPU, baseline and candidate interleaved: the median of 9 runs for the go
 
 | Query | Without NAP | With ALSA | Same best arrival? |
 |---|---|---|---|
-| 36 golden local queries (sum of medians; load 2.6–3.0) | 6,584 ms | 6,992 ms (+6.2 %) | 35 of 36 (see open issue 2) |
+| 36 golden local queries (sum of medians; load 2.6–3.0) | 6,584 ms | 6,992 ms (+6.2 %) | 35 of 36 (Chamartín → T4, fixed since: see below) |
 | Madrid local: Atocha → Alcalá 08:00 | 262–270 ms (345 k conns) | 313–335 ms (366 k) | yes |
 | Barcelona local: Sants → Mataró 08:00 | 179–222 ms (270 k) | 200–231 ms (271 k) | yes |
 | Madrid → Barcelona Sants 07:00 | 1,065 ms at load 3.5 (1.94 M) | 1,075 ms (1.98 M) | yes |
@@ -162,6 +165,19 @@ Planner CPU, baseline and candidate interleaved: the median of 9 runs for the go
 | Oviedo → Gijón 08:00, ALSA stops | – | 102–106 ms (62 k), ALSA coach | – |
 
 The València, Alicante and Oviedo runs rose to load 5–6.6 during both rounds. The ratio is the same in both rounds.
+These numbers are from the code before pick-up/drop-off support (PR #32).
+
+**After PR #32 (schema ws-a.11)**, both stores rebuilt from the same files: 896 MB without NAP, 992 MB with ALSA. Two
+runs each, medians of 5, 1-minute load 2.0–2.2:
+
+| Query | Without NAP | With ALSA | Same best arrival? |
+|---|---|---|---|
+| Madrid local: Atocha → Alcalá 08:00 | 248–259 ms (345 k conns) | 271–287 ms (366 k) | yes |
+| Madrid → Barcelona Sants 07:00 | 974–990 ms (1.94 M) | 1,058–1,078 ms (1.98 M) | yes |
+| Madrid → València 08:00 | 566–572 ms (668 k) | 807–817 ms (887 k) | yes |
+
+The connections scanned are the same as before PR #32; ALSA still adds +33 % connections and +40 % CPU to searches
+that end outside Catalonia and Madrid.
 
 - **Why ALSA is not in the national layer.** A coach is already read wherever it calls: in a planning area, or in
   "elsewhere" when an end of the search lies outside the areas. On the `spain-rail` store, the national layer took
@@ -169,7 +185,7 @@ The València, Alicante and Oviedo runs rose to load 5–6.6 during both rounds.
 - **Where the cost lands.**
   - Searches that end outside Catalonia and Madrid read every "elsewhere" ALSA service over the 16 h horizon: +33 %
     connections, +40–55 % CPU.
-  - Local searches cost +6 % in total. In Madrid, 13,053 ALSA trips lie entirely inside the area (see open issue 3).
+  - Local searches cost +6 % in total. In Madrid, 13,053 ALSA trips lie entirely inside the area (see open issue 1).
 
 ## Golden answers (2026-12-17)
 
@@ -182,30 +198,25 @@ modes (offline and with recorded real-time):
   - `nearby` at Sants, Atocha and Plaça de Catalunya;
   - `alerts:near-plcat` (ALSA stops in scope; ALSA has no alert feed);
   - `coverage`;
-- **not listed**: `plan:REN_10000>REN_98305@0800` (Chamartín → Aeropuerto T4), a regression (open issue 2).
+- before PR #32, `plan:REN_10000>REN_98305@0800` (Chamartín → Aeropuerto T4) boarded an ALSA Valencia–Madrid coach
+  at Madrid Estación Sur, where ALSA's file says it does not pick up (`pickup_type` 1); the 18:45 query had a second
+  option with the same flaw. With PR #32 both answers are the same as without ALSA (only `staticProvenance` differs).
 
-**Against the regional baselines**, with those files: 0 unexplained, with and without ALSA, in both modes.
+**Against the regional baselines**, with those files: 0 unexplained, with and without ALSA, in both modes (re-run
+after PR #32).
 
 ## Open issues
 
-1. **Pick-up and drop-off restrictions are ignored** for every feed. 12,093 mid-route stop events on 2,920 ALSA
-   trips (8 %) are set-down-only or pick-up-only. Answers warn about it. The fix is a schema change: store the types
-   and honour them in connections, the planner and boards. **Needed before production.**
-2. **A golden plan is wrong because of issue 1.**
-   - Chamartín → Aeropuerto T4 at 08:00 now recommends C10 to Méndez Álvaro, a walk, then ALSA Valencia–Madrid from
-     Madrid Estación Sur at 08:15 to T4 at 08:45.
-   - In ALSA's file that coach does not pick up at Estación Sur (`pickup_type` 1), so the plan cannot be taken.
-   - The 18:45 query lists a second option with the same flaw (ALSA Mojácar–Madrid).
-3. **ALSA duplicates CRTM's interurban lines in Madrid.** 13,053 of ALSA's trips (37 %) lie entirely inside the
+1. **ALSA duplicates CRTM's interurban lines in Madrid.** 13,053 of ALSA's trips (37 %) lie entirely inside the
    Madrid area. They are CRTM concessions that ALSA runs: line 712 has 135 of its 137 first departures identical to
    CRTM's 712. Boards and plans can therefore show the same bus twice. Catalonia has 803 such trips (possibly
    Alsina Graells lines already in ATM's feed; not checked). Proposed: leave out ALSA trips that lie entirely inside
    an area whose regional feed is loaded (CRTM, ATM). **Owner's decision.**
-4. **"Elsewhere" is one planning area.** Any search ending outside Catalonia and Madrid reads all of ALSA across
+2. **"Elsewhere" is one planning area.** Any search ending outside Catalonia and Madrid reads all of ALSA across
    Spain. More areas, or a tighter destination window, would bound it.
-5. **OUIGO**: the NAP's current file has expired. Whether the 2026-08-20 history file is newer data is unchecked. A
+3. **OUIGO**: the NAP's current file has expired. Whether the 2026-08-20 history file is newer data is unchecked. A
    current file would load without code changes, but its train numbers stay unconfirmed.
-6. The 29 Canary routes are kept as route rows without trips. This is harmless: nothing that needs a trip shows
+4. The 29 Canary routes are kept as route rows without trips. This is harmless: nothing that needs a trip shows
    them.
 
 ## Not downloaded or not verified

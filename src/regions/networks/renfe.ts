@@ -347,7 +347,7 @@ export const renfeNetwork: NetworkModule = {
   coverageNotes: [
     "iryo: not covered. iryo trains are not in Vialo's timetables, journeys or live data: iryo publishes no official open timetable or live feed (none on the National Access Point or datos.gob.es, checked 2026-12-16; an unofficial community GTFS exists and is not used).",
     "OUIGO (NAP file 1766) and ALSA (NAP file 1133): timetables only, and only when the server has NAP_API_KEY (both National Access Point downloads need it); without it neither is loaded and no OUIGO train or ALSA coach is answered. An expired file is not loaded either (coverage_report then lists it as NOT loaded, expired). ALSA's Canary Islands lines are left out (another time zone). Never live: neither publishes open live departures, delays, cancellations, vehicle positions or alerts.",
-    "ALSA publishes stops where a coach only sets down or only picks up passengers; Vialo does not apply these restrictions yet, so a plan or board may show an ALSA coach at a stop where it cannot be boarded or left.",
+    "ALSA publishes stops where a coach only sets down or only picks up passengers: journeys never board or leave a coach there and departure boards leave out a coach that only sets down, but a board does not say at which later stops a departing coach only sets down, and lines_at_stop lists a line that only sets down here without saying so.",
     "Ex-FEVE lines outside the Renfe AV/LD/MD and Cercanías files (e.g. Bilbao–Santander) are not covered: their NAP file needs a key and its last public copy had expired.",
   ],
   fareUnavailable: {
@@ -409,10 +409,6 @@ export const renfeNetwork: NetworkModule = {
     {
       text: "Timetable data, not a booking: seat availability and prices are not known (no official open data). Check with the operator before travelling.",
       operatorIds: ["renfe-ld", "ouigo", "alsa"],
-    },
-    {
-      text: "ALSA: some stops are set-down or pick-up only, and Vialo does not apply these restrictions yet. Check with ALSA that you can board and leave the coach where this plan says.",
-      operatorIds: ["alsa"],
     },
   ],
 
