@@ -27,6 +27,11 @@ export interface RealtimeProvenance {
   ageSeconds: number | null;
   /** True if the payload came from the in-process TTL cache rather than a fresh fetch. */
   fromCache: boolean;
+  /**
+   * (additive) Set when the latest snapshot was incomplete and an earlier complete one is served instead
+   * (holdLastCompleteSnapshot); fetchedAt, feedTimestamp and ageSeconds above describe the earlier one.
+   */
+  heldOver?: { latestFetchedAt: string; latestFeedTimestamp: string | null; latestTrips: number; heldTrips: number };
 }
 
 /** Provenance of static (scheduled) data. */

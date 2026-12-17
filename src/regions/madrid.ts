@@ -162,6 +162,9 @@ export const madrid: RegionConfig = {
       auth: { kind: "none" },
       ttlSeconds: 15,
       staleAfterSeconds: 180,
+      // Renfe's shared feed sometimes publishes a snapshot without the Madrid network (3 of 13 in 4 min on
+      // 2026-12-16; docs/madrid.md): keep the last complete one, at most staleAfterSeconds old.
+      holdLastCompleteSnapshot: { minTripsInLastComplete: 10, minShareOfLastComplete: 0.5 },
       sourceLabel: "Renfe GTFS-RT TripUpdates (gtfsrt.renfe.com)",
       // Renfe vehicle labels embed an informal platform, e.g. "C10-75348-PLATF.(8)" (non-standard).
       vehicleLabelPlatformPattern: "PLATF\\.\\(([^()]{1,8})\\)",
