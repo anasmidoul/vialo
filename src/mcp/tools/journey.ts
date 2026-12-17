@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserFacingError } from "../../core/types.js";
 import { addDays, isCalendarDate, localMidnightEpoch, serviceDayStartEpoch, toLocal } from "../../core/time.js";
+import { operatorsWithoutTimetable } from "../../store/horizon.js";
 import { NO_FARE_DATA_REASON, planAndCompare } from "../../journey/compare.js";
 import { noTripFeedReason } from "../../journey/csa.js";
 import { overlayInputs } from "../../realtime/overlay.js";
@@ -228,12 +229,14 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
       );
       const placeNotes = [from, to].map((r) => ("note" in r ? r.note : null)).filter(Boolean);
       const realtimeOperators = overlay ? overlayInputs(overlay) : [];
+      // An operator without any timetable has no scheduled times either: no-data, not scheduled-only.
+      const noTimetable = new Set(operatorsWithoutTimetable(s.store, s.region).map((o) => o.id));
       const noTripFeed = s.region.operators
         .filter((o) => noTripFeedReason(s.region, o.id) !== null)
         .map((o) => ({
           operatorId: o.id,
-          coverage: "scheduled-only" as const,
-          reason: "operator-has-no-trip-feed",
+          coverage: noTimetable.has(o.id) ? ("no-data" as const) : ("scheduled-only" as const),
+          reason: noTimetable.has(o.id) ? "no-valid-timetable" : "operator-has-no-trip-feed",
           detail: noTripFeedReason(s.region, o.id)!,
           feedId: null,
           source: null,
@@ -257,7 +260,7 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
                       `${o.ageSeconds !== null ? `, ${o.ageSeconds} s old` : ""}${o.fromCache ? ", cached" : ""}]`
                     : ""),
               ),
-              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} scheduled-only (operator-has-no-trip-feed)`),
+              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} ${o.coverage} (${o.reason})`),
             ].join(", ") || "none"
           }.`
         : "Real-time not applied (timetable only).";

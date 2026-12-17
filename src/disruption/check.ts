@@ -39,7 +39,7 @@ import { UserFacingError, type RealtimeProvenance, type StaticProvenance } from 
 import { addDays, isServiceDate, serviceDayStartEpoch, toLocal } from "../core/time.js";
 import { formatCents, type FareEngine } from "../fares/index.js";
 import { assessItinerary, type ItineraryAssessment } from "../journey/assess.js";
-import { compareItineraries, planAndCompare, type ComparedAlternative } from "../journey/compare.js";
+import { compareItineraries, excludedOperatorNotes, planAndCompare, type ComparedAlternative } from "../journey/compare.js";
 import { windowMemo } from "../journey/connections.js";
 import { noTripFeedReason, REALTIME_LOOKBACK_SECONDS, type CsaRegion } from "../journey/csa.js";
 import type { Itinerary, Place, TransitLeg, WalkEnd } from "../journey/types.js";
@@ -195,8 +195,11 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   const planDeps = { ...deps, fetchConnections: memo.fetch };
 
   let original: Itinerary;
+  // Plan notes about the published data itself (gaps, operators without a timetable), repeated in the report.
+  let dataNotes: string[];
   if ("itinerary" in input) {
     original = input.itinerary;
+    dataNotes = excludedOperatorNotes(deps.store, deps.region).map((n) => n.message);
   } else {
     if (input.date === local.date) {
       const w = deps.region.planner.searchWindowSeconds;
@@ -210,6 +213,7 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
       throw new UserFacingError(expired ? "timetable-expired" : before ? "before-timetable" : "no-journey", `No journey found to check: ${planned.notes.map((n) => n.message).join(" ")}`);
     }
     original = best.itinerary;
+    dataNotes = planned.notes.filter((n) => n.code === "timetable-gap" || n.code === "operator-excluded").map((n) => n.message);
   }
   const opsOf = (it: Itinerary) => [...new Set(rides(it).map((l) => l.operatorId).filter((o): o is string => o !== null))];
   const operators = opsOf(original);
@@ -602,6 +606,7 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
     const expired = describeExpired(relevantExpired(deps.expiredTimetables?.(d) ?? [], rides(original)), d);
     if (expired) lines.push(expired);
   }
+  lines.push(...dataNotes);
   const noFeedOps = operators.filter((op) => noTripFeedReason(deps.region, op) !== null);
   if (noFeedOps.length) lines.push(`No trip-level live feed exists for: ${noFeedOps.join(", ")} (scheduled only).`);
   const allCaveats = [...caveats, ...alertCaveats()];
