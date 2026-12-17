@@ -384,18 +384,40 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 
 ### When CRTM republishes a valid Metro GTFS
 
-1. Add a static feed for it, with no `idPrefix`. Its source is the republished item's `/data` URL. The expired item
-   (`5c7f2951962540d69ffe8f640d94c246`) has answered 403 and been missing from CRTM's public items since 2026-12-17, so
-   a republished file will probably have a new id. Look for a Metro GTFS item in the ArcGIS search
-   `owner:ConsorcioRegional`, new validity dates on NAP dataset 933, or MobilityData catalogs issue #1776.
-   `npm run check:madrid-sources` does the ArcGIS part: it exits 2 when a GTFS item names Metro (not Metro Ligero)
-   or the expired item is public again, and lists when CRTM last modified each item the region downloads. It reads
-   public metadata only, never a feed, and does not check NAP 933 (its API needs an account). It runs by hand: a
-   weekly CI schedule is a workflow change that needs the maintainer's approval.
-2. Remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`. If CRTM's own `wheelchair_boarding`
-   values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
-3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
-4. Re-check the 90% join and the calendar before enabling it.
+Watch: `npm run check:madrid-sources` (exit 2 = a GTFS item names Metro, or the expired item
+`5c7f2951962540d69ffe8f640d94c246` is public again). It reads public metadata only, never a feed. NAP dataset 933 and
+MobilityData catalogs issue #1776 are checked by hand (the NAP API needs an account). The watch runs by hand; a weekly
+CI schedule needs the maintainer's approval.
+
+Integration, in one PR, Madrid only:
+
+1. **Inspect, outside the repository.** `curl -s 'https://www.arcgis.com/sharing/rest/content/items/<id>?f=json'`
+   (title, owner `ConsorcioRegional`, modified, size). Download `…/items/<id>/data` into a private folder, never under
+   `test/` or `data/`, and unzip it there.
+2. **Validate the file** before any code change, and record the counts (not the rows) in the PR:
+   - `feed_info.txt` / `calendar.txt` cover today and at least 60 days ahead; no service id ends before today;
+   - route ids start with `4__`, stops use `par_4_`/`est_4_`/`acc_4_` (the prefixes `metro-madrid` already has), and
+     at least 90% of `est_4_`/`est_90_` station ids of the current `crtm-metro-stations` feed exist in the new
+     `stops.txt` (so stations, entrances and step-free data keep their ids);
+   - every trip has times at every stop (no frequency-only trips: Vialo never generates Metro trips from
+     `frequencies.txt` or station order); `scheduleKind` and `frequencies: "ignore"` as for EMT if both are present.
+3. **Configure** in `src/regions/madrid.ts`: a static feed `crtm-metro` built like `crtm-metro-ligero` (sources: a
+   `local-env` override `TRANSIT_MCP_MADRID_METRO_GTFS_PATH`, then `arcgisItem("<id>")`; `idPrefix: null`,
+   `trimFields: true`, `reportTimetableGaps: true`; `timetableRepair` only if the hop and repeated-run checks of
+   "Timetable repairs" find defects). Then:
+   - remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`, unless the new file lacks entrances or
+     `wheelchair_boarding`; in that case keep it and set `stopAccess: "expose"` only on the feed that carries them;
+   - keep the operator `metro-madrid` and its prefixes; replace its `noRealtimeReason` with the timetable-only text
+     (no open live data, B2) and the matching `coverageNotes` line.
+   The journey note "Metro de Madrid is not included" disappears by itself: it is computed from the store
+   (`operatorsWithoutTimetable`).
+4. **Tests.** Extend the synthetic Metro fixture with a few invented trips (never CRTM rows); update the tests that
+   assert Metro has no departures or journey legs (`madrid-metro.test.ts`, `madrid-journeys.test.ts`), and run the
+   full suite, the Catalonia maintainer comparison and `npm run release:check`.
+5. **Real data, locally.** Ingest with the private file, then check boards at Sol and Nuevos Ministerios, a journey
+   that should use Metro (audit F5's pair), `coverage_report`, and `npx tsx scripts/planner-bench-madrid.ts` against
+   the "Journey planner — Madrid" baseline.
+6. **Preview, then Production** only with the maintainer's approval, as for any data source.
 
 ## Live data and freshness: checks of 2026-12-16
 
