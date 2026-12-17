@@ -54,7 +54,10 @@ requested for this work.
 ## Known limitations
 
 - **Metro:** no departures, no journey legs, and no alert source: disruptions are reported as unknown, never as "no
-  disruption". Stations, entrances and static step-free flags only, which say nothing about lifts working now.
+  disruption". Every `plan_journey` and `check_journey_disruptions` answer says that Metro de Madrid is not included
+  and that a Metro journey may be faster (note `operator-excluded`), and `realtimeOperators` reports it `no-data`
+  (`no-valid-timetable`), not scheduled-only. The check reads the store (an operator with stations but no trip), so the
+  note disappears by itself once a valid Metro timetable is ingested. Stations, entrances and static step-free flags only, which say nothing about lifts working now.
 - **CRTM interurban and urban buses, Metro Ligero / Tranvía de Parla:** timetable only (SEGÚN HORARIO), never live. No
   alert source, so disruptions are reported as unknown, never as "no disruption".
 - **EMT:** times are nominal. EMT publishes no open trip updates or vehicle positions. Without MobilityLabs credentials

@@ -130,3 +130,19 @@ export function describeExpired(expired: ExpiredTimetable[], serviceDate: string
   const list = expired.map(expiredLabel).join(", ");
   return `The loaded timetable does not cover ${serviceDate} for: ${list}. Missing departures or connections for these operators mean the timetable has expired, not that there is no service — re-run ingestion to load a current timetable.`;
 }
+
+/**
+ * Operators with stops in the store (from a stations-only feed, stopAccess "expose") but no trip: no departure or
+ * journey leg can use them (Madrid: Metro de Madrid while CRTM publishes no valid Metro GTFS). [] in regions without
+ * such a feed, with no store call, and for stores that cannot tell.
+ */
+export function operatorsWithoutTimetable<O extends { staticIdPrefixes: string[] }>(
+  store: Pick<StaticStore, "hasTripsForRouteIdPrefix">,
+  region: { staticFeeds?: ReadonlyArray<{ stopAccess?: "expose" }>; operators: readonly O[] },
+): O[] {
+  if (!region.staticFeeds?.some((f) => f.stopAccess === "expose") || !store.hasTripsForRouteIdPrefix) return [];
+  return region.operators.filter((op) => {
+    const prefixes = op.staticIdPrefixes.filter((p) => p !== "");
+    return prefixes.length > 0 && !prefixes.some((p) => store.hasTripsForRouteIdPrefix!(p));
+  });
+}

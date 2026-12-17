@@ -98,9 +98,9 @@ export function platformChangeDetail(state: TripRealtimeState, fromSeq: number, 
 export interface CsaRegion extends TripFeedRegion {
   timezone: string;
   planner: PlannerConfig;
-  operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[] }>;
+  operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[]; name?: string }>;
   /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
-  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps">>;
+  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "stopAccess">>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */

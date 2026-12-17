@@ -233,6 +233,8 @@ export interface StaticStore {
   linesWithoutTrips?(): LineWithoutTrips[];
   /** Lines of feeds with reportTimetableGaps whose service ends on some weekdays long before others (store/gaps.ts). */
   weekdayLapses?(): WeekdayLapse[];
+  /** Whether any route whose id starts with `prefix` has a trip. Optional: older fakes. */
+  hasTripsForRouteIdPrefix?(prefix: string): boolean;
   /** Walking links from a stop index (precomputed at ingest). */
   footpathsFrom(stopIndex: number): Footpath[];
 
