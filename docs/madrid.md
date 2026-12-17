@@ -98,8 +98,11 @@ Madrid is served by the **same** deployment as Catalonia, not by a project of it
 | Other Madrid timetables | EMT 2027-12-31, Metro Ligero 2027-12-10, CRTM buses 2028-01-04/05: no action this winter |
 
 - **How to rebuild:** push a commit to `feat/multi-region`, or use Redeploy on the latest Preview deployment of that
-  branch in the Vercel dashboard. Either one downloads Renfe's file again and extends Cercanías by about four weeks. No
-  setting, schedule or environment variable changes.
+  branch in the Vercel dashboard. No setting, schedule or environment variable changes.
+- **A rebuild extends Cercanías only if Renfe has published a newer file.** Renfe does not republish every day: the
+  rebuild of 2026-12-17 07:25 UTC still ended on 2027-01-14, because `fomento_transit.zip` was still the one of
+  2026-12-16 03:09 UTC. Before rebuilding near the deadline, check its `Last-Modified` header. Production's Rodalies
+  (Catalonia) depends on the same file.
 - **Check after the rebuild:** the deployment is Ready (not Error), `/health` of the new Preview is `ok` for both
   regions, and `renfe-cercanias-madrid` ends about four weeks after the build date.
 - **A build can fail on one source:** on 2026-12-17 a Preview build stopped at "fetch failed" while downloading CRTM's
