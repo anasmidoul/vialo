@@ -310,6 +310,20 @@ describe("a núcleo missing from one Cercanías snapshot (SYNTHETIC, the 22:37Z 
   });
 });
 
+describe("a train 43 min late at a stop it was due at 39 min ago (SYNTHETIC delay on R2 25448)", () => {
+  const URL = "https://gtfsrt.renfe.com/trip_updates.pb";
+  const late = { id: "TUUPDATE_5149X25448R2", tripUpdate: { trip: { tripId: "5149X25448R2" }, delay: 2580 } };
+
+  it("the board lists it as the planner and train_status do (the planner's 60 min live look-back), +43 min", async () => {
+    const { store, dir } = await buildSpainRailStore();
+    const client = await connect(dir, SPAIN_RAIL_FETCHED_AT, { [URL]: encode([late], SPAIN_RAIL_FETCHED_AT / 1000 - 5) });
+    // Barcelona-Sants: timetable 18:01, now 18:40 local.
+    const r = await readAll(client, store, SPAIN_RAIL_FETCHED_AT, "25448", { stop: "ROD_71801" });
+    expectAgreement(r, "25448 +43");
+    expect([r.train, r.board, r.plan, r.check]).toEqual(Array(4).fill({ kind: "live", delay: 2580 }));
+  });
+});
+
 describe("AV/LD bare cancellations whose service day cannot be told (SYNTHETIC, the 22:28Z pattern)", () => {
   // 23:30 in Madrid: morning trains whose calendar also runs tomorrow, cancelled without a day.
   const nowMs = Date.UTC(2026, 11, 16, 22, 30, 0);

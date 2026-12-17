@@ -7,6 +7,7 @@ import type { OperatorConfig } from "../config/types.js";
 import { addDays, serviceDayStartEpoch, serviceTimeToEpoch, toLocal } from "../core/time.js";
 import type { RealtimeProvenance } from "../core/types.js";
 import { delayDetail } from "../journey/connections.js";
+import { REALTIME_LOOKBACK_SECONDS } from "../journey/csa.js";
 import { delayDoubtOf, noLiveSource, tripUpdateTooOld, type DelayDoubt } from "../realtime/overlay.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
 import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
@@ -19,6 +20,8 @@ import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, opera
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
+/** Further back, only trips with live data are read (late enough to be ahead): the planner's live look-back. */
+const DEEP_LOOKBACK_S = REALTIME_LOOKBACK_SECONDS;
 const MAX_ARRIVAL_CODES = 3;
 /** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
 const ALERT_BRIEF_MAX = 2;
@@ -348,21 +351,24 @@ export async function boardCore(
   const sinceStart = (sd: string) => now - serviceDayStartEpoch(sd, tz);
   const seconds = sinceStart(date);
   const to = seconds + windowMinutes * 60;
-  const queries: Array<[string, number, number]> = [[date, seconds - LOOKBACK_S, to]];
+  const queries: Array<[string, number, number, boolean]> = [[date, seconds - LOOKBACK_S, to, false]];
+  // shortcut: only regions with numbered trains (spain) read the deeper look-back; the catalonia and madrid regions keep
+  // the 30 min one, because the owner's recorded store calls (test/maintainer) would change. Extend once re-recorded.
+  if (region.trains) queries.push([date, seconds - DEEP_LOOKBACK_S, seconds - LOOKBACK_S - 1, true]);
   if (to > 86_400) {
     const next = addDays(date, 1);
     const s2 = sinceStart(next);
-    queries.push([next, Math.max(0, s2 - LOOKBACK_S), s2 + windowMinutes * 60]);
+    queries.push([next, Math.max(0, s2 - LOOKBACK_S), s2 + windowMinutes * 60, false]);
   }
   const seen = new Set<string>();
-  const sched: Array<{ d: ScheduledDeparture; epoch: number }> = [];
-  for (const [qd, from, until] of queries) {
+  const sched: Array<{ d: ScheduledDeparture; epoch: number; deep: boolean }> = [];
+  for (const [qd, from, until, deep] of queries) {
     for (const d of store.departuresAtStops(ids, qd, from, until, 400)) {
       const k = `${d.tripId}|${d.serviceDate}|${d.stopSequence}`;
       if (d.isLastStop || seen.has(k)) continue;
       seen.add(k);
       // departuresAtStops returns seconds relative to the QUERY date (previous-day trips shifted).
-      sched.push({ d, epoch: serviceTimeToEpoch(qd, d.departureSeconds, tz) });
+      sched.push({ d, epoch: serviceTimeToEpoch(qd, d.departureSeconds, tz), deep });
     }
   }
 
@@ -396,7 +402,7 @@ export async function boardCore(
   const rows: Array<BoardRow & { sortKey: number; trainKey: string | null }> = [];
   // Numbered trains (twins, doubted delays) read the shared per-trip live state: the overlay of the train operators.
   const trainOps = region.trains?.operators.map((o) => o.operatorId) ?? [];
-  for (const { d, epoch } of sched) {
+  for (const { d, epoch, deep } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
     // The same train in another timetable (train twins): its line, destination and live data count for this row.
     const aliases = (d.alsoRunsAs ?? []).map((a) => ({
@@ -408,6 +414,8 @@ export async function boardCore(
     const op = operatorOf(region, d.routeId, store) ?? operatorOf(region, d.stopId, store);
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
+    // Between the look-backs: only a trip with live data (its own, or a train's twin) can still be ahead.
+    if (deep && !ol?.trips?.has(`${d.tripId}|${d.serviceDate}`) && !(op && trainOps.includes(op.id))) continue;
     let c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
     const state =
       op && (aliases.length || trainOps.includes(op.id)) ? (await ctx.overlay([...trainOps, op.id, ...aliases.flatMap((x) => operatorOf(region, x.d.routeId, store)?.id ?? [])]))?.get(d.tripId, d.serviceDate) : undefined;
