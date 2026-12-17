@@ -21,6 +21,8 @@ export interface TrainPhrases {
   delayUnclear: (atLeastMin: number) => string;
   /** The feed's delay comes with a stop prediction long past (TrainView.delayConflict "outdated-update"). */
   delayOutdated: string;
+  /** One feed reports the train cancelled, its twin's feed running (TrainView.delayConflict "cancel-conflict"). */
+  cancelUnclear: (ownFeedCancelled: boolean) => string;
   next: (name: string, time: string) => string;
   position: (source: string, age: string) => string;
   estimatedPosition: string;
@@ -54,6 +56,7 @@ const EN: Omit<TrainPhrases, "label"> = {
   noDelay: "no live delay",
   delayUnclear: (m) => `delay unclear: feed and reported position disagree (at least +${m} min if the position is right)`,
   delayOutdated: "delay unknown: the feed's update is out of date",
+  cancelUnclear: (own) => `cancellation unclear: ${own ? "reported cancelled in its feed, running in the other" : "running in its feed, reported cancelled in the other"}`,
   next: (n, t) => `next: ${n} ${t}`,
   position: (s, a) => `${s}, ${a}`,
   estimatedPosition: "estimated position (timetable + live delay)",
@@ -84,6 +87,7 @@ const EN: Omit<TrainPhrases, "label"> = {
     "position-cancelled": () => "A position is still reported, but the feed reports this train cancelled: not the position of a running train.",
     "position-behind": () => "The reported position is behind where the live delay places the train: not used as the current position.",
     "delay-conflict": (n) => `The feed's delay contradicts the train's reported position (a stop it should have left ${n} min ago): delay unknown; if the position is right, at least ${n} min late.`,
+    "cancel-conflict": () => "The live feeds for this train disagree: one reports it cancelled, the other running. Whether it runs is unclear: times are scheduled, not known to be on time.",
   },
 };
 
@@ -95,6 +99,7 @@ const ES: Omit<TrainPhrases, "label"> = {
   noDelay: "sin retraso en tiempo real",
   delayUnclear: (m) => `retraso incierto: el feed y la posición comunicada no cuadran (al menos +${m} min si la posición es correcta)`,
   delayOutdated: "retraso desconocido: la actualización del feed está desfasada",
+  cancelUnclear: (own) => `cancelación incierta: ${own ? "cancelado según sus datos, en circulación según los otros" : "en circulación según sus datos, cancelado según los otros"}`,
   next: (n, t) => `próxima: ${n} ${t}`,
   position: (s, a) => `${s}, ${a}`,
   estimatedPosition: "posición estimada (horario + retraso en vivo)",
@@ -125,6 +130,7 @@ const ES: Omit<TrainPhrases, "label"> = {
     "position-cancelled": () => "Se sigue comunicando una posición, pero el feed indica que este tren está cancelado: no es la posición de un tren en circulación.",
     "position-behind": () => "La posición comunicada va por detrás de donde el retraso en vivo sitúa el tren: no se usa como posición actual.",
     "delay-conflict": (n) => `El retraso del feed no cuadra con la posición comunicada (una estación que debería haber dejado hace ${n} min): retraso desconocido; si la posición es correcta, al menos ${n} min de retraso.`,
+    "cancel-conflict": () => "Los datos en tiempo real de este tren no coinciden: unos lo dan por cancelado y otros en circulación. No se sabe si circula: horario previsto, sin confirmar que vaya en hora.",
   },
 };
 
@@ -136,6 +142,7 @@ const CA: Omit<TrainPhrases, "label"> = {
   noDelay: "sense retard en temps real",
   delayUnclear: (m) => `retard incert: el feed i la posició comunicada no quadren (almenys +${m} min si la posició és correcta)`,
   delayOutdated: "retard desconegut: l'actualització del feed està desfasada",
+  cancelUnclear: (own) => `cancel·lació incerta: ${own ? "cancel·lat segons les seves dades, en circulació segons les altres" : "en circulació segons les seves dades, cancel·lat segons les altres"}`,
   next: (n, t) => `propera: ${n} ${t}`,
   position: (s, a) => `${s}, ${a}`,
   estimatedPosition: "posició estimada (horari + retard en directe)",
@@ -166,6 +173,7 @@ const CA: Omit<TrainPhrases, "label"> = {
     "position-cancelled": () => "Encara es comunica una posició, però el feed indica que aquest tren està cancel·lat: no és la posició d'un tren en circulació.",
     "position-behind": () => "La posició comunicada va per darrere d'on el retard en directe situa el tren: no s'utilitza com a posició actual.",
     "delay-conflict": (n) => `El retard del feed contradiu la posició comunicada (una estació que hauria d'haver deixat fa ${n} min): retard desconegut; si la posició és correcta, almenys ${n} min de retard.`,
+    "cancel-conflict": () => "Les dades en temps real d'aquest tren no coincideixen: unes el donen per cancel·lat i les altres en circulació. No se sap si circula: horari previst, sense confirmar que vagi a l'hora.",
   },
 };
 

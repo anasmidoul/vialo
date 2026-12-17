@@ -304,9 +304,11 @@ function doubtedRow(doubt: DelayDoubt, opName: string): Classified {
   const late = Math.round(doubt.feedDelaySeconds / 60);
   return {
     status: "scheduled-only",
-    reasonCode: doubt.reason === "position-behind" ? "delay-contradicted" : "delay-outdated",
+    reasonCode: doubt.reason === "position-behind" ? "delay-contradicted" : doubt.reason === "cancel-conflict" ? "cancellation-conflict" : "delay-outdated",
     statusReason:
-      doubt.reason === "position-behind"
+      doubt.reason === "cancel-conflict"
+        ? "The live feeds for this train disagree: one reports it cancelled, the other (the same train under another number) running. Whether it runs is unclear; timetable time, no reliable live time."
+        : doubt.reason === "position-behind"
         ? `${opName}'s feed gives a delay of ${late} min, but the train's reported position (${doubt.stopName}, which it should have left ${Math.round((doubt.atLeastSeconds ?? 0) / 60)} min ago) contradicts it: the delay is not used; no reliable live time.`
         : `${opName}'s feed gives a delay of ${late} min with a prediction for ${doubt.stopName} that is ${Math.round((doubt.dueSecondsAgo ?? 0) / 60)} min in the past: out of date, not used; no reliable live time.`,
     delaySeconds: null,
@@ -450,7 +452,8 @@ export async function boardCore(
     }
     // A delay train_status rejects (contradicted by the train's position, or out of date) is not a live time here either.
     const doubt = delayDoubtOf(state);
-    if (doubt && (c.status === "live" || c.status === "live-propagated")) c = doubtedRow(doubt, ol?.op.name ?? "The operator");
+    // Feeds that disagree on a cancellation: neither the cancellation nor the live time is shown as fact.
+    if (doubt && (c.status === "live" || c.status === "live-propagated" || doubt.reason === "cancel-conflict")) c = doubtedRow(doubt, ol?.op.name ?? "The operator");
     const effective = c.liveEpoch ?? epoch;
     // A train whose reported position is behind this stop has not left it, whatever its timetable says (train_status
     // names it as the next stop): listed, without a live time, while within the look-back.

@@ -67,7 +67,7 @@ const fromRow = (r: Structured): Verdict =>
     ? { kind: "canceled" }
     : r.status === "canceled-at-this-stop"
       ? { kind: "skipped" }
-      : /^delay-(contradicted|outdated)$/.test(r.reasonCode ?? "")
+      : /^(delay-(contradicted|outdated)|cancellation-conflict)$/.test(r.reasonCode ?? "")
         ? { kind: "doubted" }
         : r.reasonCode === "stale-feed"
           ? { kind: "stale", reason: "stale-feed" }
@@ -188,6 +188,9 @@ describe("five tools on the recorded snapshots (17:40:13Z)", () => {
     ["71852", "a delay contradicted by the train's fresh position (Poo)", "doubted"],
     ["09725", "an update predicting a stop the train should have passed long ago", "doubted"],
     ["13946", "a cancelled train", "canceled"],
+    // The LD feed cancels 71874 (bare), the Cercanías feed has its C5 twin on time with a fresh position: unclear.
+    ["71874", "feeds that disagree on a cancellation (LD cancelled, Cercanías C5 twin running)", "doubted"],
+    ["71874", "the same, where only the LD trip departs (Karrantza onwards)", "doubted", "ROD_05497"],
     // A boardable stop the update skips (18035's skipped Atocha only sets down: never a departure, see realtime-mcp.test.ts).
     ["28452", "a stop the update skips", "skipped", "ROD_71708"],
   ];
@@ -396,4 +399,24 @@ describe("alerts: service_alerts, stop_board and check_journey_disruptions name 
       }
     });
   }
+});
+
+describe("feeds that disagree on a cancellation, the other way round (SYNTHETIC on R11 / Regional 15816)", () => {
+  // The kept view is the Rodalies trip running +2 min; the LD feed sends a bare cancellation of its twin.
+  const t0 = SPAIN_RAIL_FETCHED_AT / 1000 - 5;
+  const bytes = () => ({
+    "https://gtfsrt.renfe.com/trip_updates.pb": encode([{ id: "TUUPDATE_5149X15816R11", tripUpdate: { trip: { tripId: "5149X15816R11" }, delay: 120 } }], t0),
+    "https://gtfsrt.renfe.com/trip_updates_LD.pb": encode([{ id: "TUCANCEL_1581612026-12-15", tripUpdate: { trip: { tripId: "1581612026-12-15", scheduleRelationship: "CANCELED" } } }], t0),
+  });
+
+  it("no tool shows the cancellation or the delay as fact; all say the cancellation is unclear", async () => {
+    const { store, dir } = await buildSpainRailStore();
+    const client = await connect(dir, SPAIN_RAIL_FETCHED_AT, bytes());
+    const r = await readAll(client, store, SPAIN_RAIL_FETCHED_AT, "15816");
+    expectAgreement(r, "15816");
+    expect(r.train).toEqual({ kind: "doubted", reason: "cancel-conflict" });
+    expect([r.board, r.plan, r.check].map((v) => v?.kind)).toEqual(["doubted", "doubted", "doubted"]);
+    const ts = await call(client, "train_status", { train_number: "15816", language: "en" });
+    expect(ts.text).toMatch(/cancellation unclear: running in its feed, reported cancelled in the other.*Regional 15816 \(Barcelona-Sants → Portbou, CANCELLED\)/);
+  });
 });

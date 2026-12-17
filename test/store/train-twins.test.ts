@@ -367,13 +367,17 @@ describe("twins: train_status (synthetic)", () => {
     expect(v.noteCodes.map((c) => c.code)).toContain("twin-live");
   });
 
-  it("conflicting cancellations: the cancelled view takes no twin data and reports the twin is not cancelled there", () => {
+  it("conflicting cancellations: neither is picked (no cancellation, no twin delay), the conflict is reported", () => {
     const inputs = [live("ldop", [{ tripId: "L_L1", canceled: true }]), live("cerop", [{ tripId: "C_C1", delay: 120, seq: 2 }])];
-    const { trains } = buildTrains(REGION, store, at("08:12"), inputs);
+    const { trains, doubts } = buildTrains(REGION, store, at("08:12"), inputs);
     expect(trains).toHaveLength(1);
     const t = trains[0]!;
-    expect([t.state, t.delaySeconds, t.position]).toEqual(["cancelled", null, null]);
+    expect([t.state, t.delaySeconds, t.delayLabel, t.position]).toEqual(["running", null, "NO LIVE DATA", null]);
+    expect(t.delayConflict).toMatchObject({ reason: "cancel-conflict", feedDelaySeconds: 120, ownFeedCancelled: true });
+    expect(t.noteCodes.map((c) => c.code)).toEqual(["cancel-conflict"]);
     expect(t.alsoRunsAs![0]).toMatchObject({ trainNumber: "10001", cancelled: false, delaySeconds: 120 });
+    // Both copies carry the doubt, so boards and the planner read neither the cancellation nor the delay.
+    expect([...doubts.keys()].sort()).toEqual([`C_C1|${THU}`, `L_L1|${THU}`]);
   });
 
   it("dropping twin views is stable with three views of one train", () => {

@@ -9,7 +9,8 @@
  * The overlay is the one per-trip reading of live data that every tool shares (stop_board consults it for
  * twins and doubted delays, plan_journey and check_journey_disruptions route and assess on it), so its rules
  * are the rules: an update beats a bare cancellation, the newest observation of a train wins across twins,
- * and a delay train_status finds contradicted (withDelayDoubts) is not used.
+ * a delay train_status finds contradicted (withDelayDoubts) is not used, and when one twin's feed cancels the train
+ * while the other's reports it running, neither is used (withDelayDoubts, "cancel-conflict").
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import type { RegionConfig } from "../config/types.js";
@@ -287,6 +288,9 @@ export function delayDoubtOf(state: TripRealtimeState | undefined): DelayDoubt |
 /** Rider-facing reason a doubted delay is not used (journeys). */
 export function doubtDetail(doubt: DelayDoubt): string {
   const late = Math.round(doubt.feedDelaySeconds / 60);
+  if (doubt.reason === "cancel-conflict") {
+    return "The live feeds for this train disagree: one reports it cancelled, the other (the same train under another number) running. Whether it runs is unclear; times are scheduled, not known to be on time.";
+  }
   return doubt.reason === "position-behind"
     ? `The feed's delay (${late} min) contradicts the train's reported position (${doubt.stopName}): it is not used; times are scheduled, not known to be on time.`
     : `The feed's delay (${late} min) comes with a prediction for ${doubt.stopName} that is long past: it is out of date and not used; times are scheduled, not known to be on time.`;
@@ -295,13 +299,21 @@ export function doubtDetail(doubt: DelayDoubt): string {
 /**
  * Overlay without the delays train_status does not use (a delay contradicted by the train's reported position, or
  * an update predicting a stop the train should have passed long ago), keyed tripId|serviceDate. Cancellations and
- * skipped stops stay; the state keeps the doubt (delayDoubtOf) so every tool can say why it has no live time.
+ * skipped stops stay, except where the feeds disagree on the cancellation itself ("cancel-conflict"): there the
+ * trip is neither cancelled nor live. The state keeps the doubt (delayDoubtOf) so every tool can say why.
  */
 export function withDelayDoubts<O extends RealtimeOverlay>(base: O, doubts: ReadonlyMap<string, DelayDoubt>): O {
   if (doubts.size === 0) return base;
   const get = (tripId: string, serviceDate: string): TripRealtimeState | undefined => {
     const st = base.get(tripId, serviceDate);
-    const doubt = st && !st.canceled && (st.delays.length || tripDelayOf(st) !== null) ? doubts.get(`${tripId}|${serviceDate}`) : undefined;
+    const d = st ? doubts.get(`${tripId}|${serviceDate}`) : undefined;
+    // Feeds that disagree on a cancellation (train_status "cancel-conflict"): neither the cancellation nor the delay.
+    if (st && d?.reason === "cancel-conflict") {
+      const { tripDelay: _t, ...rest } = st as TripRealtimeState & Partial<TripLevel>;
+      const out: TripRealtimeState & Doubted = { ...rest, canceled: false, delays: [], skippedStopSequences: st.canceled ? [] : st.skippedStopSequences, delayDoubt: d };
+      return out;
+    }
+    const doubt = st && !st.canceled && (st.delays.length || tripDelayOf(st) !== null) ? d : undefined;
     if (!doubt) return st;
     const { tripDelay: _t, ...rest } = st as TripRealtimeState & Partial<TripLevel>;
     const out: TripRealtimeState & Doubted = { ...rest, delays: [], delayDoubt: doubt };

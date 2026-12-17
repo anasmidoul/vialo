@@ -146,7 +146,7 @@ export class TrainService {
         t.state === "cancelled"
           ? ""
           : t.delayConflict
-            ? `${t.delayConflict.atLeastSeconds !== null ? ph.delayUnclear(Math.round(t.delayConflict.atLeastSeconds / 60)) : ph.delayOutdated} (${ph.label(t.delayLabel)})`
+            ? `${t.delayConflict.reason === "cancel-conflict" ? ph.cancelUnclear(t.delayConflict.ownFeedCancelled === true) : t.delayConflict.atLeastSeconds !== null ? ph.delayUnclear(Math.round(t.delayConflict.atLeastSeconds / 60)) : ph.delayOutdated} (${ph.label(t.delayLabel)})`
             : t.delaySeconds === null
               ? `${ph.noDelay} (${ph.label(t.delayLabel)})`
             : `${t.delaySeconds >= 60 ? ph.late(Math.round(t.delaySeconds / 60)) : t.delaySeconds <= -60 ? ph.early(Math.round(-t.delaySeconds / 60)) : ph.onTime} (${ph.label("LIVE")})`;
@@ -155,7 +155,7 @@ export class TrainService {
         : "";
       // The other number's live state only when it contradicts this one (a cancellation one feed does not report).
       const otherState = (a: NonNullable<TrainView["alsoRunsAs"]>[number]) =>
-        a.cancelled && t.state !== "cancelled" ? `, ${ph.state.cancelled}` : !a.cancelled && t.state === "cancelled" && a.delaySeconds !== null ? `, ${ph.notCancelledThere}` : "";
+        a.cancelled && t.state !== "cancelled" ? `, ${ph.state.cancelled}` : !a.cancelled && (t.state === "cancelled" || t.delayConflict?.ownFeedCancelled) && a.delaySeconds !== null ? `, ${ph.notCancelledThere}` : "";
       const also = t.alsoRunsAs?.length
         ? ph.alsoRunsAs(t.alsoRunsAs.map((a) => `${a.product}${a.line && a.line !== a.product ? ` ${a.line}` : ""} ${a.trainNumber} (${a.from} → ${a.to}${otherState(a)})`).join(", "))
         : "";
