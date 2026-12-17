@@ -99,6 +99,8 @@ export interface FetchBytesOptions {
   method?: "GET" | "POST";
   /** Request body (POST). */
   body?: string;
+  /** Called with the successful response before its body is read (e.g. to read Last-Modified). */
+  onResponse?: (res: Response) => void;
 }
 
 /** True if the resolved auth puts anything (query parameters or headers) on the request. */
@@ -142,6 +144,7 @@ export async function fetchBytes(fetchImpl: FetchLike, url: string, opts: FetchB
       // Drain nothing: body may carry echoed params. Status only.
       throw new RtFetchError("http-status", `HTTP ${res.status}`, res.status);
     }
+    opts.onResponse?.(res);
     return await readBodyCapped(res, maxBytes, failed);
   } finally {
     clearTimeout(timer);

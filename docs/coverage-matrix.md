@@ -40,7 +40,7 @@ Status on 2026-12-17, on the current production configuration (`vialo` project).
 | Feed | Live while | Observed |
 |---|---|---|
 | Renfe trip updates (LD and Cercanías) | header ≤ 180 s old and ≥ 90 % of trips match the timetable | header 4–17 s old at fetch (2026-12-16) |
-| Renfe LD positions | as above, after removing the feed's whole-hour offset (never when the header has stalled); positions older than 300 s are stale | 3,604–3,616 s raw, i.e. about 4–16 s after correction |
+| Renfe LD positions | as above, after removing the feed's whole-hour offset (never when the header has stalled or the file's HTTP Last-Modified disagrees); positions older than 300 s are stale | 3,604–3,616 s raw, i.e. about 4–16 s after correction |
 | Renfe Cercanías alerts (`alerts.pb`) | header ≤ 600 s old and ≥ 90 % of selectors resolve | 2–19 s old, rewritten about every minute, content maintained (12 incident alerts removed in 5 h) |
 | AMB, EMT alerts, TMB | each feed's own staleness limit and the 90 % matching check, re-checked on every fetch | [realtime-sources.md](realtime-sources.md) |
 

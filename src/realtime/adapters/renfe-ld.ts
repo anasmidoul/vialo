@@ -9,7 +9,8 @@
  *    moved forward by that amount. Any other lag is left alone (a really stale feed stays stale). A feed stalled
  *    for an hour looks the same, so the header is NOT moved when the raw header has not advanced for longer than
  *    the feed's staleAfterSeconds, or when it disagrees with the trip-updates header fetched just before (both
- *    files are written together: same Last-Modified on 2026-12-16).
+ *    files are written together: same Last-Modified on 2026-12-16), or when the file's HTTP Last-Modified is not
+ *    within tolerance of the moved header (a file stalled for 1 h otherwise passes as the 2 h offset).
  *  - Stop-time arrival/departure `time` values are not usable (they disagree with the delay and the
  *    timetable): they are dropped, the delays are kept. Each trip's own `delay` is the usable signal.
  *  - Repeated entity ids: identical repeats are dropped; vehicle positions that share an id but differ
@@ -34,6 +35,8 @@ export interface RenfeHeaderHistory {
   unchangedForS?: number | null;
   /** The feed's staleAfterSeconds. */
   staleAfterS?: number;
+  /** The file's HTTP Last-Modified (epoch s), when sent: Renfe's web server clock, independent of the header. */
+  lastModifiedS?: number | null;
 }
 
 export function correctRenfeLd(feed: DecodedFeed, fetchedAtMs: number, history: RenfeHeaderHistory = {}): RenfeCorrection {
@@ -45,10 +48,16 @@ export function correctRenfeLd(feed: DecodedFeed, fetchedAtMs: number, history: 
     const offset = RENFE_HEADER_OFFSETS_S.find((o) => Math.abs(lag - o) <= RENFE_HEADER_TOLERANCE_S);
     const stalled = history.unchangedForS != null && history.staleAfterS !== undefined && history.unchangedForS > history.staleAfterS;
     const disagrees = offset !== undefined && history.companionHeader != null && Math.abs(timestamp + offset - history.companionHeader) > RENFE_HEADER_TOLERANCE_S;
-    if (offset !== undefined && (stalled || disagrees)) {
-      corrections.push(
-        `header-clock: the feed header is ${lag} s behind the fetch time and was NOT moved forward: ${stalled ? `it has not changed for ${history.unchangedForS} s` : "it disagrees with the trip-updates header of the same moment"} (the feed may have stopped).`,
-      );
+    // A file stalled for 1 h looks like the 2 h offset, even next to a current trip-updates header; the file's own
+    // Last-Modified tells them apart (2026-12-16/17: always within 2 s of header + 3600).
+    const lmOff = offset !== undefined && history.lastModifiedS != null && Math.abs(timestamp + offset - history.lastModifiedS) > RENFE_HEADER_TOLERANCE_S;
+    if (offset !== undefined && (stalled || disagrees || lmOff)) {
+      const why = stalled
+        ? `it has not changed for ${history.unchangedForS} s`
+        : lmOff
+          ? `the file was last modified ${Math.round(Math.floor(fetchedAtMs / 1000) - history.lastModifiedS!)} s before the fetch`
+          : "it disagrees with the trip-updates header of the same moment";
+      corrections.push(`header-clock: the feed header is ${lag} s behind the fetch time and was NOT moved forward: ${why} (the feed may have stopped).`);
     } else if (offset !== undefined) {
       timestamp += offset;
       corrections.push(
@@ -125,6 +134,7 @@ export const renfeLdAdapter: RealtimeAdapter = {
       companionHeader: companion,
       unchangedForS: since && raw === since.ts ? Math.round((out.fetchedAtMs - since.sinceMs) / 1000) : null,
       staleAfterS: feed.staleAfterSeconds,
+      lastModifiedS: out.lastModifiedMs !== undefined ? Math.floor(out.lastModifiedMs / 1000) : null,
     });
     return { ...out, feed: fixed, corrections };
   },

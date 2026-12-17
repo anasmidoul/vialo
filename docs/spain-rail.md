@@ -101,7 +101,7 @@ Each quirk below is covered by a test on recorded snapshots (`test/spain-rail/`)
 
 | Quirk (observed 2026-12-16) | Handling |
 |---|---|
-| The LD vehicle-positions header is 1 h behind (3,602–3,616 s in 6 samples) | `renfe-ld` adapter: when no entity has its own timestamp and the lag is +3600/+7200 s ± 120 s, the header is moved forward and the answer says so (`corrections`). Any other lag is left as is, so a really stale feed stays stale. |
+| The LD vehicle-positions header is 1 h behind (3,602–3,616 s in 6 samples; re-checked 2026-12-17 09:15Z: 3,601 s behind the trip-updates header). Renfe's, not Vialo's: the file's own HTTP `Last-Modified` (Renfe's web server) equals the trip-updates header and the positions header + 3,600 s, ± 2 s, at 23:04Z, 07:31Z and 09:15Z | `renfe-ld` adapter: when no entity has its own timestamp and the lag is +3600/+7200 s ± 120 s, the header is moved forward and the answer says so (`corrections`). Any other lag is left as is, so a really stale feed stays stale. |
 | No per-vehicle timestamps (LD) | Freshness comes from the corrected header; positions older than 300 s are `stale`. |
 | LD trip-update `arrival.time` is unreliable (about an hour off) | Published times are dropped and delays kept (the stop's own delay, else the trip's). Estimates = timetable + delay, labelled LIVE ESTIMATE. |
 | Repeated entity ids (coupled portions, segment variants) | Identical repeats are dropped and counted. Distinct positions sharing an id are all kept ("several positions for this train"). |
@@ -110,10 +110,10 @@ Each quirk below is covered by a test on recorded snapshots (`test/spain-rail/`)
 | Stale updates after a train has finished | Shown as `finished` with a `leftover` note; the position is `stale`, never current. |
 | A Cercanías train reports a position before departure (waiting at its origin) | State `not-started`, position `reported`, note "before the scheduled departure". |
 | Cercanías train numbers repeat across one-day service ids | Only the active service of the day matches. Train numbers come from the trip id (`tripShortNamePattern`). |
-| No LD alerts feed (`alerts_LD.pb` answers 404) | Only Cercanías alerts are attached. |
+| No LD alerts feed (`alerts_LD.pb` answers 404; still 404 on 2026-12-17 09:15Z) | Only Cercanías alerts are attached. |
 | LD trip ids carry no service day; at night, bare cancellations of this morning's trains are as close to tomorrow's run (20 of 81 entries at 22:28Z) | Those entries are left out (`start-date-ambiguous`) and not counted against the 90 % match gate, which used to turn every LD delay off at night. Unknown trip ids still count. |
 | The national Cercanías file sometimes leaves a núcleo out for a minute (Madrid: 141, 82, 81, 73, 125, 127, 126, 71 entities, one sample a minute, 22:30–22:37Z) | An empty answer right after one with entries keeps the earlier snapshot, with its own timestamp, until it is `staleAfterSeconds` old (`gap:` in `corrections`). |
-| A stalled LD positions file would look like the 1 h header offset | The header is not moved when it has not advanced for longer than `staleAfterSeconds`, or disagrees with the LD trip-updates header fetched within 2 min. |
+| A stalled LD positions file would look like the 1 h header offset; one stalled for 1 h looks like the 2 h offset even next to a current trip-updates header, and a new serverless instance has no history | The header is not moved when it has not advanced for longer than `staleAfterSeconds`, disagrees with the LD trip-updates header fetched within 2 min, or is not within 120 s of the file's HTTP `Last-Modified` (checked on every fetch, so a cold instance is covered too). |
 | One trip as both a bare cancellation and an update with delay + skipped stops (AV/LD: 18035, 71852) | The update wins, in either order (overlay, boards, `train_status`). |
 | Just after midnight a Cercanías train still on yesterday's run is named by the new day's trip and published with a delay of about −1 day (−86,100 s for a train 5 min late, 2050J22132C1, 00:04 on 2026-12-17) | A delay within 6 h of ±1 day moves the update to the other service day and keeps the remainder (`delay-day-shifted`); the position of that trip id goes to the same run. |
 | LD trip ids (number + variant digit + calendar-period start, `0019212026-12-16`) are renamed in every daily file: 0 of the 220 live ids of 2026-12-17 07:31Z are in the 2026-12-16 file, 220 in the 2026-12-17 one | An id not in the store is matched to the same number + variant on its service day while the store's LD file is at most 48 h old (`datedTripId`, counted as `trip-matched-by-train-number`); older, LD live data is `static-feed-expired`. See "Daily rebuild" below. |
@@ -151,7 +151,8 @@ Measured on Renfe's public feeds (`gtfsrt.renfe.com`, no key) on 2026-12-16: the
 - **Trip updates and positions:** live while the header is at most `staleAfterSeconds` old (180 s;
   the files are rewritten every 15–60 s) and at least 90 % of trips match the timetable (entries
   whose service day cannot be told are left out of that count). Positions older than 300 s are
-  `stale`. LD positions: header corrected by the whole-hour offset, never when it has stalled.
+  `stale`. LD positions: header corrected by the whole-hour offset, never when it has stalled or
+  the file's `Last-Modified` does not agree.
 - **Alerts:** live while the header is at most 600 s old (about ten times the observed rewrite
   interval) and at least 90 % of selectors resolve. On the recorded snapshot the header was 19 s
   old and every selector resolves (the fixture now holds the routes the alerts name), so its alerts
