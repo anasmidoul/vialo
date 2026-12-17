@@ -24,7 +24,7 @@
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { tripDelayOf } from "../realtime/overlay.js";
-import type { ConnectionBatch, ConnectionWindowOptions, StaticStore, StopTimeRow } from "../store/types.js";
+import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, type ConnectionBatch, type ConnectionWindowOptions, type StaticStore, type StopTimeRow } from "../store/types.js";
 
 /** Bit flags on RoutingConnections.rtFlags. */
 export const RT_DEP_PREDICTED = 1;
@@ -45,6 +45,8 @@ export interface RoutingConnections {
   schedDep: Int32Array;
   schedArr: Int32Array;
   rtFlags: Uint8Array;
+  /** ConnectionBatch.pd: CONN_NO_PICKUP / CONN_NO_DROP_OFF (GTFS pickup_type / drop_off_type 1). */
+  pd: Uint8Array;
   serviceDateOfTrip: Map<number, string>;
   /** Live state of trips present in the overlay (only when real-time was applied). */
   liveTrips: Map<number, TripRealtimeState>;
@@ -171,6 +173,7 @@ interface Tmp {
   schedDep: number;
   schedArr: number;
   rtFlags: number;
+  pd: number;
 }
 
 /**
@@ -224,6 +227,7 @@ export function buildConnections(
         schedDep: depTime,
         schedArr: arrTime,
         rtFlags: new Uint8Array(n),
+        pd: batch.pd?.subarray(start, batch.length) ?? new Uint8Array(n),
         serviceDateOfTrip: batch.serviceDateOfTrip,
         liveTrips,
       },
@@ -284,11 +288,12 @@ export function buildConnections(
         schedDep,
         schedArr,
         rtFlags: (dd !== null ? RT_DEP_PREDICTED : 0) | (ad !== null ? RT_ARR_PREDICTED : 0),
+        pd: batch.pd?.[i] ?? 0,
       };
       if (pending) {
         if (pending.arrSeq === c.depSeq) {
           // Ride through the skipped stop: board side of `pending`, alight side of `c`.
-          c = { ...c, depStop: pending.depStop, depTime: pending.depTime, depSeq: pending.depSeq, schedDep: pending.schedDep, rtFlags: (pending.rtFlags & RT_DEP_PREDICTED) | (c.rtFlags & RT_ARR_PREDICTED) };
+          c = { ...c, depStop: pending.depStop, depTime: pending.depTime, depSeq: pending.depSeq, schedDep: pending.schedDep, rtFlags: (pending.rtFlags & RT_DEP_PREDICTED) | (c.rtFlags & RT_ARR_PREDICTED), pd: (pending.pd & CONN_NO_PICKUP) | (c.pd & CONN_NO_DROP_OFF) };
           c.arrTime = Math.max(c.arrTime, c.depTime);
         }
         pending = null;
@@ -320,6 +325,7 @@ export function buildConnections(
     schedDep: new Int32Array(n),
     schedArr: new Int32Array(n),
     rtFlags: new Uint8Array(n),
+    pd: new Uint8Array(n),
   };
   let u = 0;
   let a = 0;
@@ -339,6 +345,7 @@ export function buildConnections(
       out.schedDep[k] = batch.depTime[i] as number;
       out.schedArr[k] = batch.arrTime[i] as number;
       out.rtFlags[k] = 0;
+      out.pd[k] = batch.pd?.[i] ?? 0;
     } else {
       a++;
       out.depStop[k] = ac.depStop;
@@ -351,6 +358,7 @@ export function buildConnections(
       out.schedDep[k] = ac.schedDep;
       out.schedArr[k] = ac.schedArr;
       out.rtFlags[k] = ac.rtFlags;
+      out.pd[k] = ac.pd;
     }
   }
   return {
@@ -386,7 +394,7 @@ export function windowMemo(store: StaticStore): {
     const hi = lowerBound(b.depTime, b.length, to + 1);
     if (lo === 0 && hi === b.length) return b;
     const cut = (a: Int32Array) => a.subarray(lo, hi);
-    return { ...b, length: hi - lo, depStop: cut(b.depStop), arrStop: cut(b.arrStop), depTime: cut(b.depTime), arrTime: cut(b.arrTime), trip: cut(b.trip), depSeq: cut(b.depSeq) };
+    return { ...b, length: hi - lo, depStop: cut(b.depStop), arrStop: cut(b.arrStop), depTime: cut(b.depTime), arrTime: cut(b.arrTime), trip: cut(b.trip), depSeq: cut(b.depSeq), ...(b.pd ? { pd: b.pd.subarray(lo, hi) } : {}) };
   };
   return { fetch, prefetch: (date, from, to) => void load(date, from, to), fetches: () => count };
 }

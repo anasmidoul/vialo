@@ -32,6 +32,21 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
 - Stop-code operators (TMB iBus): predictions go to `liveArrivals`, kept only if the code resolves to this stop **and** the line serves it.
 - A 30-min look-back keeps delayed trains scheduled before `now`. Rows ending at this stop (arrivals only) are left out.
 
+## Pickup and drop-off (GTFS `pickup_type` / `drop_off_type`)
+Stored per stop time (`stop_times.pd` = pickup + 4 × drop-off) and per connection (`connections.pd`: no boarding at the departure
+stop / no alighting at the arrival stop). One rule for every tool: **a stop where the vehicle picks nobody up is never a departure.**
+- `stopBoard`, `nearby`: rows with `pickup_type` 1 are not departures (`departuresAtStops` drops them, before twin merging), live or
+  not, so a set-down-only stop never shows a departure or a cancellation there. On request (2 phone the operator, 3 signal the
+  driver): listed, with `boardingOnRequest` and a summary line saying how to board.
+- `linesAtStop`, `nearby` lines: a line that calls here, even only to set down, is listed (it serves the stop); its destinations come
+  from boardable departures only, so a set-down-only line shows none, like a line ending here. A stop time with both values 1 (a
+  timing point the vehicle passes) does not make the route serve the stop (`stop_routes`, `n_routes`).
+- Planner (`src/journey/csa.ts`): never boards where pickup is 1, never ends a ride where drop-off is 1; staying aboard is fine.
+  On request (2/3) is allowed and the leg says so (`onRequest`), as does the plan's explanation. A live SKIPPED stop merges the two
+  connections around it and keeps the boarding restriction of the first and the alighting restriction of the second.
+- `train_status` stops: `boarding` / `alighting` = `none` / `phone-agency` / `tell-driver` where they apply; never alighting at the
+  first stop or boarding at the last (producers mark those, e.g. ALSA, ATM, Renfe LD, and they change no answer).
+
 ## Coverage
 Conservative at every level. An operator is `live` on a board only when **every** row is a live prediction or a live
 cancellation; a row that only points at a separate stop-level live list is still scheduled. Estimates (`live-propagated`),

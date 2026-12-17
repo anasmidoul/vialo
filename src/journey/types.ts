@@ -92,7 +92,14 @@ export interface TransitLeg {
   arrivalInterpolated: boolean;
   /** Only when true: the trip's feed runs by frequency (scheduleKind "headway-band"); its timetable times are nominal. */
   nominalTime?: true;
+  /**
+   * (additive) Only when the timetable serves a leg end on request (GTFS pickup_type / drop_off_type 2 or 3): the
+   * rider must phone the operator in advance ("phone-agency") or tell the driver ("tell-driver") to board / alight.
+   */
+  onRequest?: { boarding?: OnRequest; alighting?: OnRequest };
 }
+
+export type OnRequest = "phone-agency" | "tell-driver";
 
 export type WalkEnd = { kind: "stop"; stopId: string } | { kind: "coord"; lat: number; lon: number; label?: string };
 

@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.10";
+export const SCHEMA_VERSION = "ws-a.11";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -60,6 +60,9 @@ CREATE TABLE stop_times (
   interp INTEGER NOT NULL DEFAULT 0,
   -- GTFS timepoint as published (0 approximate, 1 exact), NULL if absent.
   timepoint INTEGER,
+  -- GTFS pickup_type + 4 × drop_off_type as published (0 regular, 1 none, 2 phone agency, 3 tell the driver;
+  -- empty/invalid = 0). See PD_* in src/store/types.ts.
+  pd INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (trip_idx, stop_seq)
 ) WITHOUT ROWID;
 
@@ -87,6 +90,8 @@ CREATE VIRTUAL TABLE stops_fts USING fts5(name_norm, content='', tokenize='unico
 CREATE TABLE connections (
   service_idx INTEGER NOT NULL, dep_time INTEGER NOT NULL, arr_time INTEGER NOT NULL,
   dep_stop_idx INTEGER NOT NULL, arr_stop_idx INTEGER NOT NULL, trip_idx INTEGER NOT NULL, dep_seq INTEGER NOT NULL,
+  -- CONN_NO_PICKUP (1): no boarding at dep_stop; CONN_NO_DROP_OFF (2): no alighting at arr_stop (src/store/types.ts).
+  pd INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (service_idx, dep_time, trip_idx, dep_seq)
 ) WITHOUT ROWID;
 

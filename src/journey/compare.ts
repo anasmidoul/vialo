@@ -245,6 +245,7 @@ export function compareItineraries(
     const estimated = rides.filter((l) => l.realtime.departureEstimate || l.realtime.arrivalEstimate).length;
     const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
     const nominal = rides.filter((l) => l.nominalTime && l.realtimeDepartureSeconds === null).length;
+    const onRequest = rides.filter((l) => l.onRequest).length;
     const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
     const via = rides.length ? rides.map((l) => legLabel?.(l) ?? l.routeShortName ?? l.routeId).join(" → ") : "walk";
     const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
@@ -272,6 +273,7 @@ export function compareItineraries(
         `${rides.length ? `${live}/${rides.length} legs with live data${estimated ? ` (${estimated} estimated, not exact)` : ""}` : "no transit"}` +
         (interpolated ? `, ${interpolated} leg${interpolated === 1 ? "" : "s"} with estimated timetable times (interpolated, not published)` : "") +
         (nominal ? `, ${nominal} leg${nominal === 1 ? "" : "s"} with approximate times (service runs by frequency)` : "") +
+        (onRequest ? `, ${onRequest} leg${onRequest === 1 ? "" : "s"} stopping only on request` : "") +
         (experimental ? ", cross-operator (experimental)" : ""),
     };
   });
@@ -341,6 +343,15 @@ export function compareItineraries(
   if (bestRides.some((l) => l.nominalTime && l.realtimeDepartureSeconds === null)) {
     lines.push("Some legs run by frequency: their timetable times are approximate, not exact departures.");
   }
+  const asks = bestRides.flatMap((l) =>
+    (["boarding", "alighting"] as const).flatMap((end) => {
+      const how = l.onRequest?.[end];
+      if (!how) return [];
+      const verb = end === "boarding" ? "board" : "get off";
+      return [`to ${verb} ${legLabel?.(l) ?? l.routeShortName ?? l.routeId} ${how === "phone-agency" ? "phone the operator in advance" : "tell the driver"}`];
+    }),
+  );
+  if (asks.length) lines.push(`Stops on request only: ${asks.join("; ")}.`);
   if (best.experimental) lines.push("This journey combines several operators: cross-operator stitching is experimental.");
   if (eligibilityNote) lines.push(eligibilityNote);
   return { alternatives: order, recommended: 0, referenceTitle, explanation: lines.join(" "), recommendationReason: reason, eligibilityNote };

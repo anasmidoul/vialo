@@ -7,14 +7,16 @@ import type { RealtimeOverlay, TripRealtimeState } from "../../src/core/overlay.
 import { addDays } from "../../src/core/time.js";
 import { formatCents, type FareEngine } from "../../src/fares/index.js";
 import type { CsaRegion } from "../../src/journey/csa.js";
-import type {
-  ConnectionBatch,
-  Footpath,
-  RouteRow,
-  StaticStore,
-  StopRow,
-  StopTimeRow,
-  TripRow,
+import {
+  CONN_NO_DROP_OFF,
+  CONN_NO_PICKUP,
+  type ConnectionBatch,
+  type Footpath,
+  type RouteRow,
+  type StaticStore,
+  type StopRow,
+  type StopTimeRow,
+  type TripRow,
 } from "../../src/store/types.js";
 
 export const DATE = "20261211";
@@ -55,6 +57,9 @@ interface TripDef {
   calls: Array<[string, string, string?]>;
   /** Stop sequences whose times are interpolated (GTFS stop_times without published times). */
   interpolated: number[];
+  /** GTFS pickup_type / drop_off_type by stop sequence (absent = 0, regular). */
+  pickupType: Record<number, number>;
+  dropOffType: Record<number, number>;
 }
 
 export class FakeNetwork {
@@ -83,7 +88,7 @@ export class FakeNetwork {
     routeId: string,
     calls: TripDef["calls"],
     serviceDate = DATE,
-    opts: { agencyId?: string; interpolated?: number[] } = {},
+    opts: { agencyId?: string; interpolated?: number[]; pickupType?: Record<number, number>; dropOffType?: Record<number, number> } = {},
   ): this {
     if (!this.routes.some((r) => r.routeId === routeId)) {
       this.routes.push({
@@ -97,7 +102,7 @@ export class FakeNetwork {
         feedId: "synthetic",
       });
     }
-    this.trips.push({ tripId, routeId, serviceDate, headsign: `to ${calls[calls.length - 1]![0]}`, calls, interpolated: opts.interpolated ?? [] });
+    this.trips.push({ tripId, routeId, serviceDate, headsign: `to ${calls[calls.length - 1]![0]}`, calls, interpolated: opts.interpolated ?? [], pickupType: opts.pickupType ?? {}, dropOffType: opts.dropOffType ?? {} });
     return this;
   }
 
@@ -173,6 +178,8 @@ export class FakeStore implements StaticStore {
       arrivalSeconds: hm(arr),
       departureSeconds: hm(dep ?? arr),
       interpolated: t.interpolated.includes((i + 1) * 10),
+      ...(t.pickupType[(i + 1) * 10] ? { pickupType: t.pickupType[(i + 1) * 10] } : {}),
+      ...(t.dropOffType[(i + 1) * 10] ? { dropOffType: t.dropOffType[(i + 1) * 10] } : {}),
     }));
   }
   isServiceActive(): boolean {
@@ -198,7 +205,7 @@ export class FakeStore implements StaticStore {
   }
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch {
     this.windowCalls.push({ date, from: fromSeconds, to: toSeconds });
-    const rows: Array<[number, number, number, number, number, number]> = [];
+    const rows: Array<[number, number, number, number, number, number, number]> = [];
     const serviceDateOfTrip = new Map<number, string>();
     this.net.trips.forEach((t, ti) => {
       let offset: number;
@@ -211,7 +218,8 @@ export class FakeStore implements StaticStore {
         const b = st[i + 1]!;
         const dep = a.departureSeconds + offset;
         if (dep < fromSeconds || dep > toSeconds) continue;
-        rows.push([this.stopIdx.get(a.stopId)!, this.stopIdx.get(b.stopId)!, dep, b.arrivalSeconds + offset, ti, a.stopSequence]);
+        const pd = (a.pickupType === 1 ? CONN_NO_PICKUP : 0) | (b.dropOffType === 1 ? CONN_NO_DROP_OFF : 0);
+        rows.push([this.stopIdx.get(a.stopId)!, this.stopIdx.get(b.stopId)!, dep, b.arrivalSeconds + offset, ti, a.stopSequence, pd]);
         serviceDateOfTrip.set(ti, t.serviceDate);
       }
     });
@@ -225,6 +233,7 @@ export class FakeStore implements StaticStore {
       arrTime: col(3),
       trip: col(4),
       depSeq: col(5),
+      pd: Uint8Array.from(rows.map((r) => r[6])),
       serviceDateOfTrip,
     };
   }

@@ -195,6 +195,12 @@ export interface BoardRow {
    * timetable time is nominal, not an exact departure. Never live.
    */
   nominalTime?: true;
+  /**
+   * (additive) Only when the timetable serves this stop on request (GTFS pickup_type 2 or 3): to board, phone the
+   * operator in advance ("phone-agency") or signal the driver ("tell-driver"). Departures that pick nobody up here
+   * (pickup_type 1, set-down only) are never listed.
+   */
+  boardingOnRequest?: "phone-agency" | "tell-driver";
   /** (additive) Only with a `towards` filter: the later stop of this trip that matched it, with its scheduled time. */
   via?: { stopId: string; name: string; scheduledLocal: string };
 }

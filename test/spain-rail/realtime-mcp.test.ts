@@ -59,11 +59,13 @@ describe("stop_board on Renfe live data", () => {
     expect(r.text).not.toMatch(/CANCEL/);
   });
 
-  it("at a stop that update skips, the train is 'not stopping here', listed once (Renfe 18035, four segment trips)", async () => {
+  it("a stop where the train only sets down is never a departure, live or not; train_status still names it skipped (Renfe 18035)", async () => {
+    // 18035 (four segment trips) sets down only at Madrid-Puerta de Atocha (pickup_type 1), which the update also skips.
     const r = await call(client, "stop_board", { stop_id: "ROD_18000", limit: 50, window_minutes: 60 });
-    const t = rows(r.s, "LD_18035");
-    expect(t).toHaveLength(1);
-    expect(t[0]).toMatchObject({ status: "canceled-at-this-stop", reasonCode: "stop-skipped" });
+    expect(rows(r.s, "LD_18035")).toEqual([]);
+    const t = await call(client, "train_status", { train_number: "18035" });
+    const stops = (t.s.trains as Structured[])[0]!.stops as Structured[];
+    expect(stops.find((x) => x.stopId === "ROD_18000")).toMatchObject({ skipped: true, boarding: "none" });
   });
 
   it("a stale feed: every time is NO LIVE DATA, with the feed's age; its cancellations are not shown as live", async () => {

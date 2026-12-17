@@ -10,7 +10,10 @@
  *    ≤ k−1 trips, so round k yields the earliest arrival using ≤ k trips. Rounds stop at
  *    maxTransfers + 1 trips or when a round improves nothing.
  *  - Trip-boarding flags: once a trip is boarded in a round, all its later connections are usable
- *    without a change penalty (staying on the same vehicle). Changing vehicles requires
+ *    without a change penalty (staying on the same vehicle).
+ *  - Pickup / drop-off (GTFS pickup_type, drop_off_type 1): a trip is never boarded where it does not
+ *    pick up, and a ride never ends where it does not set down (riders stay aboard through such stops).
+ *    On-request stops (2 phone the agency, 3 tell the driver) are used, and the leg says so (onRequest). Changing vehicles requires
  *    minTransferSeconds; a footpath after a ride costs max(walk, minTransferSeconds).
  *  - Footpaths (store.footpathsFrom) are relaxed one hop after every ride arrival and from sources.
  *  - Multiple sources/targets with access/egress walks: coordinates map to stops within
@@ -30,13 +33,14 @@ import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
 import { delayDoubtOf, doubtDetail, overlayInputs, platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
-import type { ConnectionBatch, ConnectionLayer, ConnectionWindowOptions, Footpath, StaticStore } from "../store/types.js";
+import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, type ConnectionBatch, type ConnectionLayer, type ConnectionWindowOptions, type Footpath, type StaticStore, type StopTimeRow } from "../store/types.js";
 import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
 import type {
   Itinerary,
   JourneyPlanner,
   Leg,
   LegRealtime,
+  OnRequest,
   Place,
   PlanNote,
   PlanRequest,
@@ -251,6 +255,7 @@ export function scanRounds(
         if (prev.ready[ds]! > dep) continue;
         // A first boarding after the departure window would let a later, faster train hide one leaving in time.
         if (leaveOriginBy !== undefined && L0.ready[ds]! < INF && dep - (L0.ready[ds]! - departSeconds) > leaveOriginBy) continue;
+        if (conns.pd[i]! & CONN_NO_PICKUP) continue;
         tripEnter[t] = i;
       } else if (conns.depSeq[i]! < conns.depSeq[tripEnter[t]!]!) {
         continue; // never alight before the boarding stop, whatever order live times put them in
@@ -258,6 +263,7 @@ export function scanRounds(
       const a = conns.arrTime[i]!;
       const s = conns.arrStop[i]!;
       if (a >= L.arr[s]!) continue;
+      if (conns.pd[i]! & CONN_NO_DROP_OFF) continue; // the trip stays boarded; it just sets nobody down at s
       improved = true;
       const enter = tripEnter[t]!;
       L.arr[s] = a;
@@ -865,9 +871,19 @@ export class CsaPlanner implements JourneyPlanner {
       intermediateStopCount,
       departureInterpolated: rowAt(fromSeq)?.interpolated === true,
       arrivalInterpolated: rowAt(toSeq)?.interpolated === true,
+      ...onRequestOf(rowAt(fromSeq), rowAt(toSeq)),
       ...(this.region.staticFeeds?.find((f) => f.id === trip.feedId)?.scheduleKind === "headway-band" ? { nominalTime: true as const } : {}),
     };
   }
+}
+
+const ON_REQUEST: Record<number, OnRequest> = { 2: "phone-agency", 3: "tell-driver" };
+
+/** TransitLeg.onRequest from the timetable rows of the boarding and alighting stops (absent when both are regular). */
+function onRequestOf(from: StopTimeRow | undefined, to: StopTimeRow | undefined): { onRequest?: TransitLeg["onRequest"] } {
+  const boarding = ON_REQUEST[from?.pickupType ?? 0];
+  const alighting = ON_REQUEST[to?.dropOffType ?? 0];
+  return boarding || alighting ? { onRequest: { ...(boarding ? { boarding } : {}), ...(alighting ? { alighting } : {}) } } : {};
 }
 
 const ESTIMATE_TEXT: Record<string, string> = {

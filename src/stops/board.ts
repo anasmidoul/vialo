@@ -497,6 +497,7 @@ export async function boardCore(
           ? "scheduled (estimated between timetable points)"
           : "scheduled",
       ...(nominal ? { nominalTime: true as const } : {}),
+      ...(d.pickupType === 2 ? { boardingOnRequest: "phone-agency" as const } : d.pickupType === 3 ? { boardingOnRequest: "tell-driver" as const } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
@@ -755,7 +756,14 @@ export function boardSummary(
     if (!i.row?.nominalTime || i.row.liveTime !== null) continue;
     nominalLines.set(opLabel(i), (nominalLines.get(opLabel(i)) ?? new Set()).add(i.line));
   }
+  // Shown departures that stop here only on request: how to board them.
+  const askLines = new Map<string, Set<string>>();
+  for (const i of shown) {
+    const how = i.row?.boardingOnRequest;
+    if (how) askLines.set(how, (askLines.get(how) ?? new Set()).add(`${opLabel(i)} ${i.line}`));
+  }
   const status = [
+    ...[...askLines].map(([how, ls]) => P.onRequest(how as "phone-agency" | "tell-driver", cap([...ls]))),
     ...(nominalLines.size ? [P.nominal([...nominalLines].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; "))] : []),
     ...(whyLines.length ? [P.notLive(whyLines.join("; "))] : []),
     ...(feedAges.length ? [P.liveFeed(feedAges.join("; "))] : []),
