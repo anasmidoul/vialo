@@ -107,17 +107,17 @@ export const HOT_QUERIES = {
     WHERE t.short_name = ? ORDER BY t.trip_id`,
   stopPlaces: `SELECT stop_id, catalogue_code, catalogue_name, municipality, province, commercial_group FROM stop_places ORDER BY stop_id`,
   tripIdByIdx: `SELECT trip_id FROM trips WHERE trip_idx = ?`,
-  tripStopTimes: `SELECT st.stop_seq, st.arr, st.dep, st.interp, s.stop_id FROM stop_times st JOIN stops s ON s.stop_idx = st.stop_idx
+  tripStopTimes: `SELECT st.stop_seq, st.arr, st.dep, st.interp, st.pd, s.stop_id FROM stop_times st JOIN stops s ON s.stop_idx = st.stop_idx
     WHERE st.trip_idx = ? ORDER BY st.stop_seq`,
   serviceIdx: `SELECT service_idx FROM services WHERE service_id = ?`,
   calendarOf: `SELECT days, start_date, end_date FROM calendar WHERE service_idx = ?`,
   calendarDateOf: `SELECT exception_type FROM calendar_dates WHERE service_idx = ? AND date = ?`,
   calendarActiveRange: `SELECT service_idx, days FROM calendar WHERE start_date <= ? AND end_date >= ?`,
   calendarDatesOn: `SELECT service_idx, exception_type FROM calendar_dates WHERE date = ?`,
-  departures: `SELECT st.trip_idx, st.stop_seq, st.arr, st.dep, st.interp, t.trip_id, t.service_idx, t.headsign, t.last_seq, r.route_id
+  departures: `SELECT st.trip_idx, st.stop_seq, st.arr, st.dep, st.interp, st.pd, t.trip_id, t.service_idx, t.headsign, t.last_seq, r.route_id
     FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx JOIN routes r ON r.route_idx = t.route_idx
     WHERE st.stop_idx = ? AND st.dep BETWEEN ? AND ?`,
-  connections: `SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq FROM connections
+  connections: `SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, pd FROM connections
     WHERE service_idx = ? AND dep_time BETWEEN ? AND ?`,
   footpaths: `SELECT to_idx, seconds, published FROM footpaths WHERE from_idx = ?`,
 } as const;
@@ -363,13 +363,15 @@ export class SqliteStore implements StaticStore {
   tripStopTimes(tripId: string): StopTimeRow[] {
     const idx = this.tripIndexOf(tripId);
     if (idx === undefined) return [];
-    return (this.stmts.tripStopTimes.all(idx) as Array<{ stop_seq: number; arr: number; dep: number; interp: number; stop_id: string }>).map((r) => ({
+    return (this.stmts.tripStopTimes.all(idx) as Array<{ stop_seq: number; arr: number; dep: number; interp: number; pd: number; stop_id: string }>).map((r) => ({
       tripId,
       stopId: r.stop_id,
       stopSequence: r.stop_seq,
       arrivalSeconds: r.arr,
       departureSeconds: r.dep,
       interpolated: r.interp === 1,
+      ...(r.pd % 4 ? { pickupType: r.pd % 4 } : {}),
+      ...(r.pd >> 2 ? { dropOffType: r.pd >> 2 } : {}),
     }));
   }
 
@@ -446,16 +448,18 @@ export class SqliteStore implements StaticStore {
     ];
     const out: ScheduledDeparture[] = [];
     const tripIdxOf = new Map<ScheduledDeparture, number>();
+    const setDownOnly = new Set<ScheduledDeparture>();
     for (const stopId of new Set(stopIds)) {
       const idx = this.stopIndex.get(stopId);
       if (idx === undefined) continue;
       for (const d of days) {
         const rows = this.stmts.departures.all(idx, fromSeconds + d.shift, toSeconds + d.shift) as Array<{
-          trip_idx: number; stop_seq: number; arr: number; dep: number; interp: number; trip_id: string; service_idx: number;
+          trip_idx: number; stop_seq: number; arr: number; dep: number; interp: number; pd: number; trip_id: string; service_idx: number;
           headsign: string | null; last_seq: number | null; route_id: string;
         }>;
         for (const r of rows) {
           if (!d.active.has(r.service_idx)) continue;
+          const last = r.last_seq === r.stop_seq;
           const row: ScheduledDeparture = {
             tripId: r.trip_id,
             routeId: r.route_id,
@@ -465,15 +469,20 @@ export class SqliteStore implements StaticStore {
             arrivalSeconds: r.arr - d.shift,
             departureSeconds: r.dep - d.shift,
             headsign: r.headsign,
-            isLastStop: r.last_seq === r.stop_seq,
+            isLastStop: last,
             timeInterpolated: r.interp === 1,
+            ...(r.pd % 4 ? { pickupType: r.pd % 4 } : {}),
           };
           out.push(row);
           tripIdxOf.set(row, r.trip_idx);
+          if (r.pd % 4 === 1 && !last) setDownOnly.add(row);
         }
       }
     }
-    this.mergeTwinDepartures(out, tripIdxOf);
+    this.mergeTwinDepartures(out, tripIdxOf, (r) => r.isLastStop || setDownOnly.has(r));
+    // Boarding not allowed here (GTFS pickup_type 1): not a departure, though it may name its train on a boardable twin's
+    // row (merged above). A last stop stays (an arrival, isLastStop).
+    if (setDownOnly.size) out.splice(0, out.length, ...out.filter((r) => !setDownOnly.has(r)));
     out.sort((a, b) => a.departureSeconds - b.departureSeconds || (a.tripId < b.tripId ? -1 : a.tripId > b.tripId ? 1 : 0));
     return out.slice(0, limit);
   }
@@ -481,9 +490,9 @@ export class SqliteStore implements StaticStore {
   /**
    * One row per physical train: a row whose trip has a preferred twin departing from the same stop at the
    * same time on the same day is dropped, and named on the twin's row (alsoRunsAs). Never behind a row
-   * that ends there while this one goes on.
+   * that cannot be boarded there (it ends there, or picks nobody up) while this one can.
    */
-  private mergeTwinDepartures(out: ScheduledDeparture[], tripIdxOf: Map<ScheduledDeparture, number>): void {
+  private mergeTwinDepartures(out: ScheduledDeparture[], tripIdxOf: Map<ScheduledDeparture, number>, noBoarding: (r: ScheduledDeparture) => boolean): void {
     const twins = this.twins();
     if (twins.size === 0) return;
     const at = new Map<string, ScheduledDeparture[]>();
@@ -494,7 +503,7 @@ export class SqliteStore implements StaticStore {
       if (rows.length < 2) continue;
       for (const r of rows) {
         const preferred = new Set((twins.get(tripIdxOf.get(r)!) ?? []).filter((w) => w.preferred).map((w) => w.idx));
-        const keep = rows.find((q) => q !== r && !drop.has(q) && preferred.has(tripIdxOf.get(q)!) && (!q.isLastStop || r.isLastStop));
+        const keep = rows.find((q) => q !== r && !drop.has(q) && preferred.has(tripIdxOf.get(q)!) && (!noBoarding(q) || noBoarding(r)));
         if (!keep) continue;
         drop.add(r);
         (keep.alsoRunsAs ??= []).push({ tripId: r.tripId, routeId: r.routeId, headsign: r.headsign, stopSequence: r.stopSequence });
@@ -586,7 +595,7 @@ export class SqliteStore implements StaticStore {
 
     const n = cols.length;
     this.connectionsHint = Math.max(this.connectionsHint, n);
-    const { dep, arr, ds, as, tr, sq } = cols;
+    const { dep, arr, ds, as, tr, sq, pd } = cols;
     // Stable counting sort by departure time (bounded window); ties keep (trip, seq) order.
     const order = new Int32Array(n);
     const span = toSeconds - fromSeconds + 1;
@@ -616,7 +625,7 @@ export class SqliteStore implements StaticStore {
         k = e - 1;
       }
     }
-    const batch: ConnectionBatch = {
+    const batch: ConnectionBatch & { pd: Uint8Array } = {
       length: n,
       depStop: new Int32Array(n),
       arrStop: new Int32Array(n),
@@ -624,6 +633,7 @@ export class SqliteStore implements StaticStore {
       arrTime: new Int32Array(n),
       trip: new Int32Array(n),
       depSeq: new Int32Array(n),
+      pd: new Uint8Array(n),
       serviceDateOfTrip,
     };
     for (let k = 0; k < n; k++) {
@@ -634,6 +644,7 @@ export class SqliteStore implements StaticStore {
       batch.arrTime[k] = arr[i]!;
       batch.trip[k] = tr[i]!;
       batch.depSeq[k] = sq[i]!;
+      batch.pd[k] = pd[i]!;
     }
     return batch;
   }
@@ -745,7 +756,7 @@ export class SqliteStore implements StaticStore {
   }
 }
 
-/** Six parallel growable Int32 columns (capacity doubles). */
+/** Seven parallel growable Int32 columns (capacity doubles). */
 class ConnectionColumns {
   length = 0;
   dep: Int32Array;
@@ -754,6 +765,7 @@ class ConnectionColumns {
   as: Int32Array;
   tr: Int32Array;
   sq: Int32Array;
+  pd: Int32Array;
   constructor(capacity: number) {
     const c = Math.max(16, capacity);
     this.dep = new Int32Array(c);
@@ -762,12 +774,13 @@ class ConnectionColumns {
     this.as = new Int32Array(c);
     this.tr = new Int32Array(c);
     this.sq = new Int32Array(c);
+    this.pd = new Int32Array(c);
   }
-  /** Append raw connection rows [dep, arr, depStop, arrStop, trip, seq], times shifted by -shift. */
+  /** Append raw connection rows [dep, arr, depStop, arrStop, trip, seq, pd], times shifted by -shift. */
   append(rows: number[][], shift: number): void {
     const n = rows.length;
     if (this.length + n > this.dep.length) this.grow(this.length + n);
-    const { dep, arr, ds, as, tr, sq } = this;
+    const { dep, arr, ds, as, tr, sq, pd } = this;
     let i = this.length;
     for (let k = 0; k < n; k++, i++) {
       const r = rows[k]!;
@@ -777,6 +790,7 @@ class ConnectionColumns {
       as[i] = r[3]!;
       tr[i] = r[4]!;
       sq[i] = r[5]!;
+      pd[i] = r[6]!;
     }
     this.length = i;
   }
@@ -794,6 +808,7 @@ class ConnectionColumns {
     this.as = g(this.as);
     this.tr = g(this.tr);
     this.sq = g(this.sq);
+    this.pd = g(this.pd);
   }
 }
 

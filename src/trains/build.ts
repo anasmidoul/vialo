@@ -16,7 +16,7 @@ import { freshness, noLiveSource, tripUpdateTooOld, type OverlayBuildOptions } f
 import type { RtSnapshot, RtTripUpdate, RtVehiclePosition } from "../realtime/types.js";
 import { operatorOf } from "../regions/operator-of.js";
 import type { RouteRow, StaticStore, StopTimeRow, TripRow } from "../store/types.js";
-import type { PositionClass, TrainFeedStatus, TrainLabel, TrainNoteCode, TrainPosition, TrainStopView, TrainView } from "./types.js";
+import type { PositionClass, StopService, TrainFeedStatus, TrainLabel, TrainNoteCode, TrainPosition, TrainStopView, TrainView } from "./types.js";
 
 export interface OperatorLive {
   cfg: TrainOperatorConfig;
@@ -460,11 +460,15 @@ export function makeView(
         estimatedDeparture: dep !== null && delay !== null && !skipped.has(s.stopId) ? localIso(dep + delay, tz) : null,
         passed: state === "arrived" || state === "finished" || (nextIdx >= 0 ? i < nextIdx : state !== "not-started"),
         ...(skipped.has(s.stopId) ? { skipped: true as const } : {}),
+        ...(dep !== null && s.pickupType ? { boarding: STOP_SERVICE[s.pickupType] } : {}),
+        ...(arr !== null && s.dropOffType ? { alighting: STOP_SERVICE[s.dropOffType] } : {}),
       };
     });
   }
   return view;
 }
+
+const STOP_SERVICE: Record<number, StopService> = { 1: "none", 2: "phone-agency", 3: "tell-driver" };
 
 /** Two trips are segments of one run when they share a stop at the same scheduled time. */
 function sameRun(a: StopTimeRow[], b: StopTimeRow[]): boolean {

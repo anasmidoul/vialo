@@ -23,6 +23,7 @@ import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
+import { CONN_NO_DROP_OFF, CONN_NO_PICKUP } from "./types.js";
 import { decodeCatalogue, joinCatalogue, loadCatalogue, parseCatalogue, type CatalogueReport, type CatalogueRow } from "./place-catalogue.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
 import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
@@ -35,6 +36,15 @@ const BATCH_ROWS = 25_000;
  * Larger backward jumps are left out of planning, counted.
  */
 export const SUBMINUTE_BACKWARD_TOLERANCE_S = 59;
+
+/** stop_times.pd of a row where the vehicle neither picks up nor sets down (a timing point): not a stop of the route. */
+const PD_PASS_ONLY = 1 + 4 * 1;
+
+/** stop_times.pd: GTFS pickup_type + 4 × drop_off_type; empty or out-of-range values are 0 (regular), as GTFS says for empty. */
+export function pdOf(pickup: number | null, dropOff: number | null): number {
+  const v = (x: number | null) => (x !== null && x >= 0 && x <= 3 ? x : 0);
+  return v(pickup) + 4 * v(dropOff);
+}
 /** Two timetables' times for one train at one station agree within this (dwell rounding, terminus padding aside). */
 const TWIN_TIME_TOLERANCE_S = 120;
 export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
@@ -242,6 +252,8 @@ interface RawStopTime {
   dist: number | null;
   /** GTFS timepoint (0 approximate, 1 exact), null when the column is absent/empty. */
   timepoint?: number | null;
+  /** GTFS pickup_type + 4 × drop_off_type (stop_times.pd); absent = 0, regular. */
+  pd?: number;
   /** Set by interpolateTrip when the source row had neither arrival nor departure time. */
   interpolated?: boolean;
 }
@@ -254,6 +266,7 @@ interface TimedStopTime {
   /** Time is an estimate: the source row had empty arrival AND departure (not a published time). */
   interpolated: boolean;
   timepoint: number | null;
+  pd: number;
 }
 
 /**
@@ -315,6 +328,7 @@ export function interpolateTrip(rows: RawStopTime[]): { rows: TimedStopTime[]; i
       stopId: r.stopId,
       interpolated: r.interpolated === true,
       timepoint: r.timepoint ?? null,
+      pd: r.pd ?? 0,
     })),
     interpolated,
     dropped,
@@ -550,7 +564,7 @@ class StoreBuilder {
     const insTrip = db.prepare(
       "INSERT INTO trips (trip_idx, trip_id, route_idx, service_idx, headsign, direction_id, feed_id, short_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint, pd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     const emittedTemplates = new Set<string>();
     let feedFrequencyCapHit = false;
 
@@ -569,8 +583,8 @@ class StoreBuilder {
       insTrip.run(idx, tripId, g.routeIdx, g.serviceIdx, g.headsign, g.directionId, feed.id, g.shortName);
       for (const st of timed) {
         const sIdx = stopIndexFor(st.stopId);
-        insStopTime.run(idx, st.seq, sIdx, st.arr + offset, st.dep + offset, st.interpolated ? 1 : 0, st.timepoint);
-        this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
+        insStopTime.run(idx, st.seq, sIdx, st.arr + offset, st.dep + offset, st.interpolated ? 1 : 0, st.timepoint, st.pd);
+        if (st.pd !== PD_PASS_ONLY) this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
       }
       c.stopTimesKept += timed.length;
       this.tick(timed.length + 1);
@@ -592,8 +606,8 @@ class StoreBuilder {
       if (g.lateIdx !== null) {
         for (const st of timed) {
           const sIdx = stopIndexFor(st.stopId);
-          insStopTime.run(g.lateIdx, st.seq, sIdx, st.arr, st.dep, st.interpolated ? 1 : 0, st.timepoint);
-          this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
+          insStopTime.run(g.lateIdx, st.seq, sIdx, st.arr, st.dep, st.interpolated ? 1 : 0, st.timepoint, st.pd);
+          if (st.pd !== PD_PASS_ONLY) this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
         }
         c.stopTimesNonContiguous += timed.length;
         return;
@@ -675,6 +689,7 @@ class StoreBuilder {
         stopId,
         dist: toFloat(r.opt("shape_dist_traveled")),
         timepoint: toInt(r.opt("timepoint")),
+        pd: pdOf(toInt(r.opt("pickup_type")), toInt(r.opt("drop_off_type"))),
       });
     }
     flush();
@@ -934,12 +949,13 @@ class StoreBuilder {
 
     this.log("deriving connections (LEAD over stop_times)");
     const windowed = `
-      SELECT trip_idx, stop_seq, stop_idx, dep,
-             LEAD(stop_idx) OVER w AS next_stop, LEAD(arr) OVER w AS next_arr
+      SELECT trip_idx, stop_seq, stop_idx, dep, pd,
+             LEAD(stop_idx) OVER w AS next_stop, LEAD(arr) OVER w AS next_arr, LEAD(pd) OVER w AS next_pd
       FROM stop_times WINDOW w AS (PARTITION BY trip_idx ORDER BY stop_seq)`;
     db.exec(`
-      INSERT INTO connections (service_idx, dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq)
-      SELECT t.service_idx, s.dep, max(s.next_arr, s.dep), s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq
+      INSERT INTO connections (service_idx, dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, pd)
+      SELECT t.service_idx, s.dep, max(s.next_arr, s.dep), s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq,
+             (s.pd % 4 = 1) * ${CONN_NO_PICKUP} + (s.next_pd / 4 = 1) * ${CONN_NO_DROP_OFF}
       FROM (${windowed}) s JOIN trips t ON t.trip_idx = s.trip_idx
       WHERE s.next_stop IS NOT NULL AND s.next_arr >= s.dep - ${SUBMINUTE_BACKWARD_TOLERANCE_S}
       ORDER BY t.service_idx, s.dep, s.trip_idx, s.stop_seq`);

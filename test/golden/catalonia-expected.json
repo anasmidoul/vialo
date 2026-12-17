@@ -6,7 +6,7 @@
       "ifChanged": true
     },
     "alerts:near-plcat": {
-      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
+      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'; also pickup/drop-off: ATM's ALSA line P.Rei-Barc (ALS_2231) only passes Ronda Universitat (pickup_type 1 and drop_off_type 1, e.g. ALS_000007200000223100000001 seq 7), so it no longer counts as a line there (191 → 190 lines checked)",
       "ifChanged": true
     },
     "plan:AMB_000079>ROD_71801": {
@@ -62,11 +62,11 @@
       "ifChanged": true
     },
     "plan:ROD_71802>ROD_78704": {
-      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency); GTFS drop_off_type: the old best ride R11 REG_1573212026-12-14 Passeig de Gràcia (seq 2) → El Clot (seq 3) alights at El Clot, where the regional has drop_off_type 1 (pick-up only in Barcelona); the plan now takes L3 → L5 → R4",
       "ifChanged": true
     },
     "plan:ROD_71802>ROD_78704@0800": {
-      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
+      "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency); GTFS drop_off_type: the old third alternative rode R11 REG_1580212026-12-14 Passeig de Gràcia → El Clot, where it has drop_off_type 1 (pick-up only); it is dropped, so the operators named in 'Live data used' change",
       "ifChanged": true
     },
     "plan:ROD_77109>ROD_78805": {
@@ -96,6 +96,9 @@
     "plan:riders": {
       "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
       "ifChanged": true
+    },
+    "nearby:sants": {
+      "reason": "GTFS pickup_type: the R16 regional REG_1813012026-12-13 (19:09 at Barcelona Sants, stop_sequence 12) has pickup_type 1 there (set-down only towards Estació de França), so it is no longer listed as a departure; the next boardable regionals move up"
     }
   }
 }

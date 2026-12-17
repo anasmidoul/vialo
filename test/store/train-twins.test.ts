@@ -27,7 +27,7 @@ const hm = (s: string) => Number(s.slice(0, 2)) * 3600 + Number(s.slice(3, 5)) *
 const STOPS = "stop_id,stop_name,stop_lat,stop_lon\n" + [1, 2, 3, 4, 5].map((i) => `S${i},Station ${i},41.0,${(i * 0.05).toFixed(2)}`).join("\n") + "\n";
 const CAL = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nDAILY,1,1,1,1,1,1,1,20261201,20261231\nMONDAY,1,0,0,0,0,0,0,20261201,20261231\nSUNDAY,0,0,0,0,0,0,1,20261201,20261231\n";
 
-type Trip = { id: string; route: string; service: string; number: string; stops: Array<[string, string, string?]> };
+type Trip = { id: string; route: string; service: string; number: string; stops: Array<[string, string, string?]>; noPickupAt?: string[] };
 function feed(dir: string, name: string, agency: string, routes: string[], trips: Trip[]): string {
   const out = join(dir, name);
   mkdirSync(out, { recursive: true });
@@ -36,8 +36,8 @@ function feed(dir: string, name: string, agency: string, routes: string[], trips
   writeFileSync(join(out, "calendar.txt"), CAL);
   writeFileSync(join(out, "routes.txt"), "route_id,agency_id,route_short_name,route_type\n" + routes.map((r) => `${r},${agency},${r},2`).join("\n") + "\n");
   writeFileSync(join(out, "trips.txt"), "route_id,service_id,trip_id,trip_short_name\n" + trips.map((t) => `${t.route},${t.service},${t.id},${t.number}`).join("\n") + "\n");
-  const st = trips.flatMap((t) => t.stops.map(([s, arr, dep], i) => `${t.id},${arr}:00,${dep ?? arr}:00,${s},${i + 1}`));
-  writeFileSync(join(out, "stop_times.txt"), "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" + st.join("\n") + "\n");
+  const st = trips.flatMap((t) => t.stops.map(([s, arr, dep], i) => `${t.id},${arr}:00,${dep ?? arr}:00,${s},${i + 1},${t.noPickupAt?.includes(s) ? 1 : 0}`));
+  writeFileSync(join(out, "stop_times.txt"), "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type\n" + st.join("\n") + "\n");
   return out;
 }
 
@@ -113,6 +113,8 @@ const CER: Trip[] = [
   { id: "C10", route: "K1", service: "DAILY", number: "10010", stops: [["S2", "17:30"], ["S3", "17:40"], ["S4", "17:50"]] },
   { id: "C11", route: "K1", service: "DAILY", number: "10011", stops: [["S1", "18:00"], ["S2", "18:10"]] },
   { id: "C11B", route: "K1", service: "DAILY", number: "10111", stops: [["S2", "18:10"], ["S3", "18:20"], ["S4", "18:40"], ["S5", "19:00"]] },
+  { id: "C12", route: "K1", service: "DAILY", number: "10012", stops: [["S1", "20:00"], ["S2", "20:10"], ["S3", "20:20"]] },
+  { id: "C13", route: "K1", service: "DAILY", number: "10013", stops: [["S1", "21:00"], ["S2", "21:10"], ["S3", "21:20"]], noPickupAt: ["S2"] },
 ];
 const LD: Trip[] = [
   { id: "L1", route: "REG", service: "DAILY", number: "20001", stops: [["S1", "08:00"], ["S2", "08:10"], ["S3", "08:20"], ["S4", "08:40"], ["S5", "09:00"]] },
@@ -124,6 +126,9 @@ const LD: Trip[] = [
   { id: "L9", route: "REG", service: "DAILY", number: "20009", stops: [["S1", "15:00"], ["S3", "15:20"], ["S4", "15:40"]] },
   { id: "L10", route: "REG", service: "DAILY", number: "20010", stops: [["S1", "16:00"], ["S2", "16:20"], ["S3", "17:40"], ["S4", "17:50"]] },
   { id: "L11", route: "REG", service: "DAILY", number: "20011", stops: [["S1", "18:00"], ["S2", "18:10"], ["S3", "18:20"]] },
+  // Set down only at S2 (pickup_type 1): L12 behind a boardable preferred twin, C13 (preferred) in front of a boardable one.
+  { id: "L12", route: "REG", service: "DAILY", number: "20012", stops: [["S1", "20:00"], ["S2", "20:10"], ["S3", "20:20"]], noPickupAt: ["S2"] },
+  { id: "L13", route: "REG", service: "DAILY", number: "20013", stops: [["S1", "21:00"], ["S2", "21:10"], ["S3", "21:20"]] },
 ];
 
 let store: SqliteStore;
@@ -171,6 +176,13 @@ describe("twins: timetable answers (synthetic)", () => {
     const rows = store.departuresAtStops(["R_S3"], THU, hm("08:20"), hm("08:20"), 10);
     expect(rows.map((r) => [r.tripId, r.isLastStop]).sort()).toEqual([["C_C1", true], ["L_L1", false]]);
     expect(rows.find((r) => r.tripId === "L_L1")!.alsoRunsAs).toBeUndefined();
+  });
+
+  it("a set-down-only twin is named on its boardable twin's row, and never hides a boardable twin", () => {
+    const at12 = store.departuresAtStops(["R_S2"], THU, hm("20:10"), hm("20:10"), 10);
+    expect(at12.map((r) => [r.tripId, r.alsoRunsAs?.map((a) => a.tripId)])).toEqual([["C_C12", ["L_L12"]]]);
+    const at13 = store.departuresAtStops(["R_S2"], THU, hm("21:10"), hm("21:10"), 10);
+    expect(at13.map((r) => [r.tripId, r.alsoRunsAs])).toEqual([["L_L13", undefined]]);
   });
 
   it("twins are per day: when the preferred twin does not run, the other is shown alone", () => {

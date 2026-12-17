@@ -289,6 +289,21 @@ describe("CSA planner — real-time recomputation (synthetic overlay)", () => {
     expect(leg).toMatchObject({ fromStopSequence: 10, toStopSequence: 30, intermediateStopCount: 0 });
   });
 
+  it("a live trip keeps its pickup / drop-off restrictions, also across a skipped stop", async () => {
+    // SR_T1 picks nobody up at SR_B (seq 20) and skips SR_C (seq 30) live: the merged SR_B → SR_D ride stays unboardable at SR_B.
+    const net = new FakeNetwork()
+      .stop("SR_A")
+      .stop("SR_B")
+      .stop("SR_C")
+      .stop("SR_D")
+      .trip("SR_T1", "SR_R1", [["SR_A", "08:00", "08:00"], ["SR_B", "08:10", "08:10"], ["SR_C", "08:20", "08:20"], ["SR_D", "08:30"]], undefined, { pickupType: { 20: 1 } })
+      .trip("SR_T2", "SR_R1", [["SR_A", "08:30", "08:30"], ["SR_B", "08:40", "08:40"], ["SR_C", "08:50", "08:50"], ["SR_D", "09:00"]]);
+    const overlay = overlayOf([{ tripId: "SR_T1", skippedStopSequences: [30], delays: [{ stopSequence: 10, arrivalDelay: 60, departureDelay: 60 }] }]);
+    const { csa } = planner(net);
+    expect(tripsOf((await csa.plan(req("SR_B", "SR_D", "07:55", { overlay }))).itineraries[0]!)).toEqual(["SR_T2"]);
+    expect(tripsOf((await csa.plan(req("SR_A", "SR_D", "07:55", { overlay }))).itineraries[0]!)).toEqual(["SR_T1"]);
+  });
+
   it("applyRealtime: false yields exactly the scheduled plan", async () => {
     const { csa } = planner(transferNet());
     const overlay = overlayOf([

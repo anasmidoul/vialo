@@ -47,7 +47,16 @@ export interface TrainStopView {
   passed: boolean;
   /** The operator's feed says the train will not call here (stop-level cancellation, GTFS-RT SKIPPED). */
   skipped?: true;
+  /**
+   * (additive) Timetable restrictions, only where they apply (never at the first stop for alighting or the last for
+   * boarding): "none" = no boarding / no alighting here (GTFS pickup_type / drop_off_type 1), "phone-agency" / "tell-driver"
+   * = on request (2 / 3).
+   */
+  boarding?: StopService;
+  alighting?: StopService;
 }
+
+export type StopService = "none" | "phone-agency" | "tell-driver";
 
 export interface TrainPosition {
   lat: number;

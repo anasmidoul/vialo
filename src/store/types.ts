@@ -83,7 +83,14 @@ export interface StopTimeRow {
   departureSeconds: number;
   /** True if the times are estimates interpolated at ingest (the feed published no time for this stop). */
   interpolated: boolean;
+  /** GTFS pickup_type / drop_off_type, only when not 0 (regular): 1 none, 2 phone the agency, 3 tell the driver. */
+  pickupType?: number;
+  dropOffType?: number;
 }
+
+/** ConnectionBatch.pd bits: boarding not allowed at depStop (pickup_type 1) / alighting not allowed at arrStop (drop_off_type 1). */
+export const CONN_NO_PICKUP = 1;
+export const CONN_NO_DROP_OFF = 2;
 
 /** A scheduled departure from a stop on a specific service date. */
 export interface ScheduledDeparture {
@@ -103,6 +110,11 @@ export interface ScheduledDeparture {
   isLastStop: boolean;
   /** True if the time is an estimate interpolated at ingest, not a published timetable time. */
   timeInterpolated: boolean;
+  /**
+   * GTFS pickup_type here, only when not 0: 2 phone the agency, 3 tell the driver (boarding on request). Rows where
+   * boarding is not allowed (1) are not returned, except a trip's last stop (isLastStop, an arrival).
+   */
+  pickupType?: number;
   /**
    * The same physical train as published by another feed (trainIdentity twins), whose own row at this stop and
    * time was merged into this one: e.g. a Cercanías row naming the regional that continues beyond its terminus.
@@ -125,6 +137,8 @@ export interface ConnectionBatch {
   trip: Int32Array;
   /** stop_sequence of the departure stop within the trip. */
   depSeq: Int32Array;
+  /** CONN_NO_PICKUP | CONN_NO_DROP_OFF bits (0 = board and alight freely); absent = all 0. */
+  pd?: Uint8Array;
   /** Service date each connection's trip runs on (YYYYMMDD), per trip index. */
   serviceDateOfTrip: Map<number, string>;
 }
