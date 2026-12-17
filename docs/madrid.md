@@ -298,6 +298,10 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
    (`5c7f2951962540d69ffe8f640d94c246`) has answered 403 and been missing from CRTM's public items since 2026-12-17, so
    a republished file will probably have a new id. Look for a Metro GTFS item in the ArcGIS search
    `owner:ConsorcioRegional`, new validity dates on NAP dataset 933, or MobilityData catalogs issue #1776.
+   `npm run check:madrid-sources` does the ArcGIS part: it exits 2 when a GTFS item names Metro (not Metro Ligero)
+   or the expired item is public again, and lists when CRTM last modified each item the region downloads. It reads
+   public metadata only, never a feed, and does not check NAP 933 (its API needs an account). It runs by hand: a
+   weekly CI schedule is a workflow change that needs the maintainer's approval.
 2. Remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`. If CRTM's own `wheelchair_boarding`
    values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
 3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
