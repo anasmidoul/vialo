@@ -15,7 +15,7 @@ import type { RealtimeService } from "../realtime/service.js";
 import type { StaticStore } from "../store/types.js";
 
 /** The subset of RealtimeService this module uses (lets tests pass a fake). */
-export type RealtimeSource = Pick<RealtimeService, "tripUpdates" | "alerts" | "stopArrivals" | "operatorStatus">;
+export type RealtimeSource = Pick<RealtimeService, "tripUpdates" | "alerts" | "stopArrivals" | "operatorStatus"> & Partial<Pick<RealtimeService, "buildOverlay">>;
 
 export interface StopsDeps {
   store: StaticStore;

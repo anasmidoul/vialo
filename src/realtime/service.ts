@@ -22,7 +22,8 @@ import {
   normalizeVehiclePositions,
   type Normalized,
 } from "./normalize.js";
-import { buildOverlayFromSnapshots, withTrainTwins } from "./overlay.js";
+import { buildOverlayFromSnapshots, freshness, withDelayDoubts, withTrainTwins } from "./overlay.js";
+import { TrainService } from "../trains/service.js";
 import { EntityResolver, StructuredScopeResolver } from "./resolver.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { staticHorizonFor } from "../store/horizon.js";
@@ -153,7 +154,9 @@ export class RealtimeService {
     const ids =
       operatorIds ?? this.region.operators.filter((o) => this.feedFor(o, "trip-updates") !== undefined).map((o) => o.id);
     const snaps = await Promise.all([...new Set(ids)].map((id) => this.tripUpdates(id)));
-    return withTrainTwins(buildOverlayFromSnapshots(snaps), this.store, this.region);
+    const overlay = withTrainTwins(buildOverlayFromSnapshots(snaps, freshness(this.region, Math.floor(this.now() / 1000))), this.store, this.region);
+    // The delays train_status rejects are rejected here too (one rule for boards, journeys and train_status).
+    return this.region.trains ? withDelayDoubts(overlay, await new TrainService(this.region, this.store, this, this.now).delayDoubts()) : overlay;
   }
 
   operatorStatus(operatorId: string): OperatorRealtimeStatus {

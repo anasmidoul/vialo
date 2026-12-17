@@ -27,7 +27,7 @@
 import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig, StaticFeedConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
-import { platformChangedAt } from "../realtime/overlay.js";
+import { delayDoubtOf, doubtDetail, platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
 import type { ConnectionBatch, ConnectionLayer, ConnectionWindowOptions, Footpath, StaticStore } from "../store/types.js";
@@ -786,6 +786,20 @@ export class CsaPlanner implements JourneyPlanner {
       };
     } else if (live.canceled) {
       realtime = { status: "canceled", reason: "trip-canceled", detail: "The operator reports this trip as canceled.", feedId: live.feedId, feedTimestamp: live.feedTimestamp, departureEstimate: null, arrivalEstimate: null };
+    } else if (!depPred && !arrPred) {
+      // Live data for the trip, none for this leg (or its delay is rejected): scheduled, as check_journey_disruptions says.
+      const doubt = delayDoubtOf(live);
+      realtime = {
+        status: "scheduled-only",
+        reason: doubt ? "live-delay-contradicted" : "no-prediction-for-leg-stops",
+        detail: doubt ? doubtDetail(doubt) : "The trip is in the live feed, but with no prediction for this leg's stops; times are scheduled.",
+        feedId: live.feedId,
+        feedTimestamp: live.feedTimestamp,
+        departureEstimate: null,
+        arrivalEstimate: null,
+      };
+      const changed = platformChanges(live, fromSeq, toSeq);
+      if (changed.length) realtime.platformChanged = changed;
     } else {
       const est = (pred: boolean, seq: number, side: "dep" | "arr") => {
         const b = pred ? delayDetail(live, seq, side)?.basis : undefined;
@@ -845,6 +859,7 @@ export class CsaPlanner implements JourneyPlanner {
 
 const ESTIMATE_TEXT: Record<string, string> = {
   "carried-forward-from-earlier-stop": "the delay reported at an earlier stop is assumed to persist",
+  "trip-level-delay-applied": "the feed's trip-level delay is applied to the timetable",
   "other-side-delay-applied": "the feed gave only the other (arrival/departure) delay for this stop",
 };
 

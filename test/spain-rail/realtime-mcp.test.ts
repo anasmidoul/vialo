@@ -50,12 +50,13 @@ describe("stop_board on Renfe live data", () => {
     // Renfe 71852 (Santander → Oviedo): a bare CANCELED entity plus an update (+24 min, last three stops skipped).
     const r = await call(client, "stop_board", { stop_id: "ROD_05551", language: "en" });
     const [row] = rows(r.s, "LD_71852");
-    expect(row).toMatchObject({ status: "live-propagated", delaySeconds: 1440, dataStatus: "ESTIMACIÓN EN VIVO" });
-    expect(r.text).not.toMatch(/CANCEL/);
     const t = await call(client, "train_status", { train_number: "71852" });
     // Running, not cancelled. Its fresh position (Poo) is > 15 min behind timetable + 24 min, so train_status does
-    // not use that delay (delayConflict); the board, which reads no positions, shows it.
-    expect(t.s.trains[0]).toMatchObject({ state: "running", delayConflict: { reason: "position-behind", feedDelaySeconds: 1440 } });
+    // not use that delay (delayConflict), and neither does the board: no live time, and why.
+    expect(t.s.trains[0]).toMatchObject({ state: "running", delaySeconds: null, delayConflict: { reason: "position-behind", feedDelaySeconds: 1440 } });
+    expect(row).toMatchObject({ status: "scheduled-only", delaySeconds: null, liveTime: null, reasonCode: "delay-contradicted", dataStatus: "SIN DATOS EN TIEMPO REAL" });
+    expect(row!.statusReason).toContain("reported position (Poo");
+    expect(r.text).not.toMatch(/CANCEL/);
   });
 
   it("at a stop that update skips, the train is 'not stopping here', listed once (Renfe 18035, four segment trips)", async () => {

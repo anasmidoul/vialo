@@ -3,6 +3,7 @@
  * records every snapshot consulted (for provenance). Created per call and dropped afterwards —
  * nothing here outlives the request (no location or answer is retained).
  */
+import type { RealtimeOverlay } from "../core/overlay.js";
 import type { Coverage, RealtimeProvenance } from "../core/types.js";
 import type { OperatorRealtimeStatus, RtAlert, RtSnapshot, RtStopArrival, RtTripUpdate } from "../realtime/types.js";
 import type { Coverages, OperatorCoverage, StopsDeps } from "./types.js";
@@ -10,6 +11,7 @@ import type { Coverages, OperatorCoverage, StopsDeps } from "./types.js";
 export class RequestContext {
   private readonly memo = new Map<string, Promise<RtSnapshot<unknown>>>();
   private readonly statuses = new Map<string, OperatorRealtimeStatus>();
+  private readonly overlays = new Map<string, Promise<RealtimeOverlay | null>>();
   readonly lastStopNames = new Map<string, string | null>();
 
   constructor(readonly deps: StopsDeps) {}
@@ -31,6 +33,19 @@ export class RequestContext {
   }
   stopArrivals(op: string, code: string, stopId?: string): Promise<RtSnapshot<RtStopArrival>> {
     return this.snap(`sa|${op}|${code}|${stopId ?? ""}`, () => this.deps.realtime.stopArrivals(op, code, stopId));
+  }
+  /**
+   * The shared per-trip live reading (realtime/overlay.ts) for the given operators' trains: which copy of a twin
+   * train is newest, and which delays train_status rejects. Null when the real-time source builds no overlay.
+   */
+  overlay(operatorIds: string[]): Promise<RealtimeOverlay | null> {
+    const key = [...new Set(operatorIds)].sort().join(",");
+    let p = this.overlays.get(key);
+    if (!p) {
+      p = this.deps.realtime.buildOverlay ? this.deps.realtime.buildOverlay([...new Set(operatorIds)]) : Promise.resolve(null);
+      this.overlays.set(key, p);
+    }
+    return p;
   }
   status(op: string): OperatorRealtimeStatus {
     let s = this.statuses.get(op);

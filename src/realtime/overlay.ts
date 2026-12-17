@@ -1,14 +1,20 @@
 /**
  * Builds the router's RealtimeOverlay (src/core/overlay.ts) from TripUpdate snapshots.
  * Only RESOLVED trips with a start date from LIVE snapshots contribute. A trip enters the overlay
- * only if it carries actual information (canceled, a skipped stop, or at least one non-null
- * delay); a trip with nothing usable is left out, so the planner reads it as "no live information",
- * never as "on time". Stale / low-resolution / failed snapshots contribute nothing and are reported
- * through operators().
+ * only if it carries actual information (canceled, a skipped stop, a trip-level delay or at least one
+ * non-null stop delay); a trip with nothing usable is left out, so the planner reads it as "no live
+ * information", never as "on time". Stale / low-resolution / failed snapshots contribute nothing and are
+ * reported through operators(); so does a trip whose own update is older than its feed's staleAfterSeconds.
+ *
+ * The overlay is the one per-trip reading of live data that every tool shares (stop_board consults it for
+ * twins and doubted delays, plan_journey and check_journey_disruptions route and assess on it), so its rules
+ * are the rules: an update beats a bare cancellation, the newest observation of a train wins across twins,
+ * and a delay train_status finds contradicted (withDelayDoubts) is not used.
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import type { RegionConfig } from "../config/types.js";
 import type { StaticStore } from "../store/types.js";
+import type { TrainView } from "../trains/types.js";
 import type { RtSnapshot, RtTripUpdate } from "./types.js";
 
 /**
@@ -56,7 +62,37 @@ export function platformChangedAt(state: TripRealtimeState, stopSequence: number
   return (state as TripRealtimeState & Partial<PlatformChanges>).platformChangedStopSequences?.includes(stopSequence) === true;
 }
 
-export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[]): RealtimeOverlay & { inputs: () => OverlayInput[] } {
+/** (additive) The trip-level delay (TripUpdate.delay): it holds from the first stop until the first stop entry. */
+interface TripLevel {
+  tripDelay: number;
+}
+
+/** The trip-level delay of a state, or null (read it with this: it is an additive field). */
+export function tripDelayOf(state: TripRealtimeState): number | null {
+  return (state as TripRealtimeState & Partial<TripLevel>).tripDelay ?? null;
+}
+
+/**
+ * A trip's own update older than its feed's staleAfterSeconds is not live, even inside a current feed: the
+ * prediction's own age decides, not the feed's. One rule for boards, the overlay and train_status.
+ */
+export function tripUpdateTooOld(tu: Pick<RtTripUpdate, "timestamp">, staleAfterSeconds: number | undefined, now: number | undefined): boolean {
+  return tu.timestamp !== null && staleAfterSeconds !== undefined && now !== undefined && now - tu.timestamp > staleAfterSeconds;
+}
+
+export interface OverlayBuildOptions {
+  /** Epoch seconds, with `staleAfter`: trip updates whose own timestamp is older than their feed's threshold are left out. */
+  now?: number;
+  staleAfter?: (feedId: string) => number | undefined;
+}
+
+/** The per-trip freshness rule (tripUpdateTooOld) with the region's feed thresholds. */
+export const freshness = (region: Pick<RegionConfig, "realtimeFeeds">, now: number): OverlayBuildOptions => ({
+  now,
+  staleAfter: (id) => region.realtimeFeeds.find((f) => f.id === id)?.staleAfterSeconds,
+});
+
+export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[], opts: OverlayBuildOptions = {}): RealtimeOverlay & { inputs: () => OverlayInput[] } {
   const states = new Map<string, TripRealtimeState>();
   const ops: OverlayInput[] = [];
   for (const snap of snapshots) {
@@ -74,8 +110,10 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
       fromCache: p?.fromCache ?? null,
     });
     if (snap.coverage !== "live") continue;
+    const staleAfter = opts.staleAfter?.(snap.feedId);
     for (const tu of snap.items) {
       if (tu.tripId === null || tu.startDate === null) continue;
+      if (tripUpdateTooOld(tu, staleAfter, opts.now)) continue;
       const canceled = tu.scheduleRelationship === "CANCELED" || tu.scheduleRelationship === "DELETED";
       const delays = new Map<number, { stopSequence: number; arrivalDelay: number | null; departureDelay: number | null }>();
       const skipped = new Set<number>();
@@ -94,13 +132,16 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
           departureDelay: stu.departureDelay,
         });
       }
-      if (!canceled && delays.size === 0 && skipped.size === 0) continue;
+      // The trip-level delay holds before the first stop entry, as on stop boards and in train_status.
+      const tripDelay = canceled ? null : tu.tripDelay;
+      if (!canceled && delays.size === 0 && skipped.size === 0 && tripDelay === null) continue;
       const key = `${tu.tripId}|${tu.startDate}`;
       // One trip published both as a bare cancellation and as an update (Renfe AV/LD does): the update wins,
       // whatever the order, as on stop boards and in train_status.
       const prev = states.get(key);
       if (prev && !(prev.canceled && !canceled)) continue;
-      const state: TripRealtimeState & PlatformChanges = {
+      const state: TripRealtimeState & PlatformChanges & Partial<TripLevel> = {
+        ...(tripDelay !== null ? { tripDelay } : {}),
         tripId: tu.tripId,
         serviceDate: tu.startDate,
         canceled,
@@ -191,7 +232,8 @@ function mapTwinState(store: Pick<StaticStore, "tripStopTimes">, src: TripRealti
   const delays: TripRealtimeState["delays"] = [];
   let prev: string | null = null;
   for (const [s, t] of shared) {
-    const eff = [...src.delays].reverse().find((d) => d.stopSequence <= s);
+    const srcTrip = tripDelayOf(src);
+    const eff = [...src.delays].reverse().find((d) => d.stopSequence <= s) ?? (srcTrip !== null ? { arrivalDelay: srcTrip, departureDelay: srcTrip } : undefined);
     if (!eff) continue;
     const sig = `${eff.arrivalDelay}|${eff.departureDelay}`;
     if (sig === prev) continue;
@@ -227,4 +269,43 @@ function mapTwinState(store: Pick<StaticStore, "tripStopTimes">, src: TripRealti
     derivedFromTripId: src.tripId,
   };
   return state;
+}
+
+/** Why a trip's live delay is not used: train_status found it contradicted (TrainView.delayConflict). */
+export type DelayDoubt = NonNullable<TrainView["delayConflict"]>;
+
+/** (additive) A state whose delays were removed because they are doubted. */
+interface Doubted {
+  delayDoubt: DelayDoubt;
+}
+
+/** The doubt that removed this state's delays, if any (withDelayDoubts). */
+export function delayDoubtOf(state: TripRealtimeState | undefined): DelayDoubt | undefined {
+  return (state as (TripRealtimeState & Partial<Doubted>) | undefined)?.delayDoubt;
+}
+
+/** Rider-facing reason a doubted delay is not used (journeys). */
+export function doubtDetail(doubt: DelayDoubt): string {
+  const late = Math.round(doubt.feedDelaySeconds / 60);
+  return doubt.reason === "position-behind"
+    ? `The feed's delay (${late} min) contradicts the train's reported position (${doubt.stopName}): it is not used; times are scheduled, not known to be on time.`
+    : `The feed's delay (${late} min) comes with a prediction for ${doubt.stopName} that is long past: it is out of date and not used; times are scheduled, not known to be on time.`;
+}
+
+/**
+ * Overlay without the delays train_status does not use (a delay contradicted by the train's reported position, or
+ * an update predicting a stop the train should have passed long ago), keyed tripId|serviceDate. Cancellations and
+ * skipped stops stay; the state keeps the doubt (delayDoubtOf) so every tool can say why it has no live time.
+ */
+export function withDelayDoubts<O extends RealtimeOverlay>(base: O, doubts: ReadonlyMap<string, DelayDoubt>): O {
+  if (doubts.size === 0) return base;
+  const get = (tripId: string, serviceDate: string): TripRealtimeState | undefined => {
+    const st = base.get(tripId, serviceDate);
+    const doubt = st && !st.canceled && (st.delays.length || tripDelayOf(st) !== null) ? doubts.get(`${tripId}|${serviceDate}`) : undefined;
+    if (!doubt) return st;
+    const { tripDelay: _t, ...rest } = st as TripRealtimeState & Partial<TripLevel>;
+    const out: TripRealtimeState & Doubted = { ...rest, delays: [], delayDoubt: doubt };
+    return out;
+  };
+  return Object.assign(Object.create(base) as O, { get });
 }

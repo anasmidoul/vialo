@@ -65,9 +65,10 @@ describe("train twins", () => {
     expect(md.derivedFromTripId).toBe("ROD_5149X15015R15");
     expect(md.delays.map((d) => d.arrivalDelay)).toContain(900);
     // Both directions: the preferred Rodalies trip of 15876 takes the LD feed's newer +21 min too.
-    const r11 = ov.get("ROD_5149X15876R11", SPAIN_RAIL_DATE) as { delays: Array<{ arrivalDelay: number | null }>; derivedFromTripId?: string };
+    const r11 = ov.get("ROD_5149X15876R11", SPAIN_RAIL_DATE) as { delays: Array<{ stopSequence: number; arrivalDelay: number | null }>; derivedFromTripId?: string };
     expect(r11.derivedFromTripId).toBe("LD_1587612026-12-15");
-    expect(r11.delays.map((d) => d.arrivalDelay)).toEqual([1260]);
+    // Before stop 10 the LD feed's trip-level delay (also +21 min) holds, as on boards and in train_status.
+    expect(r11.delays.map((d) => [d.stopSequence, d.arrivalDelay])).toEqual([[1, 1260], [10, 1260]]);
   });
 
   it("stop_board: one row per train, with the other copy's newer live data, its line and its destination", async () => {

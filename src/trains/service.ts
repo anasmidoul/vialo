@@ -8,7 +8,8 @@ import { addDays, toLocal } from "../core/time.js";
 import type { RealtimeService } from "../realtime/service.js";
 import type { StaticStore } from "../store/types.js";
 import { haversineM } from "../store/text.js";
-import { buildTrains, collectLive, dropTwinViews, hhmm, makeView, trainVariants, type OperatorLive } from "./build.js";
+import { freshness } from "../realtime/overlay.js";
+import { buildTrains, collectLive, dropTwinViews, hhmm, makeView, trainVariants, type DelayDoubts, type OperatorLive } from "./build.js";
 import { trainPhrases } from "./phrases.js";
 import type { TrainSnapshot, TrainView } from "./types.js";
 
@@ -90,6 +91,12 @@ export class TrainService {
     return Math.floor(this.now() / 1000);
   }
 
+  /** Trips whose live delay is contradicted by other live data (the same build train_status lists from). */
+  async delayDoubts(): Promise<DelayDoubts> {
+    if (!this.region.trains) return new Map();
+    return this.build(this.nowEpoch(), await this.live()).doubts;
+  }
+
   /** Every train with live data (running, plus not-started/arrived/stale entries the feeds carry). */
   async snapshot(): Promise<TrainSnapshot> {
     const inputs = await this.live();
@@ -160,7 +167,7 @@ export class TrainService {
       const forms = /^\d+$/.test(raw) ? [...new Set([raw, raw.replace(/^0+(?=\d)/, ""), ...[4, 5, 6].map((w) => raw.replace(/^0+(?=\d)/, "").padStart(w, "0"))])] : [raw];
       const today = toLocal(now, tz).date;
       const dates = args.date ? [args.date] : [today, addDays(today, -1)];
-      const { accs } = collectLive(this.store, inputs, this.region.staticFeeds.some((f) => f.trainIdentity));
+      const { accs } = collectLive(this.store, inputs, this.region.staticFeeds.some((f) => f.trainIdentity), freshness(this.region, now));
       const views: TrainView[] = [];
       for (const live of inputs) {
         for (const n of forms) {
