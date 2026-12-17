@@ -236,6 +236,15 @@ export interface ResolutionConfig {
   minResolutionRate?: number;
   /** Minimum stop-time-update match rate (0..1) per snapshot; absent = minResolutionRate. */
   minStopTimeUpdateMatchRate?: number;
+  /**
+   * RT trip ids that embed a date the static file changes every day (Renfe AV/LD: train number + variant digit +
+   * calendar period start, `0019212026-12-16`), so a store stops matching once the operator publishes its next
+   * file. `pattern` (regex on the RT trip id): group 1 = the part that stays, group 2 = the train number
+   * (trip_short_name). An id not in the store is matched to the trip of the same group 1 that runs that service
+   * day, while the static file is at most `maxFileAgeHours` old (feed Last-Modified, else ingest time); older, it is
+   * not matched ("static-file-too-old"). A timetable changed in the newer file keeps the store's times until rebuilt.
+   */
+  datedTripId?: { pattern: string; maxFileAgeHours: number };
 }
 
 export interface OperatorConfig {

@@ -166,6 +166,7 @@ export function normalizeTripUpdates(
     }
     let res = resolver.resolveTrip(tu.trip.tripId, tu.trip.startDate, tu.timestamp ?? ref, hintsFrom(tu.stopTimeUpdates, resolver));
     stats.trip(res.ok, res.ok ? undefined : res.reason);
+    if (res.ok && res.matchedBy) stats.unresolved("trip-matched-by-train-number");
     const shift = dayShift(tu.delay ?? tu.stopTimeUpdates.find((x) => x.arrival?.delay != null)?.arrival?.delay ?? null);
     const fix = (d: number | null) => (d === null || shift === 0 ? d : d - shift * DAY_S);
     if (shift !== 0) stats.unresolved("delay-day-shifted");
@@ -299,6 +300,7 @@ export function normalizeVehiclePositions(
     const res = resolveTripDescriptor(v.trip, resolver, v.timestamp ?? ref);
     if (res) stats.trip(res.ok, res.ok ? undefined : res.reason);
     else stats.vehiclesWithoutTrip++;
+    if (res?.ok && res.matchedBy) stats.unresolved("trip-matched-by-train-number");
     const stopId = resolver.resolveStop(v.stopId);
     stats.stop(v.stopId, stopId !== null);
     items.push({

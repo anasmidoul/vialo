@@ -116,6 +116,7 @@ Each quirk below is covered by a test on recorded snapshots (`test/spain-rail/`)
 | A stalled LD positions file would look like the 1 h header offset | The header is not moved when it has not advanced for longer than `staleAfterSeconds`, or disagrees with the LD trip-updates header fetched within 2 min. |
 | One trip as both a bare cancellation and an update with delay + skipped stops (AV/LD: 18035, 71852) | The update wins, in either order (overlay, boards, `train_status`). |
 | Just after midnight a Cercanías train still on yesterday's run is named by the new day's trip and published with a delay of about −1 day (−86,100 s for a train 5 min late, 2050J22132C1, 00:04 on 2026-12-17) | A delay within 6 h of ±1 day moves the update to the other service day and keeps the remainder (`delay-day-shifted`); the position of that trip id goes to the same run. |
+| LD trip ids (number + variant digit + calendar-period start, `0019212026-12-16`) are renamed in every daily file: 0 of the 220 live ids of 2026-12-17 07:31Z are in the 2026-12-16 file, 220 in the 2026-12-17 one | An id not in the store is matched to the same number + variant on its service day while the store's LD file is at most 48 h old (`datedTripId`, counted as `trip-matched-by-train-number`); older, LD live data is `static-feed-expired`. See "Daily rebuild" below. |
 | Stop-level cancellations (`SKIPPED` stop updates: 15 at 22:28Z, both feeds) | `train_status` flags the stops (`skipped`), gives them no estimate and never names one as the next stop. |
 | An update still predicting a stop long passed, or a fresh position behind timetable + delay ("on time at stop 2" repeated) | Past 15 min the delay is not used (`delayConflict`, NO LIVE DATA, no estimate); with a fresh position, "at least N min late if the position is right". A position behind a delay observed further along (twin) is marked stale instead. 9 of 656 trains at 17:40Z, 4 of ~170 at 22:28Z. |
 
@@ -211,6 +212,43 @@ fetch (00:04 in Madrid) the Cercanías file held only 2 trains (Asturias), the L
 - A núcleo missing from one snapshot is bridged for at most 180 s; longer, it reads as no live data.
 - One day of measurements (one daytime snapshot, about an hour of night samples): the counts are
   observations, not guarantees.
+
+### Daily rebuild (Renfe AV/LD trip ids)
+
+Measured on 2026-12-16/17 with Renfe's files of both days (`google_transit.zip`, Last-Modified
+2026-12-17 00:08:49Z, 01:08 in Madrid; the zip entries of the 16th's file are dated 01:09) and the recorded
+live samples:
+
+- **What changes.** The LD file starts each train's first calendar period on the day before it is
+  published, and the period start is part of the trip id. Of the trips running on the 17th, 33 of ~1,600
+  keep their id from one file to the next; the rest are renamed (`0019012026-12-16` → `0019012026-12-17`).
+  The Cercanías file does not do this: its ids carry one-day service ids (518 of 518 live ids of 12-17
+  07:31Z match the 16th's file).
+- **When matching breaks.** The live feed names trips by the file Renfe currently publishes. At 00:04 in
+  Madrid on the 17th the 33 trains still running from the 16th used the 16th's ids (33 of 33 in that file,
+  0 in the 17th's); at 08:31 every id was the 17th's (220 of 220; 0 in the 16th's file). The switch is
+  between those times, most likely with the new file at about 01:08. A store built on day D from D's file
+  therefore matches by id from about 01:08 on D to about 01:08 on D+1, after-midnight trips included; a store
+  built between 00:00 and 01:08 gets the previous day's file and is behind at once.
+- **Without a rebuild.** Matched by train number + variant on the service day, the 16th's file finds every
+  one of the 220 live trains of 12-17 08:31; 218 have the same stops and times as in the 17th's file. Over
+  the whole day 1,567 of 1,580 trips are unchanged; 8 have new times and 1 new stops (02073 starts at 07:30
+  instead of 07:00 and gains two stops). For those few the live delay is applied to the old timetable, so the
+  fallback is limited to a store file at most 48 h old: one missed daily rebuild keeps LD live data, a second
+  one turns it off with "timetable out of date, live data cannot be matched" (`static-feed-expired`) instead
+  of matching more and more changed trains. An update naming a stop the matched trip does not call at cannot
+  be used to detect the change: Renfe copies each update to every variant of a train, so about 10 % already
+  name a stop their own trip skips (24 of 233 on 2026-12-16).
+- **What a reliable daily rebuild needs** (documentation only; no schedule or Vercel setting was changed):
+  1. Rebuild after Renfe publishes, i.e. after 01:10 in Madrid (00:10 UTC in winter, 23:10 UTC in summer).
+     The existing refresh workflow runs at 03:17 UTC, which is after it all year.
+  2. The build downloads Renfe's file, so a failed download fails the build and the previous deployment
+     keeps serving the previous store. With the 48 h fallback, that is one day of normal answers.
+  3. Watch it: `/health` reports `degraded` once the store is older than `TRANSIT_MCP_STORE_MAX_AGE_HOURS`
+     (72 h); LD trip updates say `matched by train number` in their coverage detail once the store is a day
+     behind, and `static-feed-expired` after 48 h.
+  4. The LD file is dense for about 5 weeks and the Cercanías file covers about 4 weeks, so a rebuild that
+     fails for weeks also runs out of timetable; that is reported per operator (`static-feed-expired`).
 
 ## No map, no public JSON
 
