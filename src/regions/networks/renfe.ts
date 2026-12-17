@@ -204,6 +204,11 @@ export const renfeNetwork: NetworkModule = {
       // Not national: a coach is read where it calls (an area, or "elsewhere"); in the national layer it would add
       // every ALSA service to every long search (measured in docs/operators/ouigo-alsa.md).
       nationalLayer: false,
+      // ALSA's file also carries lines that a regional feed loaded before it publishes (ATM's ALS_ lines in Catalonia,
+      // CRTM concessions in Madrid): a trip verified as the same bus on every day it runs is left to the regional copy
+      // (stop ids with fare zones, the consortium's timetable). Partial copies stay whole. Rule and counts in
+      // docs/operators/ouigo-alsa.md.
+      duplicateTrips: { lineLabel: "^ALSA - (.+)$" },
     }),
   ],
 

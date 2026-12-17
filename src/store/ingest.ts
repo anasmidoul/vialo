@@ -47,6 +47,17 @@ export function pdOf(pickup: number | null, dropOff: number | null): number {
 }
 /** Two timetables' times for one train at one station agree within this (dwell rounding, terminus padding aside). */
 const TWIN_TIME_TOLERANCE_S = 120;
+/**
+ * StaticFeedConfig.duplicateTrips, measured on ALSA against CRTM and ATM (docs/operators/ouigo-alsa.md): the same bus's
+ * stops lie within 150 m in both files, and its times further on drift apart (each publisher's own running times).
+ */
+const DUPLICATE_STOP_RADIUS_M = 150;
+const DUPLICATE_TIME_TOLERANCE_S = 600;
+/** A line label as two publishers write it: first word, lower case, without an "L"/"L-" before a digit ("L-4 TorPqC" → "4"). */
+export function lineLabelKey(label: string | null | undefined): string {
+  const word = (label ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+  return word.replace(/^l-?(?=\d)/, "");
+}
 export const MAX_FREQUENCY_TRIPS_PER_TEMPLATE = 2000;
 /** Cap on concrete trips generated from frequencies.txt across one whole feed (untrusted input). */
 export const MAX_FREQUENCY_TRIPS_PER_FEED = 200_000;
@@ -381,6 +392,8 @@ class StoreBuilder {
     private readonly region: RegionConfig,
     private readonly log: (msg: string) => void,
     limits: IngestOptions["limits"] = {},
+    /** Ingest day (YYYYMMDD): duplicateTrips compares the days from the day before on. */
+    private readonly today = 0,
   ) {
     this.limits = {
       perTemplate: limits.frequencyTripsPerTemplate ?? MAX_FREQUENCY_TRIPS_PER_TEMPLATE,
@@ -446,6 +459,8 @@ class StoreBuilder {
     const pattern = feed.includeRouteIdPattern ? new RegExp(feed.includeRouteIdPattern) : null;
     const excluded = new Set(feed.excludeAgencyIds);
     const routeIdx = new Map<string, number>();
+    const dupLabel = feed.duplicateTrips ? new RegExp(feed.duplicateTrips.lineLabel) : null;
+    const routeLabels = new Map<number, string>();
     const insRoute = db.prepare(
       "INSERT OR IGNORE INTO routes (route_idx, route_id, agency_id, short_name, long_name, route_type, color, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
@@ -466,6 +481,8 @@ class StoreBuilder {
       }
       this.nextRouteIdx++;
       routeIdx.set(id, idx);
+      const label = dupLabel ? lineLabelKey(dupLabel.exec(r.opt("route_short_name") ?? "")?.[1]) : "";
+      if (label) routeLabels.set(idx, label);
       c.routesKept++;
     }
 
@@ -558,14 +575,24 @@ class StoreBuilder {
 
     // --- stops in another time zone (excludeStopTimezones): their trips are not loaded ---
     const otherZone = new Set<string>();
-    if (feed.excludeStopTimezones?.length) {
-      const zones = new Set(feed.excludeStopTimezones);
-      for await (const r of rows("stops.txt")) if (zones.has(r.opt("stop_timezone") ?? "")) otherZone.add(SS(r.get("stop_id")));
+    const coords = new Map<string, [number, number]>();
+    if (feed.excludeStopTimezones?.length || dupLabel) {
+      const zones = new Set(feed.excludeStopTimezones ?? []);
+      for await (const r of rows("stops.txt")) {
+        if (zones.has(r.opt("stop_timezone") ?? "")) otherZone.add(SS(r.get("stop_id")));
+        const lat = toFloat(r.opt("stop_lat"));
+        const lon = toFloat(r.opt("stop_lon"));
+        if (dupLabel && lat !== null && lon !== null) coords.set(SS(r.get("stop_id")), [lat, lon]);
+      }
     }
     let otherZoneTrips = 0;
+    // --- trips other feeds already publish (duplicateTrips): not loaded ---
+    const isDuplicate = dupLabel ? this.duplicateTester(feed, coords, routeLabels) : null;
+    let duplicateTrips = 0;
+    const duplicateIds = new Set<string>();
 
     // --- stop_times (grouped by trip; one trip buffered at a time) ---
-    const filteredStops = feed.includeRouteIdPattern !== null || otherZone.size > 0;
+    const filteredStops = feed.includeRouteIdPattern !== null || otherZone.size > 0 || isDuplicate !== null;
     const referenced = new Set<string>();
     const stageLookup = db.prepare("SELECT route_idx, service_idx, headsign, direction_id, short_name FROM trips_stage WHERE trip_id = ?");
     const emittedLookup = db.prepare("SELECT trip_idx, route_idx FROM trips WHERE trip_id = ?");
@@ -628,6 +655,12 @@ class StoreBuilder {
       }
       if (timed.length === 0) return;
       const freqs = frequencies.get(g.tripId);
+      if (!freqs && isDuplicate?.(g.routeIdx, g.serviceIdx, timed)) {
+        duplicateTrips++;
+        duplicateIds.add(g.tripId);
+        c.stopTimesFiltered += timed.length;
+        return;
+      }
       if (freqs) {
         c.frequencyTemplates++;
         emittedTemplates.add(g.tripId);
@@ -660,7 +693,7 @@ class StoreBuilder {
       emitTrip(g.tripId, g, timed, 0);
     };
     const openGroup = (tripId: string): TripGroup | null => {
-      if (emittedTemplates.has(tripId)) return null;
+      if (emittedTemplates.has(tripId) || duplicateIds.has(tripId)) return null;
       const stage = stageLookup.get(tripId) as
         | { route_idx: number; service_idx: number; headsign: string | null; direction_id: number | null; short_name: string | null }
         | undefined;
@@ -707,10 +740,19 @@ class StoreBuilder {
       });
     }
     flush();
+    if (isDuplicate) this.daysCache.clear();
     const noStopTimes = db
       .prepare("SELECT count(*) AS n FROM trips_stage s WHERE NOT EXISTS (SELECT 1 FROM trips t WHERE t.trip_id = s.trip_id)")
       .get() as { n: number };
-    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates - otherZoneTrips;
+    c.tripsWithoutStopTimes = noStopTimes.n - c.frequencyTemplates - otherZoneTrips - duplicateTrips;
+    if (duplicateTrips > 0) {
+      c.tripsKept -= duplicateTrips;
+      c.tripsFiltered += duplicateTrips;
+      warnings.push(
+        `${duplicateTrips} trip(s) not loaded: a feed loaded before this one publishes the same bus (same line and first departure, every stop and day; duplicateTrips), and its copy is kept (count: tripsFiltered).`,
+      );
+      log(`${duplicateTrips} trip(s) left out as copies of another feed's`);
+    }
     if (otherZoneTrips > 0) {
       c.tripsKept -= otherZoneTrips;
       c.tripsFiltered += otherZoneTrips;
@@ -1110,6 +1152,129 @@ class StoreBuilder {
     this.commit();
   }
 
+  private readonly daysCache = new Map<number, Set<number>>();
+  private calendarStmts: { cal: Database.Statement; exc: Database.Statement } | null = null;
+  /** Days (YYYYMMDD) a service runs, from `from` on (0: from its calendar's start); added and removed dates applied. */
+  private serviceDays(svc: number, from: number, cache = true): Set<number> {
+    const key = svc * 1e8 + from;
+    let set = this.daysCache.get(key);
+    if (set) return set;
+    set = new Set();
+    this.calendarStmts ??= {
+      cal: this.db.prepare("SELECT days, start_date AS s, end_date AS e FROM calendar WHERE service_idx = ?"),
+      exc: this.db.prepare("SELECT date, exception_type AS t FROM calendar_dates WHERE service_idx = ?"),
+    };
+    const c = this.calendarStmts.cal.get(svc) as { days: number; s: number; e: number } | undefined;
+    if (c) {
+      const s = Math.max(c.s, from);
+      const d = new Date(Date.UTC(Math.floor(s / 10000), (Math.floor(s / 100) % 100) - 1, s % 100));
+      // shortcut: only the first 800 days are compared; Renfe's calendars run ~1 year, ALSA's ~2 (to 20280101).
+      for (let n = 0; n < 800; n++, d.setUTCDate(d.getUTCDate() + 1)) {
+        const ymd = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+        if (ymd > c.e) break;
+        if (c.days & (1 << ((d.getUTCDay() + 6) % 7))) set.add(ymd);
+      }
+    }
+    for (const x of this.calendarStmts.exc.all(svc) as Array<{ date: number; t: number }>) {
+      if (x.date < from) continue;
+      if (x.t === 1) set.add(x.date);
+      else set.delete(x.date);
+    }
+    if (cache) this.daysCache.set(key, set);
+    return set;
+  }
+
+  /**
+   * StaticFeedConfig.duplicateTrips: a test, for one trip of `feed` before it is loaded, of whether trips already loaded
+   * from other feeds are the same bus on every day it runs (see the config field for the rule).
+   */
+  private duplicateTester(feed: StaticFeedConfig, coords: Map<string, [number, number]>, routeLabels: Map<number, string>) {
+    const db = this.db;
+    const d = new Date(Date.UTC(Math.floor(this.today / 10000), (Math.floor(this.today / 100) % 100) - 1, this.today % 100) - 86_400_000);
+    const from = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+    const wanted = new Set(routeLabels.values());
+    // A bus is only ever a copy of another bus or coach route (GTFS route_type 3, 200–299, 700–799).
+    const roadTypes = "route_type = 3 OR route_type BETWEEN 200 AND 299 OR route_type BETWEEN 700 AND 799";
+    // Other feeds' road routes by line label, each with the box its stops span, and their trips; a route's stop events
+    // are read when a trip of its line starts inside that box.
+    const labelRoutes = new Map<string, number[]>();
+    const box = new Map<number, [number, number, number, number]>();
+    for (const r of db.prepare(`SELECT route_idx AS i, short_name AS n FROM routes WHERE feed_id != ? AND (${roadTypes})`).all(feed.id) as Array<{ i: number; n: string | null }>) {
+      const k = lineLabelKey(r.n);
+      if (!k || !wanted.has(k)) continue;
+      labelRoutes.set(k, [...(labelRoutes.get(k) ?? []), r.i]);
+      box.set(r.i, [Infinity, Infinity, -Infinity, -Infinity]);
+    }
+    const stopPos = new Map<number, [number, number]>();
+    for (const [i, lat, lon] of db.prepare("SELECT stop_idx, lat, lon FROM stops WHERE lat IS NOT NULL AND lon IS NOT NULL").raw().all() as Array<[number, number, number]>) stopPos.set(i, [lat, lon]);
+    for (const key of this.stopRoutes) {
+      const b = box.get(key % 100_000);
+      const p = stopPos.get(Math.floor(key / 100_000));
+      if (!b || !p) continue;
+      b[0] = Math.min(b[0], p[0]);
+      b[1] = Math.min(b[1], p[1]);
+      b[2] = Math.max(b[2], p[0]);
+      b[3] = Math.max(b[3], p[1]);
+    }
+    const tripsByRoute = new Map<number, Array<{ trip: number; svc: number }>>();
+    for (const [trip, route, svc] of db.prepare("SELECT trip_idx, route_idx, service_idx FROM trips WHERE feed_id != ?").raw().all(feed.id) as Array<[number, number, number]>) {
+      if (!box.has(route)) continue;
+      let list = tripsByRoute.get(route);
+      if (!list) tripsByRoute.set(route, (list = []));
+      list.push({ trip, svc });
+    }
+    type Ev = { lat: number; lon: number; arr: number; dep: number; pd: number };
+    const eventsOf = db.prepare(
+      "SELECT s.lat AS lat, s.lon AS lon, st.arr AS arr, st.dep AS dep, st.pd AS pd FROM stop_times st JOIN stops s ON s.stop_idx = st.stop_idx WHERE st.trip_idx = ? ORDER BY st.stop_seq",
+    );
+    const loaded = new Map<number, Array<{ svc: number; ev: Ev[] }>>();
+    const pad = 0.002; // ~150 m in latitude, more than 150 m in longitude in Spain
+    const candidates = (label: string, [lat, lon]: [number, number]) =>
+      (labelRoutes.get(label) ?? []).flatMap((route) => {
+        const b = box.get(route)!;
+        if (lat < b[0] - pad || lon < b[1] - pad || lat > b[2] + pad || lon > b[3] + pad) return [];
+        let trips = loaded.get(route);
+        if (!trips) {
+          if (loaded.size > 500) loaded.clear();
+          loaded.set(route, (trips = (tripsByRoute.get(route) ?? []).map((t) => ({ svc: t.svc, ev: eventsOf.all(t.trip) as Ev[] }))));
+        }
+        return trips;
+      });
+    // Boarding (pickup_type) and alighting (drop_off_type) allowed: anything but 1 ("none").
+    const boards = (pd: number) => pd % 4 !== 1;
+    const alights = (pd: number) => Math.floor(pd / 4) !== 1;
+    const covers = (mine: number, theirs: number) => (!boards(mine) || boards(theirs)) && (!alights(mine) || alights(theirs));
+    return (routeIdx: number, serviceIdx: number, trip: TimedStopTime[]): boolean => {
+      const label = routeLabels.get(routeIdx);
+      const pos = trip.map((st) => coords.get(st.stopId));
+      if (!label || trip.length < 2 || pos.some((p) => !p)) return false;
+      const near = (e: Ev, i: number) => e.lat !== null && haversineM(e.lat, e.lon, pos[i]![0], pos[i]![1]) <= DUPLICATE_STOP_RADIUS_M;
+      const sameRun = (ev: Ev[]): boolean => {
+        let j = ev.findIndex((e) => Math.abs(e.dep - trip[0]!.dep) <= TWIN_TIME_TOLERANCE_S && near(e, 0));
+        if (j < 0 || !covers(trip[0]!.pd, ev[j]!.pd)) return false;
+        for (let i = 1; i < trip.length; i++) {
+          const k = ev.findIndex((e, n) => n > j && near(e, i));
+          if (k < 0) return false;
+          const a = trip[i]!;
+          const b = ev[k]!;
+          if (Math.min(Math.abs(a.arr - b.arr), Math.abs(a.dep - b.dep)) > DUPLICATE_TIME_TOLERANCE_S || !covers(a.pd, b.pd)) return false;
+          j = k;
+        }
+        return true;
+      };
+      const same = candidates(label, pos[0]!).filter((u) => sameRun(u.ev));
+      if (same.length === 0) return false;
+      // This feed's own days are read once per trip (not cached: one service per trip in ALSA's file).
+      const left = this.serviceDays(serviceIdx, from, false);
+      if (left.size === 0) return false;
+      for (const u of same) {
+        for (const day of this.serviceDays(u.svc, from)) left.delete(day);
+        if (left.size === 0) return true;
+      }
+      return false;
+    };
+  }
+
   private deriveTrainTwins(): void {
     const feeds = this.region.staticFeeds.filter((f) => f.trainIdentity);
     const pairs: Array<[string, string]> = [];
@@ -1125,30 +1290,7 @@ class StoreBuilder {
        WHERE a.interp = 0 GROUP BY a.trip_idx, b.trip_idx HAVING count(*) >= 2`,
     );
     const stopsOf = db.prepare("SELECT stop_idx AS s, arr, dep, interp FROM stop_times WHERE trip_idx = ? ORDER BY stop_seq");
-    const cal = db.prepare("SELECT days, start_date AS s, end_date AS e FROM calendar WHERE service_idx = ?");
-    const exc = db.prepare("SELECT date, exception_type AS t FROM calendar_dates WHERE service_idx = ?");
-    const daysCache = new Map<number, Set<number>>();
-    const daysOf = (svc: number): Set<number> => {
-      let set = daysCache.get(svc);
-      if (set) return set;
-      set = new Set();
-      const c = cal.get(svc) as { days: number; s: number; e: number } | undefined;
-      if (c) {
-        const d = new Date(Date.UTC(Math.floor(c.s / 10000), (Math.floor(c.s / 100) % 100) - 1, c.s % 100));
-        // shortcut: only the first 800 days of a calendar are compared; Renfe's run ~1 year (longest ends 20270929).
-        for (let n = 0; n < 800; n++, d.setUTCDate(d.getUTCDate() + 1)) {
-          const ymd = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
-          if (ymd > c.e) break;
-          if (c.days & (1 << ((d.getUTCDay() + 6) % 7))) set.add(ymd);
-        }
-      }
-      for (const x of exc.all(svc) as Array<{ date: number; t: number }>) {
-        if (x.t === 1) set.add(x.date);
-        else set.delete(x.date);
-      }
-      daysCache.set(svc, set);
-      return set;
-    };
+    const daysOf = (svc: number) => this.serviceDays(svc, 0);
     type St = { s: number; arr: number; dep: number; interp: number };
     const tripCache = new Map<number, St[]>();
     const trip = (t: number): St[] => {
@@ -1284,6 +1426,7 @@ function computeStoreVersion(
       ...(feed.stopIdPrefix !== undefined ? { stopPrefix: feed.stopIdPrefix } : {}),
       ...(feed.tripShortNameIsNumber ? { shortNameIsNumber: true } : {}),
       ...(feed.trainIdentity ? { trainIdentity: feed.trainIdentity } : {}),
+      ...(feed.duplicateTrips ? { duplicateTrips: feed.duplicateTrips } : {}),
       ...(feed.nationalLayer ? { nationalLayer: true } : {}),
     })),
     ...(region.planner.areas ? { areas: region.planner.areas.list } : {}),
@@ -1396,7 +1539,7 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
       db.pragma("temp_store = FILE");
       db.exec(BASE_DDL);
 
-      const builder = new StoreBuilder(db, region, log, opts.limits);
+      const builder = new StoreBuilder(db, region, log, opts.limits, Number(today));
       const reports: FeedIngestReport[] = [];
       for (const { feed, src, hash } of resolved) {
         log(`[${feed.id}] ingesting`);
