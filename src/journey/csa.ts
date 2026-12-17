@@ -100,7 +100,7 @@ export interface CsaRegion extends TripFeedRegion {
   planner: PlannerConfig;
   operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[] }>;
   /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
-  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind">>;
+  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps">>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */

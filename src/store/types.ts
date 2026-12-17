@@ -54,6 +54,8 @@ export interface StopTimeRow {
   interpolated: boolean;
 }
 
+import type { LineWithoutTrips, WeekdayLapse } from "./gaps.js";
+
 /** A scheduled departure from a stop on a specific service date. */
 export interface ScheduledDeparture {
   tripId: string;
@@ -227,6 +229,10 @@ export interface StaticStore {
   tripIndexOf(tripId: string): number | undefined;
   /** Connections departing in [fromSeconds, toSeconds] (relative to `date` midnight) on active services. */
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch;
+  /** Lines of feeds with reportTimetableGaps published without any trip (store/gaps.ts). Optional: older stores and fakes. */
+  linesWithoutTrips?(): LineWithoutTrips[];
+  /** Lines of feeds with reportTimetableGaps whose service ends on some weekdays long before others (store/gaps.ts). */
+  weekdayLapses?(): WeekdayLapse[];
   /** Walking links from a stop index (precomputed at ingest). */
   footpathsFrom(stopIndex: number): Footpath[];
 

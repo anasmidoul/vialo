@@ -74,6 +74,12 @@ export interface StaticFeedConfig {
    */
   timetableRepair?: { nearDuplicateSeconds?: number; implausibleHops?: { minKm: number; maxKmh: number } };
   /**
+   * Report this feed's timetable gaps in answers (store/gaps.ts): lines published without any trip, and weekdays on which
+   * a line's published service ends while it continues on other days. Answers say a gap in the published timetable is
+   * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
+   */
+  reportTimetableGaps?: boolean;
+  /**
    * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
    * frequency and the published times are nominal; answers say so (nominalTime) and never present
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.

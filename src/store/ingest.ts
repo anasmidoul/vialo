@@ -22,6 +22,7 @@ import { parseGtfsTime } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
+import { recordRouteServiceDays } from "./gaps.js";
 import { emptyRepairCounts, mergeRepeatedRuns, repairWarnings, splitImpossibleHops, type RepairCounts } from "./repair.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
@@ -939,6 +940,10 @@ class StoreBuilder {
       this.log("timetable repairs: impossible hops");
       splitImpossibleHops(db, repairFeeds, repairs);
     }
+    if (this.region.staticFeeds.some((f) => f.reportTimetableGaps)) {
+      this.log("recording route service days (timetable gaps)");
+      recordRouteServiceDays(db, this.region.staticFeeds);
+    }
 
     this.log("deriving connections (LEAD over stop_times)");
     const windowed = `
@@ -1086,6 +1091,7 @@ function computeStoreVersion(region: RegionConfig, feeds: Array<{ feed: StaticFe
       ...(feed.frequencies === "ignore" ? { frequencies: "ignore" } : {}),
       ...(feed.dropIdenticalTrips ? { dropIdenticalTrips: true } : {}),
       ...(feed.timetableRepair ? { timetableRepair: feed.timetableRepair } : {}),
+      ...(feed.reportTimetableGaps ? { reportTimetableGaps: true } : {}),
     })),
   });
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);

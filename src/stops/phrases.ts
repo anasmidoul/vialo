@@ -31,6 +31,10 @@ export interface BoardPhrases {
   impossibleHop: (line: string, from: string, fromTime: string, to: string, toTime: string, km: number | null) => string;
   /** A listed departure whose stop call does not fit its run (store/repair.ts): not planned from or to. */
   callExcluded: (line: string) => string;
+  /** Lines here whose published service on this weekday ended (store/gaps.ts); weekdays Monday = 0, date YYYY-MM-DD. */
+  weekdayGap: (lines: string[], weekdays: number[], lastDate: string) => string;
+  /** A line asked for that its publisher lists without any trip (store/gaps.ts). */
+  lineWithoutTrips: (line: string) => string;
   /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
   walkTo: (list: string) => string;
   canceledLater: (list: string) => string;
@@ -84,6 +88,9 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
   noLinesInTimetable: "none in the timetable",
+  weekdayGap: (lines, days, last) =>
+    `${lines.length > 1 ? "Lines" : "Line"} ${lines.join(", ")}: the published timetable has no ${weekdayRanges(days, EN_DAYS, (a, b) => `${a}–${b}`)} service after ${last}, while other days continue. This is a gap in the published data, not evidence that there is no service.`,
+  lineWithoutTrips: (line) => `Line ${line} is published without any trips, so its departures cannot be listed (a gap in the published data, not evidence that there is no service).`,
   impossibleHop: (line, from, ft, to, tt, km) => `Line ${line}: the published times from ${from} (${ft}) to ${to} (${tt}) are not possible${km !== null ? ` (${Math.round(km)} km)` : ""}, so journeys are not planned across that stretch; the times shown are as published.`,
   callExcluded: (line) => `Line ${line}: the published time or position of this stop does not fit the rest of the run, so journeys are not planned from or to it here; the time shown is as published.`,
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).`,
@@ -178,6 +185,9 @@ const SPANISH: BoardPhrases = {
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
   noLinesInTimetable: "ninguna en el horario",
+  weekdayGap: (lines, days, last) =>
+    `${lines.length > 1 ? "Líneas" : "Línea"} ${lines.join(", ")}: el horario publicado no tiene servicio ${days.length > 1 ? "los días" : "el"} ${weekdayRanges(days, ES_DAYS, (a, b) => `de ${a} a ${b}`)} después del ${last}, aunque los demás días sigue. Es un hueco en los datos publicados, no prueba de que no haya servicio.`,
+  lineWithoutTrips: (line) => `La línea ${line} se publica sin ningún viaje, así que no se pueden mostrar sus salidas (un hueco en los datos publicados, no prueba de que no haya servicio).`,
   impossibleHop: (line, from, ft, to, tt, km) => `Línea ${line}: los horarios publicados de ${from} (${ft}) a ${to} (${tt}) no son posibles${km !== null ? ` (${Math.round(km)} km)` : ""}, así que no se planifican viajes por ese tramo; las horas mostradas son las publicadas.`,
   callExcluded: (line) => `Línea ${line}: la hora o la ubicación publicada de esta parada no encaja con el resto del recorrido, así que no se planifican viajes desde ni hasta ella aquí; la hora mostrada es la publicada.`,
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que no se pueden mostrar sus salidas (solo información de la estación y sus accesos).`,
@@ -262,6 +272,9 @@ const CATALAN: BoardPhrases = {
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
   noLinesInTimetable: "cap a l'horari",
+  weekdayGap: (lines, days, last) =>
+    `${lines.length > 1 ? "Línies" : "Línia"} ${lines.join(", ")}: l'horari publicat no té servei ${days.length > 1 ? "els dies" : "el"} ${weekdayRanges(days, CA_DAYS, (a, b) => `de ${a} a ${b}`)} després del ${last}, tot i que la resta de dies continua. És un buit en les dades publicades, no prova que no hi hagi servei.`,
+  lineWithoutTrips: (line) => `La línia ${line} es publica sense cap viatge, així que no es poden mostrar les seves sortides (un buit en les dades publicades, no prova que no hi hagi servei).`,
   impossibleHop: (line, from, ft, to, tt, km) => `Línia ${line}: els horaris publicats de ${from} (${ft}) a ${to} (${tt}) no són possibles${km !== null ? ` (${Math.round(km)} km)` : ""}, així que no es planifiquen viatges per aquesta part del recorregut; les hores mostrades són les publicades.`,
   callExcluded: (line) => `Línia ${line}: l'hora o la ubicació publicada d'aquesta parada no correspon a la resta del recorregut, així que no es planifiquen viatges des d'ella ni fins a ella aquí; l'hora mostrada és la publicada.`,
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que no es poden mostrar les seves sortides (només informació de l'estació i els seus accessos).`,
@@ -316,6 +329,22 @@ const CATALAN: BoardPhrases = {
 const BY_LANGUAGE: Record<string, BoardPhrases> = { en: ENGLISH, es: SPANISH, ca: CATALAN };
 
 /** The phrases for a rider's language code (e.g. en-GB → English); the default without one. */
+/** Weekdays (Monday = 0) as ranges of consecutive days: "Monday–Thursday, Saturday". */
+function weekdayRanges(days: number[], names: readonly string[], join: (a: string, b: string) => string): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j++;
+    out.push(j > i ? join(names[sorted[i]!]!, names[sorted[j]!]!) : names[sorted[i]!]!);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+const EN_DAYS = Object.freeze(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
+const ES_DAYS = Object.freeze(["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]);
+const CA_DAYS = Object.freeze(["dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge"]);
+
 export function boardPhrases(language: string | undefined): BoardPhrases {
   const primary = (language ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";
   return Object.hasOwn(BY_LANGUAGE, primary) ? BY_LANGUAGE[primary]! : DEFAULT;

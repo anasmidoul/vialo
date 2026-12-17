@@ -62,6 +62,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: "^10T",
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: "Only the Cercanías Madrid núcleo (route_id prefix 10T) is in scope for this region. CRTM's copy of these trips is not used: Renfe's own feed joins Renfe real-time.",
     },
     {
@@ -77,6 +79,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: null,
       // Checked 2026-12-16: 5,787 trips repeat an earlier one field for field (route, service, headsign, direction, stops, times; only the
       // trip_id differs), so boards listed e.g. two 628 buses at Moncloa at 22:05.
@@ -100,6 +104,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: null,
       // As crtm-interurbanos: 1,008 repeated trips on 2026-12-16.
       dropIdenticalTrips: true,
@@ -117,6 +123,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: null,
     },
     {
@@ -151,6 +159,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       // Checked 2026-12-16: every trip is also listed in frequencies.txt with an hourly band (e.g. line 1 weekdays
       // 09:00–13:59, 720 s) while stop_times.txt already lists each run with its own times (09:02, 09:14, 09:25…).
       // Expanding the bands would multiply the trips (about 1.9 M) and invent runs.

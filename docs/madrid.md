@@ -70,6 +70,9 @@ requested for this work.
 - **Repeated CRTM runs:** some runs are published twice, under two trip ids or under two services that both run that
   day (see Data quality, "Timetable repairs"); they are listed once, so a real second bus published with the same stops
   and times (within 2 s) would also be listed once.
+- **Gaps in the published timetables:** lines published without any trip, and lines whose service on some weekdays
+  ends while other days continue, are named in `coverage_report` and in the boards and journeys they affect (see Data
+  quality, "Timetable gaps"). Whether those buses really run is not known; answers never say there is no service.
 - **Impossible CRTM times:** journeys are not planned across a hop whose published times are impossible; boards list
   the published times and say so. A `towards` filter on such a run only sees the stops before the impossible hop.
 - **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
@@ -201,6 +204,35 @@ Repeated departures on 2026-12-17 (same route, stop, headsign and minute; the au
 15,231, town buses 5,295 → 3,165. The rest are not merged: runs whose times differ by more than 2 s somewhere, or that
 call at different stops. They may be different buses. `plan_journey` Cercedilla → Atocha (audit F15) no longer rides
 the 31 km hop. Rebuilding the store takes about 3 s more.
+
+### Timetable gaps (lines without trips, lapsed weekdays)
+
+Coverage audit F10–F13. `reportTimetableGaps` on Renfe Cercanías, CRTM interurban and town buses, Metro Ligero and EMT
+(not set for Catalonia, whose answers do not change). At ingest, each route records which weekdays its calendars run
+and the last date of each; a regular weekday whose last date is more than 14 days before the line's is a lapse. Days
+added only by `calendar_dates` (holidays) are not regular, so they are never reported. A route without trips is not
+reported when another route of its feed with the same short name has trips (Renfe's C8b variant).
+
+| Feed | Lines without trips | Lines with a lapsed weekday (by 2026-12-31) |
+|---|---|---|
+| crtm-interurbanos | 19 | 51 |
+| crtm-urbanos | 2 (5 routes; 3 share a name with a running line) | 13 |
+| emt | 1 | 0 |
+| renfe-cercanias-madrid | 0 (1 variant route) | 1 (Mondays after 2026-12-28) |
+| crtm-metro-ligero | 0 | 0 |
+
+How answers use it, without changing any time or trip:
+
+- `coverage_report` lists both kinds per operator, with each weekday's last date (lapses already started or starting
+  within 14 days), and the same in `timetableGaps`.
+- `stop_board` on a lapsed weekday names the lines at the stop that have no service that day after their last date
+  (F13's stop at Pozuelo now explains its empty Thursday board). A `line` filter for a line without trips says so.
+- `plan_journey` and `check_journey_disruptions` add a `timetable-gap` note for lines at the origin, destination or on
+  the legs, since the planner cannot use them on that date.
+
+The audit's 28 interurban and 5 town lines (F12) are the Monday–Thursday cases; the counts above also include lines
+whose Sunday or single weekday ends early. Line numbers are in the private evidence, not here. Rebuilding the store
+takes about 5 s more.
 
 ### Zero-duration hops
 
