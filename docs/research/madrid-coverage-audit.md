@@ -98,25 +98,31 @@ Some of this Vialo can fix or contain itself. The rest depends on publishers or 
 
 **What this document contains, and what it leaves out:**
 - **Contains:**
-  - aggregate counts and outcomes computed from CRTM, EMT and ATM data, which `docs/data-licensing.md` §7–§8 allow;
+  - aggregate counts and outcomes computed from CRTM and EMT data, which `docs/data-licensing.md` §8 allows (both publishers' licences are verified there);
+  - for Catalonia's ATM data, a qualitative outcome only (F29). Whether figures derived from ATM data may be published is unresolved (`docs/data-licensing.md` §2, §7), so none are included;
   - short excerpts of answers built from Renfe data (CC BY 4.0);
   - Vialo's own answer wording;
   - place names;
   - public catalogue references: dataset URLs, ArcGIS item and layer names, NAP dataset numbers.
-- **Leaves out:** every CRTM, EMT, EMTF and ATM row, identifier, line number, stop name, timetable time and response. Those are only in `evidence:ids.md`, which maps each finding to its exact details.
+- **Leaves out:**
+  - every CRTM, EMT, EMTF and ATM row, identifier, line number, stop name, timetable time and response;
+  - every figure derived from ATM data, or from datasets whose own licence is unverified (EMT Fuenlabrada, the bus operators' NAP datasets);
+  - prices (see F23).
+
+The exact details are only in `evidence:ids.md`, which maps each finding to them.
 
 None of the sources contains personal or passenger data: they are timetables, stop lists, alerts and vehicle predictions. §13 explains how to reproduce every check from the public sources.
 
-**Data credits.** The licences of the sources below ask for these credits. Giving them does not by itself grant any right to redistribute the data, and this document redistributes none beyond what is described above.
+**Data credits.** The licences of the sources below ask for these credits. Giving them does not by itself grant any right to redistribute the data, and this document redistributes none beyond what is described above. No publisher takes part in, sponsors or endorses this document.
 
 | Source | Credit |
 |---|---|
 | Renfe | Origen de los datos: Renfe Operadora (CC BY 4.0), https://data.renfe.com/legal. Excerpts are shortened. |
 | CRTM | Powered by CRTM (www.crtm.es), https://www.crtm.es/licencia-de-uso/: datos explotados (procesados). Only counts and outcomes. |
 | EMT Madrid | Powered by EMT de Madrid (www.emtmadrid.es). Only counts and outcomes; dataset licences ODC-BY (GTFS) and ODbL (alerts). |
-| ATM, via the NAP (§11) | Font: Consorci de l'Autoritat del Transport Metropolità de l'àrea de Barcelona (ATM) / T-mobilitat. Fuente de los datos: MITRAMS (Punto de Acceso Nacional de transporte multimodal), datos explotados (procesados). Powered by MITRAMS (https://www.transportes.gob.es/). Only counts. |
-| Fares | Boletín Oficial de la Comunidad de Madrid, 2025-12-31 (official price tables). |
-| Other figures | Comunidad de Madrid open data (datos.comunidad.madrid), the NAP's and the Mobility Database's catalogue pages: dataset metadata only. |
+| ATM, via the NAP (F29, §11) | Font: Consorci de l'Autoritat del Transport Metropolità de l'àrea de Barcelona (ATM) / T-mobilitat. Fuente de los datos: MITRAMS (Punto de Acceso Nacional de transporte multimodal), datos explotados (procesados). Powered by MITRAMS (https://www.transportes.gob.es/). A qualitative outcome only; no figures. |
+| Fares | Boletín Oficial de la Comunidad de Madrid, 2025-12-31, cited as a source only; no prices are reproduced. |
+| Other figures | Comunidad de Madrid open data (datos.comunidad.madrid); catalogue metadata (validity dates, status) from the NAP's pages for CRTM, EMT and Renfe datasets and from the Mobility Database. |
 
 ## 1. Findings register
 
@@ -153,7 +159,7 @@ Every major finding, with its status, source, evidence and date. The rest of the
 | F15 | The planner uses such hops. One interurban line is stored with a hop from Collado Villalba to Ciudad Universitaria of about 31 km (straight line) in under 5 minutes on several runs a day (other runs of the same line take about 25 minutes). `plan_journey` Cercedilla → Atocha (`REN_12006` → `REN_18000`) recommends a 4-transfer chain that rides that hop. Line, stops and times: `evidence:ids.md`. | Verified | Store; MCP | Query Q4; `evidence:mcp-calls/07-plan1.json` | 2026-12-17 |
 | F16 | Near-duplicate departures: on 2026-12-17, 35,931 of 625,440 interurban departures (5.7%) and 2,980 of 174,384 town-bus departures (1.7%) repeat another departure of the same route, stop, headsign and exact time (last stops excluded). Example: the Collado Villalba bus station board lists the same departure twice; the two trips differ by 1 s at their last stop (`evidence:ids.md`). | Verified (rerun independently) | Store; MCP | Query Q5; `evidence:mcp-calls/04-board-bus.json` | 2026-12-17 |
 | F17 | CRTM live bus data exists but is not open. It has fed Google Maps since April 2026 and 555 stop panels since August 2026. There are 0 real-time items among CRTM's 151 public ArcGIS items, 0 CKAN results for "tiempo real", and on the NAP only Renfe, EMT and EMTF have Madrid live feeds. | Existence: Observed (CRTM press 2026-04-17, 2026-08-14). No open feed: Verified | ArcGIS, CKAN, NAP; press | `evidence:sources/madrid-sources-audit.md` (b.5, C13) | 2026-12-17 |
-| F18 | The interurban timetable names `CRTM` as the agency on every route. Operator files on the NAP need a login and cover about 78 of 354 routes. | Verified | CRTM M89; NAP pages 1677, 1679, 1680, 1744 | `evidence:sources/nap_*.html` | 2026-12-17 |
+| F18 | The interurban timetable names `CRTM` as the agency on every route. Operator files on the NAP need a login and, by their NAP catalogue pages, cover only a minority of the 354 routes (count in `evidence:ids.md`). | Verified | CRTM M89; NAP pages 1677, 1679, 1680, 1744 | `evidence:sources/nap_*.html` | 2026-12-17 |
 | F19 | The Comunidad has 36 municipalities with town buses: CRTM's GTFS (35 coded, 33 with trips) together with its ArcGIS network (35, including Fuenlabrada). | Union: Verified. CRTM's 2024 annual-report figure of 36: Observed (press summary) | CRTM M9; ArcGIS `M9_Red` | `evidence:sources/madrid-sources-audit.md` (C3, C4) | 2026-12-17 |
 
 ### EMT, EMT Fuenlabrada, fares and other networks
@@ -174,7 +180,7 @@ Every major finding, with its status, source, evidence and date. The rest of the
 
 | Id | Finding | Status | Source | Evidence | Checked |
 |---|---|---|---|---|---|
-| F29 | Catalonia's ATM timetable has the same kinds of anomaly: 1,695 fast hops and 456 zero-length hops over 3 km, and 28 of 2,436 routes without trips. | Verified (store) | Store `7ec1feb737c0` | Queries Q1, Q3 | 2026-12-17 |
+| F29 | Catalonia's ATM timetable has the same kinds of anomaly: implausibly fast hops, zero-length hops over 3 km, and routes without trips. The counts are kept out of this document because publishing figures derived from ATM data is unresolved (`docs/data-licensing.md` §2, §7). They are in `evidence:ids.md`. | Verified (store) | Store `7ec1feb737c0` | Queries Q1, Q3 | 2026-12-17 |
 
 ## 2. Operator and network inventory
 
@@ -191,7 +197,7 @@ Every public transport network in the Comunidad, whether or not Vialo covers it.
 | 6 | **EMT Madrid** city buses (day lines, 32 night lines, airport lines incl. the Exprés Aeropuerto, zero-fare lines) | EMT (Ayuntamiento) | 238 routes, 4,943 stops (GTFS 2026-12-15) | Yes | Nominal timetable + live alerts |
 | 7 | **CRTM interurban buses** (day + N) | about 26–27 concessionaires (ALSA, Avanza, Arriva, Martín, Ruiz, Autoperiferia, Samar, AISA, Interbus…) | 354 routes, 335 with trips in the file (F10) | Yes | Timetable, with feed anomalies |
 | 8 | **Municipal town buses** outside Madrid city | urban concessions, EMTF and interurban concessionaires | 36 municipalities (F19); 33 with trips in CRTM's file (F11) | Yes | Timetable for 33 |
-| 9 | **EMT Fuenlabrada** | EMT Fuenlabrada (municipal) | 8 routes, 173 stops (NAP 1628) | Yes | Off: licence (F22) |
+| 9 | **EMT Fuenlabrada** | EMT Fuenlabrada (municipal) | 8 lines in CRTM's network map (F19) | Yes | Off: licence (F22) |
 | 10 | **On-demand, Sierra Norte** | Mancomunidad Valle Norte del Lozoya (Observed) | 42 municipalities | Comunidad-funded | None (F27) |
 | 11 | **Weekend on-demand pilot,** two interurban lines (Sierra del Rincón) | CRTM concession (Observed) | 2 lines | Yes | None (F27) |
 | 12 | **Renfe Media Distancia / Regional / AVANT / AVE / AVLO** at Comunidad stations | Renfe | national file: 671 routes | No (state) | National workstream |
@@ -243,7 +249,7 @@ No river transport, funicular or other rail system was found in the CRTM and Com
 | Live, incidents, lifts | **None open** | F3. Whether Metro would allow reuse with permission is **unverified** (F4). |
 | Boards, nearby, alerts | Honest | F6. |
 | Journeys | **Silently missing** | F5. |
-| Fares | Available (PDF) | Zone A single €1.50–2.00 by station count (the counting rule was not found), 10 trips €7.30, airport supplement €3.00. TFM has its own fares (F23, F26). |
+| Fares | Available (PDF) | The BOCM 2025-12-31 tables cover Metro single tickets (which vary by number of stations; the counting rule was not found), 10-trip tickets, the airport supplement and TFM's own fares (F23, F26). |
 
 #### Metro Ligero and Tranvía de Parla
 
@@ -269,7 +275,7 @@ No river transport, funicular or other rail system was found in the CRTM and Com
 | Timetable | **Partial** | CRTM M89 / M9 (= NAP 1160). Feed-data findings F10–F16. |
 | Live, alerts | **None open** | F17. |
 | Operator per line | Blocked | F18. |
-| Fares | Available | €3.00 interurban single; 10 trips by zone pair €5.10–22.40; €1.50 town-bus single; zones per stop (F23). |
+| Fares | Available | The BOCM tables cover interurban single tickets, 10-trip tickets priced by zone pair and town-bus single tickets; every stop carries its zone (F23). |
 
 #### EMT Fuenlabrada
 
