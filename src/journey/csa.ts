@@ -33,7 +33,7 @@ import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
 import { delayDoubtOf, doubtDetail, overlayInputs, platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
-import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, type ConnectionBatch, type ConnectionLayer, type ConnectionWindowOptions, type Footpath, type StaticStore, type StopTimeRow } from "../store/types.js";
+import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, planningBits, type ConnectionBatch, type ConnectionLayer, type ConnectionWindowOptions, type Footpath, type StaticStore, type StopTimeRow } from "../store/types.js";
 import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
 import type {
   Itinerary,
@@ -198,7 +198,7 @@ export function scanRounds(
   departSeconds: number,
   minTransfer: number | ((trip: number) => number),
   maxRounds: number,
-  footpaths: (stop: number) => Footpath[],
+  footpaths: (stop: number) => readonly Footpath[],
   /** Latest departure from the origin (boarding time minus the walk to it); none = any. */
   leaveOriginBy?: number,
 ): ScanResult {
@@ -451,10 +451,12 @@ export class CsaPlanner implements JourneyPlanner {
     const separateHorizon = horizonEnd > windowEnd;
     const fetchTo = separateHorizon ? horizonEnd : windowEnd;
     let layers: ConnectionLayer[] | undefined;
-    if (area?.local) layers = [{ areaMask: area.origin & area.destination, from: fetchFrom, to: fetchTo }];
+    if (area?.local) layers = [{ areaMask: area.localMask, from: fetchFrom, to: fetchTo }];
     else if (area)
       layers = [
-        { areaMask: area.origin, from: fetchFrom, to: Math.min(fetchTo, windowEnd + ORIGIN_AREA_SLACK_SECONDS) },
+        // An origin outside the areas is a sparse zone: read over the whole horizon, so a coach boarded there is read to
+        // its end even where it calls in no zone of the search (as when all of elsewhere was one destination layer).
+        { areaMask: area.origin, from: fetchFrom, to: area.originInArea ? Math.min(fetchTo, windowEnd + ORIGIN_AREA_SLACK_SECONDS) : fetchTo },
         { national: true, from: fetchFrom, to: fetchTo },
         { areaMask: area.destination, from: req.departSeconds, to: fetchTo },
       ];
@@ -466,12 +468,7 @@ export class CsaPlanner implements JourneyPlanner {
 
     let tripCount = 0;
     for (let i = 0; i < conns.length; i++) if (conns.trip[i]! >= tripCount) tripCount = conns.trip[i]! + 1;
-    const fpCache = new Map<number, Footpath[]>();
-    const footpaths = (s: number): Footpath[] => {
-      let f = fpCache.get(s);
-      if (!f) fpCache.set(s, (f = this.store.footpathsFrom(s)));
-      return f;
-    };
+    const footpaths = (s: number) => this.store.footpathsFrom(s);
 
     const maxAlt = Math.max(1, req.maxAlternatives ?? DEFAULT_ALTERNATIVES);
     const maxRounds = cfg.maxTransfers + 1;
@@ -594,26 +591,24 @@ export class CsaPlanner implements JourneyPlanner {
   }
 
   /**
-   * Planning areas of the two ends (PlannerConfig.areas; bit list.length = elsewhere) and whether the search is local:
-   * both ends share an area and lie within localMaxKm. Undefined without areas or when an end has no coordinates.
+   * Planning-area bits of the two ends (planningBits: areas, else zones, else elsewhere) and whether the search is
+   * local: both ends share an area, or both lie outside the areas, and they are within localMaxKm. A local search
+   * outside the areas reads all of elsewhere (every zone), as before zones; a long one reads only its ends' zones.
+   * Undefined without areas or when an end has no coordinates.
    */
-  private areaScope(req: PlanRequest): { origin: number; destination: number; local: boolean } | undefined {
+  private areaScope(req: PlanRequest): { origin: number; destination: number; originInArea: boolean; local: boolean; localMask: number } | undefined {
     const areas = this.region.planner.areas;
     if (!areas?.list.length) return undefined;
     const at = (p: Place): { lat: number; lon: number } | undefined => (p.kind === "stop" ? this.store.getStop(p.stopId) ?? undefined : { lat: p.lat, lon: p.lon });
-    const bits = (c: { lat: number; lon: number }) => {
-      let b = 0;
-      areas.list.forEach((a, k) => {
-        if (c.lon >= a.bbox[0] && c.lon <= a.bbox[2] && c.lat >= a.bbox[1] && c.lat <= a.bbox[3]) b |= 1 << k;
-      });
-      return b || 1 << areas.list.length;
-    };
     const o = at(req.from);
     const d = at(req.to);
     if (!o || !d) return undefined;
-    const origin = bits(o);
-    const destination = bits(d);
-    return { origin, destination, local: (origin & destination) !== 0 && haversineM(o.lat, o.lon, d.lat, d.lon) <= areas.localMaxKm * 1000 };
+    const origin = planningBits(areas, o);
+    const destination = planningBits(areas, d);
+    const inAreas = (1 << areas.list.length) - 1;
+    const elsewhere = ((1 << ((areas.zones?.length ?? 0) + 1)) - 1) << areas.list.length;
+    const localMask = (origin & inAreas) === 0 && (destination & inAreas) === 0 ? elsewhere : origin & destination;
+    return { origin, destination, originInArea: (origin & inAreas) !== 0, localMask, local: localMask !== 0 && haversineM(o.lat, o.lon, d.lat, d.lon) <= areas.localMaxKm * 1000 };
   }
 
   /** Map a Place to routable stop indexes with walk times. Adds a note when nothing matches. */

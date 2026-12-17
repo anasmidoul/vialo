@@ -196,7 +196,7 @@ describe("duplicateTrips (ALSA-shaped coach feed after a regional feed)", () => 
   });
 
   it("changes nothing else: connections differ by the left-out trip's two hops only", () => {
-    const n = (db: Database.Database) => db.prepare("SELECT count(*) FROM connections").pluck().get() as number;
+    const n = (db: Database.Database) => db.prepare("SELECT coalesce(sum(n), 0) FROM connection_blocks").pluck().get() as number;
     expect(n(off.db) - n(on.db)).toBe(2);
   });
 });

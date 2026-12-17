@@ -5,7 +5,20 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.11";
+export const SCHEMA_VERSION = "ws-a.12";
+
+/** Block ids per service in connection_blocks: one per hour after the service day's midnight; the last takes the rest. */
+export const CONNECTION_BLOCK_IDS = 64;
+
+/** Ingest-only (TEMP): connections row by row in their final order, then packed into connection_blocks. */
+export const CONNECTIONS_STAGING_DDL = `
+CREATE TEMP TABLE connections (
+  service_idx INTEGER NOT NULL, dep_time INTEGER NOT NULL, arr_time INTEGER NOT NULL,
+  dep_stop_idx INTEGER NOT NULL, arr_stop_idx INTEGER NOT NULL, trip_idx INTEGER NOT NULL, dep_seq INTEGER NOT NULL,
+  pd INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (service_idx, dep_time, trip_idx, dep_seq)
+) WITHOUT ROWID;
+`;
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -85,15 +98,13 @@ CREATE VIRTUAL TABLE stops_rtree USING rtree(id, min_lat, max_lat, min_lon, max_
 -- Contentless FTS over the normalized (accent-free, abbreviation-expanded) name; rowid = stop_idx.
 CREATE VIRTUAL TABLE stops_fts USING fts5(name_norm, content='', tokenize='unicode61 remove_diacritics 2');
 
--- Elementary connections, clustered by (service, departure) so a time window of one service is a
--- single index range.
-CREATE TABLE connections (
-  service_idx INTEGER NOT NULL, dep_time INTEGER NOT NULL, arr_time INTEGER NOT NULL,
-  dep_stop_idx INTEGER NOT NULL, arr_stop_idx INTEGER NOT NULL, trip_idx INTEGER NOT NULL, dep_seq INTEGER NOT NULL,
-  -- CONN_NO_PICKUP (1): no boarding at dep_stop; CONN_NO_DROP_OFF (2): no alighting at arr_stop (src/store/types.ts).
-  pd INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (service_idx, dep_time, trip_idx, dep_seq)
-) WITHOUT ROWID;
+-- Elementary connections packed per service and hour of departure, so a time window of one service is one rowid
+-- range of a few blobs (read row by row, a connection cost about 0.4 µs: most of a long search's CPU).
+-- id = service_idx * CONNECTION_BLOCK_IDS + floor(dep_time / 3600), the last block holding every later departure. data = the block's n connections in
+-- (dep_time, trip_idx, dep_seq) order, column after column: dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx,
+-- dep_seq as little-endian int32, then pd as uint8 (CONN_NO_PICKUP 1: no boarding at dep_stop; CONN_NO_DROP_OFF 2: no
+-- alighting at arr_stop; src/store/types.ts). The store exposes them row by row as the virtual table "connections".
+CREATE TABLE connection_blocks (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, data BLOB NOT NULL);
 
 -- published = 1: seconds is an operator min_transfer_time (transfers.txt; a station's applies to its child stops); 0: a generated walk estimate.
 CREATE TABLE footpaths (

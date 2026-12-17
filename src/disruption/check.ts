@@ -195,7 +195,9 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   if ("itinerary" in input) {
     original = input.itinerary;
   } else {
-    if (input.date === local.date) {
+    // With planning areas every plan reads its own layers, which the memo passes through: a prefetch would be wasted
+    // (on spain, every service in Spain over four hours).
+    if (input.date === local.date && !deps.region.planner.areas) {
       const w = deps.region.planner.searchWindowSeconds;
       memo.prefetch(input.date, Math.min(input.departSeconds, local.seconds - REALTIME_LOOKBACK_SECONDS), Math.max(input.departSeconds, local.seconds) + w);
     }

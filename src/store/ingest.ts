@@ -21,9 +21,9 @@ import type { PlannerConfig, RegionConfig, StaticFeedConfig, StopNameVocabulary 
 import { parseGtfsTime, toLocal } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
-import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
+import { BASE_DDL, CONNECTION_BLOCK_IDS, CONNECTIONS_STAGING_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
-import { CONN_NO_DROP_OFF, CONN_NO_PICKUP } from "./types.js";
+import { CONN_NO_DROP_OFF, CONN_NO_PICKUP, planningBits } from "./types.js";
 import { decodeCatalogue, joinCatalogue, loadCatalogue, parseCatalogue, type CatalogueReport, type CatalogueRow } from "./place-catalogue.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
 import { currencyMinorDigits, parseAmountExact } from "../fares/money.js";
@@ -1004,13 +1004,14 @@ class StoreBuilder {
   }
 
   /** Derived tables and indexes, after all feeds are loaded. */
-  finalize(): { connectionsDropped: number; hopQuality: Map<string, { dropped: number; droppedTrips: number; rounded: number; roundedTrips: number }> } {
+  finalize(): { connections: number; connectionsDropped: number; hopQuality: Map<string, { dropped: number; droppedTrips: number; rounded: number; roundedTrips: number }> } {
     const db = this.db;
     const planner = this.region.planner;
     this.log("deriving trips.last_seq");
     db.exec("UPDATE trips SET last_seq = (SELECT max(stop_seq) FROM stop_times st WHERE st.trip_idx = trips.trip_idx)");
 
     this.log("deriving connections (LEAD over stop_times)");
+    db.exec(CONNECTIONS_STAGING_DDL);
     const windowed = `
       SELECT trip_idx, stop_seq, stop_idx, dep, pd,
              LEAD(stop_idx) OVER w AS next_stop, LEAD(arr) OVER w AS next_arr, LEAD(pd) OVER w AS next_pd
@@ -1107,9 +1108,43 @@ class StoreBuilder {
     this.log("building secondary indexes");
     db.exec(POST_LOAD_DDL);
     db.exec("INSERT INTO service_spans (service_idx, min_dep, max_dep) SELECT service_idx, min(dep_time), max(dep_time) FROM connections GROUP BY service_idx");
+    const connections = this.packConnections();
     this.tagServiceAreas();
     this.deriveTrainTwins();
-    return { connectionsDropped: dropped, hopQuality };
+    return { connections, connectionsDropped: dropped, hopQuality };
+  }
+
+  /** connection_blocks from the staging table (schema.ts), which is then dropped. Returns the connection count. */
+  private packConnections(): number {
+    this.log("packing connections into blocks");
+    const db = this.db;
+    const rowsOf = db.prepare("SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, pd FROM connections WHERE service_idx = ? ORDER BY dep_time, trip_idx, dep_seq").raw(true);
+    const ins = db.prepare("INSERT INTO connection_blocks (id, n, data) VALUES (?, ?, ?)");
+    let total = 0;
+    this.begin();
+    for (const svc of db.prepare("SELECT DISTINCT service_idx FROM connections").pluck().all() as number[]) {
+      const rows = rowsOf.all(svc) as number[][]; // primary-key order: (dep_time, trip_idx, dep_seq)
+      for (let a = 0; a < rows.length; ) {
+        const hour = blockHour(rows[a]![0]!);
+        let b = a;
+        while (b < rows.length && blockHour(rows[b]![0]!) === hour) b++;
+        const n = b - a;
+        const buf = new ArrayBuffer(25 * n);
+        const ints = new Int32Array(buf, 0, 6 * n);
+        const pd = new Uint8Array(buf, 24 * n, n);
+        for (let k = 0; k < n; k++) {
+          const r = rows[a + k]!;
+          for (let c = 0; c < 6; c++) ints[c * n + k] = r[c]!;
+          pd[k] = r[6]!;
+        }
+        ins.run(svc * CONNECTION_BLOCK_IDS + hour, n, Buffer.from(buf));
+        total += n;
+        a = b;
+      }
+    }
+    this.commit();
+    db.exec("DROP TABLE temp.connections");
+    return total;
   }
 
   /**
@@ -1125,20 +1160,15 @@ class StoreBuilder {
    */
   /** service_spans.area_mask and .national (PlannerConfig.areas); nothing without areas. */
   private tagServiceAreas(): void {
-    const areas = this.region.planner.areas?.list;
-    if (!areas?.length) return;
-    if (areas.length > 30) throw new Error(`Region '${this.region.id}': at most 30 planning areas`);
+    const areas = this.region.planner.areas;
+    if (!areas?.list.length) return;
+    if (areas.list.length + (areas.zones?.length ?? 0) > 30) throw new Error(`Region '${this.region.id}': at most 30 planning areas and zones`);
     this.log("tagging services with planning areas");
     const db = this.db;
-    const elsewhere = 1 << areas.length;
+    const elsewhere = 1 << (areas.list.length + (areas.zones?.length ?? 0));
     const stopBits = new Map<number, number>();
     for (const s of db.prepare("SELECT stop_idx AS i, lat, lon FROM stops").all() as Array<{ i: number; lat: number; lon: number }>) {
-      let bits = 0;
-      areas.forEach((a, k) => {
-        const [w, so, e, n] = a.bbox;
-        if (s.lon >= w && s.lon <= e && s.lat >= so && s.lat <= n) bits |= 1 << k;
-      });
-      stopBits.set(s.i, bits || elsewhere);
+      stopBits.set(s.i, planningBits(areas, s));
     }
     const masks = new Map<number, number>();
     for (const [svc, stop] of db.prepare("SELECT DISTINCT t.service_idx, st.stop_idx FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx").raw().all() as Array<[number, number]>) {
@@ -1381,6 +1411,11 @@ export async function calendarLastDate(src: FeedSource, trimFields: boolean): Pr
   return last;
 }
 
+/** Block of a departure time: its hour, the last block holding every later one (a feed has a stop 69 h after midnight). */
+function blockHour(depTime: number): number {
+  return Math.min(Math.max(0, Math.floor(depTime / 3600)), CONNECTION_BLOCK_IDS - 1);
+}
+
 function count(db: Database.Database, sql: string): number {
   return (db.prepare(sql).get() as { n: number }).n;
 }
@@ -1429,7 +1464,7 @@ function computeStoreVersion(
       ...(feed.duplicateTrips ? { duplicateTrips: feed.duplicateTrips } : {}),
       ...(feed.nationalLayer ? { nationalLayer: true } : {}),
     })),
-    ...(region.planner.areas ? { areas: region.planner.areas.list } : {}),
+    ...(region.planner.areas ? { areas: region.planner.areas.list, ...(region.planner.areas.zones ? { zones: region.planner.areas.zones } : {}) } : {}),
     skipped: extra.skipped.map((f) => [f.feedId, f.reason]),
     catalogue: extra.catalogueHash,
   });
@@ -1545,7 +1580,7 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
         log(`[${feed.id}] ingesting`);
         reports.push(await builder.ingestFeed(feed, src, hash));
       }
-      const { connectionsDropped, hopQuality } = builder.finalize();
+      const { connections, connectionsDropped, hopQuality } = builder.finalize();
       for (const r of reports) {
         const q = hopQuality.get(r.feedId);
         if (q?.dropped) {
@@ -1573,7 +1608,7 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
         routes: count(db, "SELECT count(*) AS n FROM routes"),
         trips: count(db, "SELECT count(*) AS n FROM trips"),
         stopTimes: count(db, "SELECT count(*) AS n FROM stop_times"),
-        connections: count(db, "SELECT count(*) AS n FROM connections"),
+        connections,
         connectionsDropped,
         footpaths: count(db, "SELECT count(*) AS n FROM footpaths"),
         services: count(db, "SELECT count(*) AS n FROM services"),

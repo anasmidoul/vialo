@@ -8,6 +8,7 @@ import type { StaticProvenance } from "../core/types.js";
 import { addDays, weekdayIndex } from "../core/time.js";
 import { serviceDateRange, type StoreMeta } from "./ingest.js";
 import { readPointer, resolvePointerDb } from "./layout.js";
+import { CONNECTION_BLOCK_IDS } from "./schema.js";
 import { boundingBox, compileVocabulary, haversineM, isGenericToken, nameTokens, type CompiledVocabulary } from "./text.js";
 import type {
   ConnectionWindowOptions,
@@ -117,8 +118,7 @@ export const HOT_QUERIES = {
   departures: `SELECT st.trip_idx, st.stop_seq, st.arr, st.dep, st.interp, st.pd, t.trip_id, t.service_idx, t.headsign, t.last_seq, r.route_id
     FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx JOIN routes r ON r.route_idx = t.route_idx
     WHERE st.stop_idx = ? AND st.dep BETWEEN ? AND ?`,
-  connections: `SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, pd FROM connections
-    WHERE service_idx = ? AND dep_time BETWEEN ? AND ?`,
+  connections: `SELECT n, data FROM connection_blocks WHERE id BETWEEN ? AND ?`,
   footpaths: `SELECT to_idx, seconds, published FROM footpaths WHERE from_idx = ?`,
 } as const;
 
@@ -164,6 +164,13 @@ export class SqliteStore implements StaticStore {
   private aliasTrips: Uint8Array | null = null;
   /** service_idx → [first, last] connection departure (seconds of its service day), area mask, national (0/1). */
   private spans: Map<number, [number, number, number, number]> | null = null;
+  /**
+   * Per-store memos filled on demand: a plan with live data looks up the id of every trip in its window (74 k on a long
+   * spain search) and the footpaths of every stop it reaches, and the next plans read mostly the same ones. Full, they
+   * hold every trip id (about 40 MB of heap on the spain store) and every footpath (about 25 MB).
+   */
+  private readonly tripIds: Array<string | undefined> = [];
+  private readonly footpathMemo: Array<readonly Footpath[] | undefined> = [];
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -181,6 +188,24 @@ export class SqliteStore implements StaticStore {
     this.meta = JSON.parse(metaRow.value) as StoreMeta;
     this.regionId = opts.regionId ?? this.meta.regionId;
     this.vocab = compileVocabulary(this.meta.stopNameVocabulary !== undefined ? this.meta.stopNameVocabulary : opts.stopNameVocabulary);
+    // Row by row, for one-off scans (coverage facts, map segments, tests). Its own connection: better-sqlite3 cannot
+    // run a query while another one is being read.
+    const blocksAt = path;
+    this.db.table("connections", {
+      columns: ["service_idx", "dep_time", "arr_time", "dep_stop_idx", "arr_stop_idx", "trip_idx", "dep_seq", "pd"],
+      *rows() {
+        const aux = new Database(blocksAt, { readonly: true, fileMustExist: true });
+        try {
+          for (const [id, n, data] of aux.prepare("SELECT id, n, data FROM connection_blocks").raw(true).iterate() as Iterable<[number, number, Buffer]>) {
+            const b = unpackBlock(data, n);
+            const svc = Math.floor(id / CONNECTION_BLOCK_IDS);
+            for (let k = 0; k < n; k++) yield [svc, b.dep[k]!, b.arr[k]!, b.ds[k]!, b.as[k]!, b.tr[k]!, b.sq[k]!, b.pd[k]!];
+          }
+        } finally {
+          aux.close();
+        }
+      },
+    });
     const stmts = {} as Record<string, Database.Statement>;
     for (const [k, sql] of Object.entries(HOT_QUERIES)) stmts[k] = this.db.prepare(sql);
     this.stmts = stmts as SqliteStore["stmts"];
@@ -531,9 +556,11 @@ export class SqliteStore implements StaticStore {
   }
 
   tripIdOf(index: number): string {
+    const memo = this.tripIds[index];
+    if (memo !== undefined) return memo;
     const r = this.stmts.tripIdByIdx.get(index) as { trip_id: string } | undefined;
     if (!r) throw new RangeError(`No trip with index ${index}`);
-    return r.trip_id;
+    return (this.tripIds[index] = r.trip_id);
   }
 
   tripIndexOf(tripId: string): number | undefined {
@@ -543,10 +570,8 @@ export class SqliteStore implements StaticStore {
 
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number, opts?: ConnectionWindowOptions): ConnectionBatch {
     const prevDate = addDays(date, -1);
-    // Rows are fetched one service at a time (all(), raw arrays: a bounded transient chunk, ≈18k
-    // rows at most on the Catalonia store) and copied into Int32 columns sized from the largest
-    // window seen. No per-window array of row objects and no boxed number[]: those left a ~200 MB
-    // V8 heap high-water mark. all() rather than iterate(): per-row iterate() calls cost ~30 %.
+    // Blocks are fetched one service at a time (one rowid range of hourly blocks, schema.ts) and copied into Int32
+    // columns sized from the largest window seen; the first and last block are cut to the window.
     const cols = new ConnectionColumns(this.connectionsHint);
     const serviceDateOfTrip = new Map<number, string>();
     const stmt = this.stmts.connections;
@@ -577,10 +602,19 @@ export class SqliteStore implements StaticStore {
             if (lo > hi) continue;
           }
           // Each per-service query costs ~15 µs even when empty: skip services whose departures miss the window.
-          if (sp[1] < lo + shift || sp[0] > hi + shift) continue;
-          const rows = stmt.all(sIdx, lo + shift, hi + shift) as number[][];
-          cols.append(rows, shift);
-          for (let k = 0; k < rows.length; k++) serviceDateOfTrip.set(rows[k]![4]!, serviceDate);
+          const a = lo + shift;
+          const b = hi + shift;
+          if (sp[1] < a || sp[0] > b) continue;
+          const first = sIdx * CONNECTION_BLOCK_IDS;
+          const blocks = stmt.all(first + Math.max(0, Math.floor(a / 3600)), first + Math.min(CONNECTION_BLOCK_IDS - 1, Math.floor(b / 3600))) as Array<[number, Buffer]>;
+          for (const [n, data] of blocks) {
+            const block = unpackBlock(data, n);
+            const i0 = block.dep[0]! >= a ? 0 : firstAtOrAfter(block.dep, a);
+            const i1 = block.dep[n - 1]! <= b ? n : firstAtOrAfter(block.dep, b + 1);
+            if (i0 >= i1) continue;
+            cols.appendBlock(block, i0, i1, shift);
+            for (let k = i0; k < i1; k++) serviceDateOfTrip.set(block.tr[k]!, serviceDate);
+          }
         }
       };
       pass(date, 0);
@@ -649,12 +683,14 @@ export class SqliteStore implements StaticStore {
     return batch;
   }
 
-  footpathsFrom(stopIndex: number): Footpath[] {
-    return (this.stmts.footpaths.all(stopIndex) as Array<{ to_idx: number; seconds: number; published: number }>).map((r) => ({
-      toStop: r.to_idx,
-      seconds: r.seconds,
-      published: r.published === 1,
-    }));
+  footpathsFrom(stopIndex: number): readonly Footpath[] {
+    let f = this.footpathMemo[stopIndex];
+    if (!f) {
+      const rows = this.stmts.footpaths.all(stopIndex) as Array<{ to_idx: number; seconds: number; published: number }>;
+      f = Object.freeze(rows.map((r) => Object.freeze({ toStop: r.to_idx, seconds: r.seconds, published: r.published === 1 })));
+      this.footpathMemo[stopIndex] = f;
+    }
+    return f;
   }
 
   feedServiceRanges(): FeedServiceRange[] {
@@ -757,6 +793,36 @@ export class SqliteStore implements StaticStore {
 }
 
 /** Seven parallel growable Int32 columns (capacity doubles). */
+/** One connection block's columns (schema.ts: connection_blocks), as views over its blob. */
+interface Block {
+  dep: Int32Array;
+  arr: Int32Array;
+  ds: Int32Array;
+  as: Int32Array;
+  tr: Int32Array;
+  sq: Int32Array;
+  pd: Uint8Array;
+}
+
+function unpackBlock(data: Buffer, n: number): Block {
+  // Each blob comes in its own ArrayBuffer, so the int32 views are aligned; copy in case one ever is not.
+  const bytes = data.byteOffset % 4 === 0 ? data : Uint8Array.prototype.slice.call(data);
+  const col = (c: number) => new Int32Array(bytes.buffer, bytes.byteOffset + 4 * c * n, n);
+  return { dep: col(0), arr: col(1), ds: col(2), as: col(3), tr: col(4), sq: col(5), pd: new Uint8Array(bytes.buffer, bytes.byteOffset + 24 * n, n) };
+}
+
+/** First index of an ascending array whose value is >= v (length when none). */
+function firstAtOrAfter(a: Int32Array, v: number): number {
+  let lo = 0;
+  let hi = a.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (a[mid]! < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 class ConnectionColumns {
   length = 0;
   dep: Int32Array;
@@ -776,23 +842,25 @@ class ConnectionColumns {
     this.sq = new Int32Array(c);
     this.pd = new Int32Array(c);
   }
-  /** Append raw connection rows [dep, arr, depStop, arrStop, trip, seq, pd], times shifted by -shift. */
-  append(rows: number[][], shift: number): void {
-    const n = rows.length;
+  /** Append connections [i0, i1) of a block, times shifted by -shift. */
+  appendBlock(b: Block, i0: number, i1: number, shift: number): void {
+    const n = i1 - i0;
     if (this.length + n > this.dep.length) this.grow(this.length + n);
-    const { dep, arr, ds, as, tr, sq, pd } = this;
-    let i = this.length;
-    for (let k = 0; k < n; k++, i++) {
-      const r = rows[k]!;
-      dep[i] = r[0]! - shift;
-      arr[i] = r[1]! - shift;
-      ds[i] = r[2]!;
-      as[i] = r[3]!;
-      tr[i] = r[4]!;
-      sq[i] = r[5]!;
-      pd[i] = r[6]!;
+    const at = this.length;
+    this.dep.set(b.dep.subarray(i0, i1), at);
+    this.arr.set(b.arr.subarray(i0, i1), at);
+    this.ds.set(b.ds.subarray(i0, i1), at);
+    this.as.set(b.as.subarray(i0, i1), at);
+    this.tr.set(b.tr.subarray(i0, i1), at);
+    this.sq.set(b.sq.subarray(i0, i1), at);
+    this.pd.set(b.pd.subarray(i0, i1), at);
+    if (shift !== 0) {
+      for (let k = at; k < at + n; k++) {
+        this.dep[k]! -= shift;
+        this.arr[k]! -= shift;
+      }
     }
-    this.length = i;
+    this.length = at + n;
   }
   private grow(min: number): void {
     const c = Math.max(this.dep.length * 2, min);

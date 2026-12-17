@@ -116,3 +116,61 @@ describe("planning areas (synthetic)", () => {
     expect(memo.fetches()).toBe(1);
   });
 });
+
+// Same network, one area (a) and "elsewhere" split into zones: zx around X (bit 1) and zb around B (bit 2); rest = bit 3.
+const ZONED: RegionConfig = {
+  ...REGION,
+  id: `zones-${Math.random().toString(36).slice(2, 8)}`,
+  planner: {
+    ...REGION.planner,
+    areas: { list: [{ id: "a", bbox: [0, 40, 1, 42] }], zones: [{ id: "zx", bbox: [4.5, 40, 5.5, 42] }, { id: "zb", bbox: [10, 40, 11, 42] }], localMaxKm: 50 },
+  },
+};
+
+describe("planning zones (synthetic)", () => {
+  let zoned: SqliteStore;
+  beforeAll(async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tmcp-zones-"));
+    await ingestRegion({ region: ZONED, dataDir: dir, offline: true, feedOverrides: { loc: feed(dir, "loc", ["a", "b", "x"], LOC), nat: feed(dir, "nat", ["n"], NAT) } });
+    zoned = openCurrentStore(ZONED.id, dir);
+  });
+  const trips = (b: { length: number; trip: Int32Array }) => [...new Set(Array.from(b.trip.subarray(0, b.length), (t) => zoned.tripIdOf(t)))].sort();
+  const plan = async (from: string, to: string) => {
+    const layers: unknown[] = [];
+    const res = await new CsaPlanner(zoned, ZONED, (date, f, t, opts) => {
+      layers.push(...(opts?.layers ?? []).map((l) => l.areaMask ?? "national"));
+      return zoned.connectionsInWindow(date, f, t, opts);
+    }).plan({ from: { kind: "stop", stopId: from }, to: { kind: "stop", stopId: to }, date: THU, departSeconds: hm("08:00") });
+    return { legs: legs(res), layers };
+  };
+
+  it("tags a service with the zones it calls in, outside the areas only", () => {
+    const zone = (mask: number) => trips(zoned.connectionsInWindow(THU, hm("08:00"), hm("12:00"), { layers: [{ areaMask: mask, from: hm("08:00"), to: hm("12:00") }] }));
+    expect(zone(1)).toEqual(["L_LA1", "L_LA3", "N_N"]);
+    expect(zone(2)).toEqual(["L_LX", "N_N"]);
+    expect(zone(4)).toEqual(["L_LB", "N_N"]);
+    expect(zone(8)).toEqual([]);
+  });
+
+  it("a long search reads only the zone of its outside end, with the same answer", async () => {
+    expect(await plan("S_A1", "S_B1")).toEqual({ legs: ["L_LA1", "N_N", "L_LB"], layers: [1, "national", 4] });
+    expect((await plan("S_A1", "S_X2")).layers).toEqual([1, "national", 2]);
+  });
+
+  it("an origin zone is read over the whole horizon, an origin area only until 2 h after the window", async () => {
+    const ends = async (from: string, to: string) => {
+      let layers: Array<{ to: number }> = [];
+      await new CsaPlanner(zoned, ZONED, (date, f, t, opts) => {
+        layers = opts?.layers ?? [];
+        return zoned.connectionsInWindow(date, f, t, opts);
+      }).plan({ from: { kind: "stop", stopId: from }, to: { kind: "stop", stopId: to }, date: THU, departSeconds: hm("08:00") });
+      return layers.map((l) => l.to);
+    };
+    expect(await ends("S_X1", "S_B1")).toEqual([hm("16:00"), hm("16:00"), hm("16:00")]);
+    expect(await ends("S_A1", "S_B1")).toEqual([hm("12:00"), hm("16:00"), hm("16:00")]);
+  });
+
+  it("a local search outside the areas still reads every zone", async () => {
+    expect(await plan("S_X1", "S_X2")).toEqual({ legs: ["L_LX"], layers: [2 | 4 | 8] });
+  });
+});
