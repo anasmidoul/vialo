@@ -132,5 +132,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const r = stopTowns(records, ine);
   mkdirSync(resolve(outDir), { recursive: true });
   writeFileSync(join(resolve(outDir), "stop-towns.csv"), r.csv);
-  console.log(`stop-towns.csv: ${r.counts.withTown} stops with a town; ${r.counts.unknownCode} with a code INE does not list; ${r.counts.ended} ended stops left out.`);
+  process.stdout.write(`stop-towns.csv: ${r.counts.withTown} stops with a town; ${r.counts.unknownCode} with a code INE does not list; ${r.counts.ended} ended stops left out.\n`);
 }
