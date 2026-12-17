@@ -7,7 +7,7 @@
  */
 export const SCHEMA_VERSION = "ws-a.12";
 
-/** Block ids per service in connection_blocks: departures up to 64 h after the service day's midnight. */
+/** Block ids per service in connection_blocks: one per hour after the service day's midnight; the last takes the rest. */
 export const CONNECTION_BLOCK_IDS = 64;
 
 /** Ingest-only (TEMP): connections row by row in their final order, then packed into connection_blocks. */
@@ -100,7 +100,7 @@ CREATE VIRTUAL TABLE stops_fts USING fts5(name_norm, content='', tokenize='unico
 
 -- Elementary connections packed per service and hour of departure, so a time window of one service is one rowid
 -- range of a few blobs (read row by row, a connection cost about 0.4 µs: most of a long search's CPU).
--- id = service_idx * CONNECTION_BLOCK_IDS + floor(dep_time / 3600). data = the block's n connections in
+-- id = service_idx * CONNECTION_BLOCK_IDS + floor(dep_time / 3600), the last block holding every later departure. data = the block's n connections in
 -- (dep_time, trip_idx, dep_seq) order, column after column: dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx,
 -- dep_seq as little-endian int32, then pd as uint8 (CONN_NO_PICKUP 1: no boarding at dep_stop; CONN_NO_DROP_OFF 2: no
 -- alighting at arr_stop; src/store/types.ts). The store exposes them row by row as the virtual table "connections".

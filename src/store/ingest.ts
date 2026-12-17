@@ -1125,10 +1125,9 @@ class StoreBuilder {
     for (const svc of db.prepare("SELECT DISTINCT service_idx FROM connections").pluck().all() as number[]) {
       const rows = rowsOf.all(svc) as number[][]; // primary-key order: (dep_time, trip_idx, dep_seq)
       for (let a = 0; a < rows.length; ) {
-        const hour = Math.floor(rows[a]![0]! / 3600);
-        if (hour < 0 || hour >= CONNECTION_BLOCK_IDS) throw new Error(`connection departing at ${rows[a]![0]} s: outside 0–${CONNECTION_BLOCK_IDS} h of its service day`);
+        const hour = blockHour(rows[a]![0]!);
         let b = a;
-        while (b < rows.length && Math.floor(rows[b]![0]! / 3600) === hour) b++;
+        while (b < rows.length && blockHour(rows[b]![0]!) === hour) b++;
         const n = b - a;
         const buf = new ArrayBuffer(25 * n);
         const ints = new Int32Array(buf, 0, 6 * n);
@@ -1410,6 +1409,11 @@ export async function calendarLastDate(src: FeedSource, trimFields: boolean): Pr
     for await (const r of readCsv(await src.open("calendar_dates.txt"), { trimFields })) if (r.opt("exception_type") === "1") bump(r.opt("date"));
   }
   return last;
+}
+
+/** Block of a departure time: its hour, the last block holding every later one (a feed has a stop 69 h after midnight). */
+function blockHour(depTime: number): number {
+  return Math.min(Math.max(0, Math.floor(depTime / 3600)), CONNECTION_BLOCK_IDS - 1);
 }
 
 function count(db: Database.Database, sql: string): number {
