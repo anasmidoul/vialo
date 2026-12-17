@@ -92,16 +92,18 @@ Madrid is served by the **same** deployment as Catalonia, not by a project of it
 
 | | |
 |---|---|
-| Preview | `feat/multi-region`, built 2026-12-16 from `f38371e` (later pushes to the branch rebuild it) |
-| Cercanías Madrid timetable ends | **2027-01-14** (`/health` → `regions[madrid].store.feeds`, `renfe-cercanias-madrid`) |
-| Rebuild deadline | **2027-01-07**, a week before the end, so a failed build can be retried |
+| Preview | the latest ready deployment of `feat/multi-region` (each push rebuilds it; a failed build leaves the previous one serving) |
+| Cercanías Madrid timetable ends | about four weeks after that deployment's build; the builds of 2026-12-16 end on **2027-01-14** (`/health` → `regions[madrid].store.feeds`, `renfe-cercanias-madrid`) |
+| Rebuild deadline | a week before that end: **2027-01-07** for the builds of 2026-12-16, so a failed build can be retried |
 | Other Madrid timetables | EMT 2027-12-31, Metro Ligero 2027-12-10, CRTM buses 2028-01-04/05: no action this winter |
 
 - **How to rebuild:** push a commit to `feat/multi-region`, or use Redeploy on the latest Preview deployment of that
   branch in the Vercel dashboard. Either one downloads Renfe's file again and extends Cercanías by about four weeks. No
   setting, schedule or environment variable changes.
-- **Check after the rebuild:** `/health` of the new Preview is `ok` for both regions, and
-  `renfe-cercanias-madrid` ends about four weeks after the build date.
+- **Check after the rebuild:** the deployment is Ready (not Error), `/health` of the new Preview is `ok` for both
+  regions, and `renfe-cercanias-madrid` ends about four weeks after the build date.
+- **A build can fail on one source:** on 2026-12-17 a Preview build stopped at "fetch failed" while downloading CRTM's
+  Metro stations (the service answered again minutes later). The previous Preview kept serving; push or redeploy again.
 - **If it is not rebuilt:** from 2027-01-15 the Preview's Cercanías boards and journeys have no trips, live updates
   answer `static-feed-expired`, and `/health` reports `degraded` for Madrid. Catalonia on the Preview and Production
   are not affected.
