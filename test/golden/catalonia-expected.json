@@ -6,7 +6,7 @@
       "ifChanged": true
     },
     "alerts:near-plcat": {
-      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'",
+      "reason": "failed alert feed is not 'no feed' (PR #23): an operator whose alert feed is configured but unreachable reads 'alert feed not usable now (<reason>)' instead of 'no alert feed available (<reason>)'; also pickup/drop-off: ATM's ALSA line P.Rei-Barc (ALS_2231) only passes Ronda Universitat (pickup_type 1 and drop_off_type 1, e.g. ALS_000007200000223100000001 seq 7), so it no longer counts as a line there (191 → 190 lines checked)",
       "ifChanged": true
     },
     "plan:AMB_000079>ROD_71801": {

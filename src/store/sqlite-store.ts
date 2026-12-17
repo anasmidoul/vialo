@@ -448,6 +448,7 @@ export class SqliteStore implements StaticStore {
     ];
     const out: ScheduledDeparture[] = [];
     const tripIdxOf = new Map<ScheduledDeparture, number>();
+    const setDownOnly = new Set<ScheduledDeparture>();
     for (const stopId of new Set(stopIds)) {
       const idx = this.stopIndex.get(stopId);
       if (idx === undefined) continue;
@@ -459,8 +460,6 @@ export class SqliteStore implements StaticStore {
         for (const r of rows) {
           if (!d.active.has(r.service_idx)) continue;
           const last = r.last_seq === r.stop_seq;
-          // Boarding not allowed here (GTFS pickup_type 1): not a departure. A last stop stays (an arrival, isLastStop).
-          if (r.pd % 4 === 1 && !last) continue;
           const row: ScheduledDeparture = {
             tripId: r.trip_id,
             routeId: r.route_id,
@@ -476,10 +475,14 @@ export class SqliteStore implements StaticStore {
           };
           out.push(row);
           tripIdxOf.set(row, r.trip_idx);
+          if (r.pd % 4 === 1 && !last) setDownOnly.add(row);
         }
       }
     }
-    this.mergeTwinDepartures(out, tripIdxOf);
+    this.mergeTwinDepartures(out, tripIdxOf, (r) => r.isLastStop || setDownOnly.has(r));
+    // Boarding not allowed here (GTFS pickup_type 1): not a departure, though it may name its train on a boardable twin's
+    // row (merged above). A last stop stays (an arrival, isLastStop).
+    if (setDownOnly.size) out.splice(0, out.length, ...out.filter((r) => !setDownOnly.has(r)));
     out.sort((a, b) => a.departureSeconds - b.departureSeconds || (a.tripId < b.tripId ? -1 : a.tripId > b.tripId ? 1 : 0));
     return out.slice(0, limit);
   }
@@ -487,9 +490,9 @@ export class SqliteStore implements StaticStore {
   /**
    * One row per physical train: a row whose trip has a preferred twin departing from the same stop at the
    * same time on the same day is dropped, and named on the twin's row (alsoRunsAs). Never behind a row
-   * that ends there while this one goes on.
+   * that cannot be boarded there (it ends there, or picks nobody up) while this one can.
    */
-  private mergeTwinDepartures(out: ScheduledDeparture[], tripIdxOf: Map<ScheduledDeparture, number>): void {
+  private mergeTwinDepartures(out: ScheduledDeparture[], tripIdxOf: Map<ScheduledDeparture, number>, noBoarding: (r: ScheduledDeparture) => boolean): void {
     const twins = this.twins();
     if (twins.size === 0) return;
     const at = new Map<string, ScheduledDeparture[]>();
@@ -500,7 +503,7 @@ export class SqliteStore implements StaticStore {
       if (rows.length < 2) continue;
       for (const r of rows) {
         const preferred = new Set((twins.get(tripIdxOf.get(r)!) ?? []).filter((w) => w.preferred).map((w) => w.idx));
-        const keep = rows.find((q) => q !== r && !drop.has(q) && preferred.has(tripIdxOf.get(q)!) && (!q.isLastStop || r.isLastStop));
+        const keep = rows.find((q) => q !== r && !drop.has(q) && preferred.has(tripIdxOf.get(q)!) && (!noBoarding(q) || noBoarding(r)));
         if (!keep) continue;
         drop.add(r);
         (keep.alsoRunsAs ??= []).push({ tripId: r.tripId, routeId: r.routeId, headsign: r.headsign, stopSequence: r.stopSequence });

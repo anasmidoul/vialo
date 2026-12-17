@@ -35,7 +35,8 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
 ## Pickup and drop-off (GTFS `pickup_type` / `drop_off_type`)
 Stored per stop time (`stop_times.pd` = pickup + 4 × drop-off) and per connection (`connections.pd`: no boarding at the departure
 stop / no alighting at the arrival stop). One rule for every tool: **a stop where the vehicle picks nobody up is never a departure.**
-- `stopBoard`, `nearby`: rows with `pickup_type` 1 are not departures (`departuresAtStops` drops them, before twin merging), live or
+- `stopBoard`, `nearby`: rows with `pickup_type` 1 are not departures (`departuresAtStops` drops them after twin merging: a set-down-only twin may be named on its boardable twin's
+  row, never the other way round), live or
   not, so a set-down-only stop never shows a departure or a cancellation there. On request (2 phone the operator, 3 signal the
   driver): listed, with `boardingOnRequest` and a summary line saying how to board.
 - `linesAtStop`, `nearby` lines: a line that calls here, even only to set down, is listed (it serves the stop); its destinations come
