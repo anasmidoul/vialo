@@ -123,11 +123,14 @@ describe("Madrid timetable gaps (fixture copy with invented lines)", () => {
     expect(JSON.stringify(r.s.timetableGaps ?? [])).not.toContain("996");
   });
 
-  it("a journey from that stop on a Thursday says so", async () => {
+  it("a journey from that stop on a Thursday says so (plan and disruption check)", async () => {
     const r = await thursday("plan_journey", { from_stop_id: "par_8_99103", to_stop_id: "par_8_99104", date: "2026-12-17", time: "21:45" });
     const notes = (r.s.plan as { notes: Array<{ code: string; message: string }> }).notes;
     expect(notes.find((n) => n.code === "timetable-gap")?.message).toContain("Line 995 at the origin or destination: the published timetable has no Thursday service after 2026-12-10");
     expect(r.text).toContain("the published timetable has no Thursday service after 2026-12-10");
+    const c = await thursday("check_journey_disruptions", { from_stop_id: "par_8_99103", to_stop_id: "par_8_99104", date: "2026-12-17", time: "21:45" });
+    expect(c.isError).toBe(false);
+    expect(c.text).toContain("Line 995 at the origin or destination: the published timetable has no Thursday service after 2026-12-10");
   });
 
   it("a line asked for that is published without trips is named as such", async () => {
