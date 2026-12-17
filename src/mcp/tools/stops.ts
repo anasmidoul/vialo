@@ -76,7 +76,7 @@ export function registerStopTools(server: McpServer, ctx: ToolContext): void {
         stop_id: z.string().min(1).max(200),
         window_minutes: z.number().int().min(5).max(240).optional(),
         limit: z.number().int().min(1).max(50).optional().describe("Departures to return (each operator here keeps at least its next one); the summary shows 3 unless set"),
-        line: z.string().min(1).max(20).optional().describe("Only this line, matched exactly (24 is not N24)"),
+        line: z.string().min(1).max(20).optional().describe("Only this line and its lettered variants (C4 also matches C4a, C4b); never another number (24 is not N24 or 240)"),
         towards: z.string().min(1).max(120).optional().describe("Only trips that stop later at this place: a stop id, or part of a stop name (e.g. 'Cornellà')"),
         prefer: z
           .enum(["next", "live"])

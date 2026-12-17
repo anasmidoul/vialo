@@ -24,6 +24,8 @@ export interface BoardPhrases {
   noLive: (line: string | undefined, window: number) => string;
   noDeparture: (line: string | undefined, towards: string | undefined, window: number, timetableNote: boolean) => string;
   lineNotHere: (line: string, linesHere: string) => string;
+  /** A line filter that also lists the line's lettered variants (C4 → C4a, C4b). */
+  lineVariants: (line: string, variants: string) => string;
   noLinesInTimetable: string;
   /** A station listed for its access data only: the operator has no usable timetable here. */
   noTimetable: (operators: string) => string;
@@ -79,6 +81,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   noDeparture: (line, towards, w, note) =>
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
+  lineVariants: (line, v) => `Line ${line} includes its variants here: ${v}.`,
   noLinesInTimetable: "none in the timetable",
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).`,
   walkTo: (list) => `Departures from stops a short walk away: ${list}.`,
@@ -171,6 +174,7 @@ const SPANISH: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
+  lineVariants: (line, v) => `La línea ${line} incluye aquí sus variantes: ${v}.`,
   noLinesInTimetable: "ninguna en el horario",
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que no se pueden mostrar sus salidas (solo información de la estación y sus accesos).`,
   walkTo: (list) => `Salidas desde paradas a poca distancia a pie: ${list}.`,
@@ -253,6 +257,7 @@ const CATALAN: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
+  lineVariants: (line, v) => `La línia ${line} inclou aquí les seves variants: ${v}.`,
   noLinesInTimetable: "cap a l'horari",
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que no es poden mostrar les seves sortides (només informació de l'estació i els seus accessos).`,
   walkTo: (list) => `Sortides des de parades a poca distància a peu: ${list}.`,

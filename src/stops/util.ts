@@ -22,6 +22,30 @@ export function entranceOperator(region: RegionConfig, store: StaticStore, stati
 }
 
 /** GTFS route_type (basic + extended) → mode. */
+/**
+ * A board line filter's match: the line itself, and for a name ending in a digit its lettered variants (C4: C4a,
+ * C4b; R2: R2N, R2S). Never another number: 24 is not N24 or 240.
+ */
+export function lineMatches(want: string, shortName: string | null): boolean {
+  const w = want.trim().toUpperCase();
+  const s = (shortName ?? "").trim().toUpperCase();
+  return s === w || (/\d$/.test(w) && s.startsWith(w) && /^[A-Z]+$/.test(s.slice(w.length)));
+}
+
+/**
+ * The routes a board line filter takes: the line itself, and its lettered variants (lineMatches) run by an agency that
+ * runs the line somewhere in the timetable, so another company's "L4E" is not taken for "L4". When no route is named
+ * exactly the asked line (Madrid has C8a and C8b, no C8), every variant is taken.
+ */
+export function lineFilterOf(store: Pick<StaticStore, "routesByShortName">, want: string): (r: Pick<RouteRow, "shortName" | "agencyId"> | undefined) => boolean {
+  const w = want.trim();
+  const agencies = new Set([...new Set([w, w.toUpperCase()])].flatMap((n) => store.routesByShortName?.(n) ?? []).map((r) => r.agencyId));
+  return (r) => {
+    if (!r || !lineMatches(w, r.shortName)) return false;
+    return (r.shortName ?? "").trim().toUpperCase() === w.toUpperCase() || agencies.size === 0 || agencies.has(r.agencyId);
+  };
+}
+
 export function modeOf(routeType: number): TransitMode {
   const basic: Record<number, TransitMode> = {
     0: "tram", 1: "metro", 2: "rail", 3: "bus", 4: "ferry", 5: "cable-tram", 6: "aerial-lift", 7: "funicular", 11: "trolleybus", 12: "monorail",

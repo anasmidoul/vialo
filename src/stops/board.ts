@@ -13,7 +13,7 @@ import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
 import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
 import { boardPhrases } from "./phrases.js";
-import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
+import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName, lineFilterOf } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
@@ -365,7 +365,7 @@ export async function boardCore(
   );
 
   const end = now + windowMinutes * 60;
-  const wantLine = filter.line?.trim().toUpperCase();
+  const takesLine = filter.line?.trim() ? lineFilterOf(store, filter.line) : null;
   const wantPlace = filter.towards?.trim() ? fold(filter.towards) : null;
   /** The first later stop of the trip that is `towards` (its id, its station's id, or a name containing it). */
   const viaOf = (d: ScheduledDeparture): BoardRow["via"] | null => {
@@ -379,10 +379,15 @@ export async function boardCore(
     }
     return null;
   };
+  // Stop-level predictions carry a line name, no route: the asked name itself, or a variant the filter takes here.
+  const takesArrival = (name: string | null): boolean => {
+    const n = (name ?? "").trim().toUpperCase();
+    return n === filter.line!.trim().toUpperCase() || [...routes.values()].some((r) => (r.shortName ?? "").trim().toUpperCase() === n && takesLine!(r));
+  };
   const rows: Array<BoardRow & { sortKey: number }> = [];
   for (const { d, epoch } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
-    if (wantLine !== undefined && (route?.shortName ?? "").trim().toUpperCase() !== wantLine) continue;
+    if (takesLine && !takesLine(route)) continue;
     const op = operatorOf(region, d.routeId, store) ?? operatorOf(region, d.stopId, store);
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
@@ -467,7 +472,7 @@ export async function boardCore(
     // Stop-level predictions carry no trip: with `towards` only lines that go there per the timetable are kept.
     liveArrivals: [...operators.values()]
       .flatMap((o) => o.liveArrivals)
-      .filter((a) => (wantLine === undefined || (a.routeShortName ?? "").trim().toUpperCase() === wantLine) && (wantPlace === null || listedLines.has(`${a.operatorId}|${a.routeShortName}`))),
+      .filter((a) => (takesLine === null || takesArrival(a.routeShortName)) && (wantPlace === null || listedLines.has(`${a.operatorId}|${a.routeShortName}`))),
     operators,
     routes,
   };
@@ -680,13 +685,19 @@ export function boardSummary(
       }
       return [...by].map(([k, v]) => `${k} ${[...v].join(", ")}`).join("; ");
     };
-    const serves = f.line ? [...core.routes.values()].some((r) => (r.shortName ?? "").trim().toUpperCase() === f.line!.trim().toUpperCase()) : true;
+    const serves = f.line ? [...core.routes.values()].some(lineFilterOf(deps.store, f.line)) : true;
     head.push(
       !serves
         ? P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable)
         : P.noDeparture(f.line, f.towards, opts.windowMinutes ?? 60, notes.length > 0),
     );
   }
+  // A line filter that also took the line's lettered variants (C4 → C4a, C4b) says so.
+  const asked = opts.filter?.line?.trim();
+  const variants = asked
+    ? [...new Set([...core.routes.values()].filter((r) => lineFilterOf(deps.store, asked)(r) && r.shortName!.trim().toUpperCase() !== asked.toUpperCase()).map((r) => r.shortName!.trim()))].sort()
+    : [];
+  if (variants.length) head.unshift(P.lineVariants(asked!, variants.join(", ")));
   // Departures after the ones printed (earlier ones are counted in their own line, cancellations in theirs).
   const more = lead ? items.length - 1 - items.indexOf(lead) - rest.filter((i) => i.epoch >= lead.epoch).length : items.length - shown.length;
   const answer: string[] =
