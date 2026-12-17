@@ -691,3 +691,77 @@ Then call the tools from any MCP client. The calls behind each finding:
 | Fares | `fare_quote {"from_stop_id":"REN_18000","to_stop_id":"REN_70103"}` |
 
 Live answers depend on the moment, and CRTM findings depend on the file version. Rerunning later may legitimately give different results. Record the date, time and store version with every result.
+
+## 11. Status on 2026-12-17, after the implementation round
+
+This updates section 10 and leaves the audit above as it was measured. Main is at `217f435`.
+
+**Merged:**
+- #36: timetable repairs, T4 and T5 (decision M6);
+- #38: lines without trips and weekday gaps, T2 and T3;
+- #39: Metro named as excluded from journeys, T1;
+- #40: town coverage, U4;
+- earlier, #13 (region), #29 (Renfe snapshot hold) and #31 (this audit).
+
+**Open, not merged:**
+- #41: Metro republication watch, with the exact integration steps;
+- #42: timetable-horizon warnings, with a quieter notification policy;
+- #43: external steps;
+- #44: line families, T8 (it changes Catalonia, so it needs a separate decision);
+- #46: alerts in journeys, T9;
+- #47: board wording, T7 and T10;
+- #48: town names prepared, not wired.
+
+**Level 1 checklist (Madrid supported):**
+
+- [x] Every openly published Renfe, EMT and CRTM timetable is ingested.
+- [x] Boards, `nearby` and `service_alerts` name operators without data.
+- [x] Live data appears only where verified, with its age.
+- [x] Journeys name excluded operators: T1, #39.
+- [x] Routes published without trips are detected and named: T2, #38.
+- [x] Per-route calendar gaps are detected and stated: T3, #38.
+- [x] Implausible times are kept out of journeys: T4, #36. Cercedilla → Atocha by stop id on the Preview on
+  2026-12-17: no remaining 0- or 4-minute hop; the 671 leg Villalba → Moncloa takes 25 min.
+- [x] Near-duplicate departures are removed: T5, #36.
+- [ ] Replacement services are shown as what they are: T7, **#47 open**.
+- [ ] The timetable horizon is kept ahead of expiry: B11. Production refreshes daily, but the Madrid Preview is
+  rebuilt only on a push. Renfe's file ends 2027-01-15, so the Preview needs a rebuild after Renfe publishes its next
+  file and before 2027-01-07. #42 adds horizon warnings to the monitor.
+
+**Level 2 checklist (complete with open data):**
+
+- [ ] Level 1: two items above.
+- [ ] EMT live arrivals: M1, the maintainer's registration (steps in #43).
+- [ ] EMT Fuenlabrada: M2, NAP account or written licence (steps in #43).
+- [ ] Fares from the official tables: M3, policy decision and the 2027 order (steps in #43).
+- [ ] Stop search by town: T6. The join is prepared in #48 and gives a town to 99.0% of bus stops. Wiring waits for
+  the INE licence check.
+- [ ] Alerts in journeys: T9, **#46 open**. It warns and never removes a leg.
+- [ ] Line families: T8, **#44 draft**, Catalonia decision.
+- [ ] The Metro timetable, once CRTM republishes it: B1. Watched by `npm run check:madrid-sources` (#41); still not
+  published on 2026-12-17.
+
+**The user's completion criteria, as of 2026-12-17:**
+
+| Criterion | Status |
+|---|---|
+| Every relevant operator and network inventoried | Done (section 2). |
+| Available official timetables integrated and validated | Done for Renfe, EMT, CRTM interurban, urban and Metro Ligero. Metro: none published (B1). Fuenlabrada: licence (M2). |
+| Missing or unavailable networks disclosed in MCP responses | Done: boards, `nearby`, journeys (#39) and `coverage_report`. |
+| Timetable anomalies and duplicates handled | Done: #36 and #38. |
+| Stop and municipality coverage audited | Done (U4, #40): 174 of 179 municipalities have a timetabled stop, and the 5 without one are named. |
+| Journeys across available networks valid | Yes on the benchmark pairs and the Preview checks: no answer rides a removed hop. Alerts in journeys are pending in #46. |
+| Real-time capabilities and limits reported accurately | Yes: Renfe live; EMT alerts live; everything else timetable-only and labelled so. |
+| All Madrid golden tests pass; Catalonia unchanged | Yes: main 831/831, and 0 of 338 Catalonia maintainer tests differ on main, #46 and #47. |
+| Preview: CPU, memory, build time, freshness | Yes. Build 5 min; peak RSS 670 MB. Warm `plan_journey` 0.9 s CPU at about 490 MB (2026-12-17 12:15 UTC). Madrid store rebuilt 2026-12-17; every feed valid, Renfe to 2027-01-15. |
+
+**Honest status today:** Madrid is supported for everything that is officially open today:
+- Cercanías are live;
+- EMT, CRTM buses and Metro Ligero are timetable-only, with the feeds' defects contained and stated.
+
+It is not complete:
+- Metro de Madrid has no published timetable;
+- fares, EMT live arrivals and Fuenlabrada wait on the maintainer's decisions (M1–M3);
+- two Level 1 items wait on open PRs (#47) and a Preview rebuild (B11).
+
+Production does not serve Madrid.

@@ -422,13 +422,24 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 ## Journey planner performance
 
 `scripts/planner-bench-madrid.ts` runs the same method as the Catalonia bench (10 O/D pairs × 2 departures, full
-store, Apple M1). On 2026-12-16 it measured:
+store, Apple M1). Re-run on 2026-12-17 after the timetable repairs (main `217f435`, store `e6dc1afff485`), against the
+code and store from before them (`bf2d1bb`, store `4267dc3de47f`), same machine, one after the other:
 
-- median 179 ms, p95 220 ms, peak RSS 364 MB, 20/20 queries with a journey;
-- Catalonia's recorded baseline is median 250 ms, p95 289 ms, peak RSS 364 MB (2026-12-12).
+| | before repairs | after repairs |
+|---|---|---|
+| median / p95 latency | 175 / 197 ms | 164 / 179 ms |
+| median CPU per query | 180 ms | 165 ms |
+| median connections scanned | 1,705,093 | 1,449,242 |
+| peak RSS | 374 MB | 353 MB |
+| queries with a journey | 20 / 20 | 20 / 20 |
 
-Madrid fetches more connections per window (344k against 272k at 08:00), but its median query is faster. Details are in
-`docs/perf-baselines.md`, section "Journey planner — Madrid".
+17 of the 20 best journeys are identical. The other 3 changed because they rode a hop the repairs removed:
+- Pozuelo → Moncloa at 18:30 used bus 662 over three stops in 0 min;
+- Villalba → Nuevos Ministerios used bus 671 reaching Moncloa 4 min after leaving the Villalba area, at 08:00 and at 18:30.
+
+The new answers take 7–9 min longer, or keep the same time with one more transfer, and ride no such hop. Catalonia's
+bench on the same day (store `7ec1feb737c0`): median 262 ms, p95 319 ms, peak RSS 370 MB, 20/20; its code is
+unchanged. Details are in `docs/perf-baselines.md`, section "Journey planner — Madrid".
 
 ## Renfe snapshots without Madrid trips
 
