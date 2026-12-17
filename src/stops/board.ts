@@ -586,7 +586,8 @@ export function boardSummary(
   const items: Item[] = [];
   for (const r of core.rows) {
     if (r.reasonCode === "live-listed-separately") continue; // its stop-level live prediction is listed instead
-    const line = `${lineName(tag(r.operatorId, r.routeId), r.routeShortName ?? r.routeId)}${r.destination ? ` → ${r.destination}` : ""}`.trim();
+    const bus = r.mode === "bus" && deps.region.operators.some((o) => o.id === r.operatorId && o.labelBusRoutes) ? P.busRoute : "";
+    const line = `${lineName(tag(r.operatorId, r.routeId), r.routeShortName ?? r.routeId)}${bus}${r.destination ? ` → ${r.destination}` : ""}`.trim();
     // The place asked for, with the time there; just the time when it is the destination itself.
     const via = r.via ? (r.via.name === r.destination ? P.there(r.via.scheduledLocal) : P.via(r.via.name, r.via.scheduledLocal)) : "";
     const canceled = r.status === "canceled" || r.status === "canceled-at-this-stop";
@@ -682,7 +683,10 @@ export function boardSummary(
   ];
 
   const head: string[] = [];
-  if (shown.length === 0 && !(opts.noTimetableOperators?.length && core.routes.size === 0)) {
+  if (shown.length === 0 && core.routes.size === 0 && opts.walkTo?.length && !opts.noTimetableOperators?.length) {
+    // Not "no departure": this id has no line at all, and the departures are under the stops listed above.
+    head.push(P.noOwnLines);
+  } else if (shown.length === 0 && !(opts.noTimetableOperators?.length && core.routes.size === 0)) {
     const f = opts.filter ?? {};
     const linesHere = (): string => {
       const by = new Map<string, Set<string>>();
