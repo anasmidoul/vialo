@@ -42,6 +42,13 @@ export interface StaticFeedConfig {
   includeRouteIdPattern: string | null;
   /** Drop all trips/routes of these (as-ingested, i.e. prefixed) agency ids; their stops are kept. */
   excludeAgencyIds: string[];
+  /**
+   * Trips calling at a stop whose stops.txt stop_timezone is one of these are not loaded, nor are the stops only they
+   * use: their times are local to another time zone than the region's, and Vialo reads every time in the region's
+   * (e.g. ALSA's Canary Islands lines, Atlantic/Canary, in a Europe/Madrid region). Counted in tripsFiltered, with a
+   * warning. Absent: every trip is loaded.
+   */
+  excludeStopTimezones?: string[];
   /** Ingest GTFS-Fares v2 tables from this feed. */
   hasFares: boolean;
   /** Human-readable reason for include/exclude rules (surfaced in coverage reports). */

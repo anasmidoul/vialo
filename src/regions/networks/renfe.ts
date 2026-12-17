@@ -23,7 +23,7 @@ const NAP_DOWNLOAD = "https://nap.transportes.gob.es/api/Fichero/download/";
 /** NAP API v2 needs this header on every call, downloads included (verified: 401 without it, 2026-12-16). */
 const NAP_AUTH = { kind: "header" as const, header: "ApiKey", envVar: "NAP_API_KEY" };
 
-function napFeed(id: string, fileId: number, description: string, idPrefix: string, localEnv: string): StaticFeedConfig {
+function napFeed(id: string, fileId: number, description: string, idPrefix: string, localEnv: string, extra: Partial<StaticFeedConfig> = {}): StaticFeedConfig {
   return {
     id,
     description,
@@ -40,6 +40,7 @@ function napFeed(id: string, fileId: number, description: string, idPrefix: stri
     optional: true,
     skipIfExpired: true,
     nationalLayer: true,
+    ...extra,
   };
 }
 
@@ -192,10 +193,17 @@ export const renfeNetwork: NetworkModule = {
       // In the national layer too: a long trip's first or last leg is often a Cercanías train (and twins must meet).
       nationalLayer: true,
     },
-    // trip_short_name is not read as a train number for either: not verified for OUIGO (its current NAP file
-    // needs a key; docs/operators/ouigo-alsa.md), not documented as one for ALSA.
+    // trip_short_name is not read as a train number for either (docs/operators/ouigo-alsa.md, checked on the NAP files
+    // of 2026-12-17): OUIGO's reads "TGV 6477", one number per train and day, but nothing in the file shows it is the
+    // number riders see; ALSA's is empty. OUIGO's file ended on 2026-12-12, so skipIfExpired leaves it out until renewed.
     napFeed("ouigo", 1766, "OUIGO España GTFS (NAP file 1766) — needs NAP_API_KEY", "OUIGO_", "TRANSIT_MCP_OUIGO_GTFS_PATH"),
-    napFeed("alsa", 1133, "ALSA coach GTFS (NAP file 1133) — needs NAP_API_KEY", "ALSA_", "TRANSIT_MCP_ALSA_GTFS_PATH"),
+    napFeed("alsa", 1133, "ALSA coach GTFS (NAP file 1133) — needs NAP_API_KEY", "ALSA_", "TRANSIT_MCP_ALSA_GTFS_PATH", {
+      // 29 Fuerteventura lines (681 trips) run on Canary time, outside the region's box and time zone.
+      excludeStopTimezones: ["Atlantic/Canary"],
+      // Not national: a coach is read where it calls (an area, or "elsewhere"); in the national layer it would add
+      // every ALSA service to every long search (measured in docs/operators/ouigo-alsa.md).
+      nationalLayer: false,
+    }),
   ],
 
   placeCatalogue: {
@@ -338,7 +346,8 @@ export const renfeNetwork: NetworkModule = {
 
   coverageNotes: [
     "iryo: not covered. iryo trains are not in Vialo's timetables, journeys or live data: iryo publishes no official open timetable or live feed (none on the National Access Point or datos.gob.es, checked 2026-12-16; an unofficial community GTFS exists and is not used).",
-    "OUIGO (NAP file 1766) and ALSA (NAP file 1133): timetables only, and only when the server has NAP_API_KEY (both National Access Point downloads need it); without it neither is loaded and no OUIGO train or ALSA coach is answered. Never live: neither publishes open live departures, delays, cancellations, vehicle positions or alerts.",
+    "OUIGO (NAP file 1766) and ALSA (NAP file 1133): timetables only, and only when the server has NAP_API_KEY (both National Access Point downloads need it); without it neither is loaded and no OUIGO train or ALSA coach is answered. An expired file is not loaded either (coverage_report then lists it as NOT loaded, expired). ALSA's Canary Islands lines are left out (another time zone). Never live: neither publishes open live departures, delays, cancellations, vehicle positions or alerts.",
+    "ALSA publishes stops where a coach only sets down or only picks up passengers; Vialo does not apply these restrictions yet, so a plan or board may show an ALSA coach at a stop where it cannot be boarded or left.",
     "Ex-FEVE lines outside the Renfe AV/LD/MD and Cercanías files (e.g. Bilbao–Santander) are not covered: their NAP file needs a key and its last public copy had expired.",
   ],
   fareUnavailable: {
@@ -387,10 +396,11 @@ export const renfeNetwork: NetworkModule = {
     positionStaleAfterSeconds: 300,
     finishedGraceSeconds: 1800,
     disclaimer:
+      "Renfe trains only: OUIGO and iryo trains are not covered (neither publishes open live data, and OUIGO's timetable does not confirm its train numbers). " +
       "Timetable and live running data only: seats, availability and prices are not published openly, so nothing here says a train can be booked or what it costs.",
     disclaimerByLanguage: {
-      es: "Solo horarios y datos de circulación: plazas, disponibilidad y precios no se publican en abierto, así que nada de esto indica que un tren se pueda reservar ni cuánto cuesta.",
-      ca: "Només horaris i dades de circulació: places, disponibilitat i preus no es publiquen en obert, així que res d'això indica que un tren es pugui reservar ni quant costa.",
+      es: "Solo trenes de Renfe: los de OUIGO e iryo no están incluidos (ninguno publica datos abiertos en tiempo real y el horario de OUIGO no confirma sus números de tren). Solo horarios y datos de circulación: plazas, disponibilidad y precios no se publican en abierto, así que nada de esto indica que un tren se pueda reservar ni cuánto cuesta.",
+      ca: "Només trens de Renfe: els d'OUIGO i iryo no hi són (cap dels dos publica dades obertes en temps real i l'horari d'OUIGO no en confirma els números de tren). Només horaris i dades de circulació: places, disponibilitat i preus no es publiquen en obert, així que res d'això indica que un tren es pugui reservar ni quant costa.",
     },
   },
 
@@ -399,6 +409,10 @@ export const renfeNetwork: NetworkModule = {
     {
       text: "Timetable data, not a booking: seat availability and prices are not known (no official open data). Check with the operator before travelling.",
       operatorIds: ["renfe-ld", "ouigo", "alsa"],
+    },
+    {
+      text: "ALSA: some stops are set-down or pick-up only, and Vialo does not apply these restrictions yet. Check with ALSA that you can board and leave the coach where this plan says.",
+      operatorIds: ["alsa"],
     },
   ],
 
