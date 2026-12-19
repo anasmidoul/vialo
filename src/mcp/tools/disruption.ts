@@ -96,7 +96,7 @@ export function registerDisruptionTools(server: McpServer, ctx: AppContext): voi
       annotations: { readOnlyHint: true, openWorldHint: true },
       description:
         "On-demand check (no monitoring): applies current operator real-time data and alerts to a journey — either an itinerary previously returned by plan_journey " +
-        "(pass plan.alternatives[i].itinerary unchanged) or origin/destination/time — reports per-leg live status, endangered or missed connections, relevant alerts, " +
+        "(pass plan.alternatives[i].itinerary unchanged) or origin/destination/time, planned exactly as plan_journey plans it with live data — reports per-leg live status, endangered or missed connections, relevant alerts, " +
         "and when affected recomputes the journey and compares the best alternative on time AND fare. Legs without live data are reported as unverified, never as fine. " +
         "Coordinates inside a supplied itinerary are only reused with location_consent=true; otherwise the journey's first/last stops are used.",
       inputSchema: {

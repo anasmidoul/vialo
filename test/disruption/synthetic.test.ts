@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { serviceTimeToEpoch } from "../../src/core/time.js";
 import { ALERT_DESCRIPTION_MAX_CHARS, alertText, checkJourney, quoteDescription, SIGNIFICANT_DELAY_SECONDS, type CheckDeps } from "../../src/disruption/check.js";
+import { planAndCompare } from "../../src/journey/compare.js";
 import { CsaPlanner } from "../../src/journey/csa.js";
 import type { TransitLeg } from "../../src/journey/types.js";
 import type { OverlayInput } from "../../src/realtime/overlay.js";
@@ -77,17 +78,50 @@ function deps(
 }
 const journey = { from: { kind: "stop" as const, stopId: "SR_A" }, to: { kind: "stop" as const, stopId: "SR_B" }, date: DATE, departSeconds: hm("08:00") };
 const trips = (legs: Array<{ mode: string }>) => legs.filter((l): l is TransitLeg => l.mode === "transit").map((l) => l.tripId);
+// The journey a rider chose earlier from the timetable (no live data), checked as an itinerary. A from/to check plans
+// live (as plan_journey does), so it would steer around the disruption these tests put on the timetable's choice.
+const chosen = async (j: typeof journey, d: CheckDeps) => {
+  const p = await planAndCompare(j, d);
+  return { itinerary: p.alternatives[p.recommended!]!.itinerary };
+};
+const checkChosen = async (d: CheckDeps, j = journey) => checkJourney(await chosen(j, d), d);
 
 describe("checkJourney (synthetic)", () => {
   it("re-plan picks the alternative on FARE and the explanation says so; the window is fetched once", async () => {
     const store = network();
-    const r = await checkJourney(journey, deps(store, [{ tripId: "SR_SLOW", canceled: true }]));
+    const d = deps(store, [{ tripId: "SR_SLOW", canceled: true }]);
+    const planned = await chosen(journey, d);
+    const before = store.windowCalls.length;
+    const r = await checkJourney(planned, d);
     expect(trips(r.original.legs)).toEqual(["SR_SLOW"]);
     expect(r.status).toBe("disrupted");
     expect(trips(r.alternative!.itinerary.legs)).toEqual(["SR_SLOW2"]);
     expect(r.explanation).toContain("Why this alternative: It is 4 min slower than the fastest option but costs €1.00 instead of €3.00 with Synthetic single.");
     expect(r.explanation).toContain("Fare: same as the original (€1.00 with Synthetic single), no extra cost.");
-    // Item 13: the initial plan and the re-plan share one connection window.
+    // Item 13: the check reads one connection window (the from/to tests below cover plan + re-plan sharing it).
+    expect(store.windowCalls.length - before).toBe(1);
+  });
+
+  it("from/to: plans with the live overlay like plan_journey, so a cancelled timetable choice is never the checked journey; one window read", async () => {
+    const store = network();
+    const d = deps(store, [{ tripId: "SR_SLOW", canceled: true }]);
+    const live = await planAndCompare({ ...journey, overlay: await d.realtime.buildOverlay(), applyRealtime: true }, { ...d, store: network() });
+    const r = await checkJourney(journey, d);
+    expect(trips(r.original.legs)).toEqual(trips(live.alternatives[live.recommended!]!.itinerary.legs));
+    expect(trips(r.original.legs)).not.toEqual(["SR_SLOW"]);
+    expect(r.status).not.toBe("disrupted");
+    expect(r.explanation).toContain("Checked journey: the one plan_journey recommends");
+    expect(store.windowCalls).toHaveLength(1);
+  });
+
+  it("from/to planned for now and at risk: the re-plan from the origin reuses that live plan (no second search)", async () => {
+    const store = network();
+    // 6 min late, every trip of the network: the planned journey stays the best and is at-risk.
+    const late = ["SR_SLOW", "SR_SLOW2", "SR_FAST"].map((tripId) => ({ tripId, delays: [10, 20].map((stopSequence) => ({ stopSequence, arrivalDelay: 360, departureDelay: 360 })) }));
+    const r = await checkJourney(journey, deps(store, late));
+    expect(r.status).toBe("at-risk");
+    expect(trips(r.alternative!.itinerary.legs)).toEqual(trips(r.original.legs));
+    expect(r.explanation).toContain("Best option with the live data available is still the planned journey");
     expect(store.windowCalls).toHaveLength(1);
   });
 
@@ -190,11 +224,11 @@ describe("checkJourney (synthetic) — review cycle 2", () => {
 
   it("#8 the time comparison says it relies on estimates only when it does", async () => {
     const late = (seqs: number[]) => [{ tripId: "SR_SLOW", delays: seqs.map((stopSequence) => ({ stopSequence, arrivalDelay: 360, departureDelay: 360 })) }];
-    const est = await checkJourney(journey, deps(network(), late([10])));
+    const est = await checkChosen(deps(network(), late([10])));
     expect(est.status).toBe("at-risk");
     expect(est.explanation).toMatch(/later than staying on the delayed journey|earlier than staying on the delayed journey/);
     expect(est.explanation).toContain("These time differences rely on estimated live times");
-    const exact = await checkJourney(journey, deps(network(), late([10, 20])));
+    const exact = await checkChosen(deps(network(), late([10, 20])));
     expect(exact.explanation).toMatch(/than staying on the delayed journey/);
     expect(exact.explanation).not.toContain("rely on estimated live times");
   });
@@ -202,13 +236,13 @@ describe("checkJourney (synthetic) — review cycle 2", () => {
   it("SIGNIFICANT_DELAY_SECONDS boundary (SYNTHETIC delays): 299 s is reported but not at-risk; 300 s is at-risk and re-planned", async () => {
     expect(SIGNIFICANT_DELAY_SECONDS).toBe(300);
     const late = (s: number) => [{ tripId: "SR_SLOW", delays: [10, 20].map((stopSequence) => ({ stopSequence, arrivalDelay: s, departureDelay: s })) }];
-    const under = await checkJourney(journey, deps(network(), late(299)));
+    const under = await checkChosen(deps(network(), late(299)));
     expect(under.assessment.legs.map((l) => [l.status, l.arrivalDelaySeconds])).toEqual([["delayed", 299]]);
     expect(under.status).toBe("no-disruption-found");
     expect(under.replannedFrom).toBeNull();
     expect(under.alternative).toBeNull();
     expect(under.explanation).toContain("(delayed;");
-    const at = await checkJourney(journey, deps(network(), late(300)));
+    const at = await checkChosen(deps(network(), late(300)));
     expect(at.assessment.legs.map((l) => [l.status, l.arrivalDelaySeconds])).toEqual([["delayed", 300]]);
     expect(at.status).toBe("at-risk");
     expect(at.replannedFrom).not.toBeNull();
@@ -244,7 +278,8 @@ describe("checkJourney (synthetic) — review cycle 2", () => {
 
   it("M1 (review): an alternative chosen without alerts says so and says which of its times are scheduled", async () => {
     const a = snap<RtAlert>("alerts", "live", [alert({ effect: "OTHER_EFFECT", header: { en: "SYNTHETIC: notice" } })]);
-    const r = await checkJourney(journey, deps(network(), [{ tripId: "SR_SLOW", canceled: true }], { alerts: a }));
+    const d = deps(network(), [{ tripId: "SR_SLOW", canceled: true }], { alerts: a });
+    const r = await checkChosen(d);
     expect(r.status).toBe("disrupted");
     expect(trips(r.alternative!.itinerary.legs)).not.toEqual(["SR_SLOW"]);
     expect(r.explanation).toMatch(/Alternative: .*\((no leg of it has live data, so its times are SCHEDULED \(timetable\), not current conditions|\d\/\d legs have live data; the other legs' times are scheduled|every leg has live data)\)\./);
@@ -279,7 +314,7 @@ describe("checkJourney (synthetic) — review cycle 2", () => {
   it("#4 a region without fare data still checks and re-plans; fares are reported unknown", async () => {
     // Without fares the ranking is by time: the planned journey is SR_FAST.
     const d = { ...deps(network(), [{ tripId: "SR_FAST", canceled: true }]), fareEngine: null };
-    const r = await checkJourney(journey, d);
+    const r = await checkChosen(d);
     expect(trips(r.original.legs)).toEqual(["SR_FAST"]);
     expect(r.status).toBe("disrupted");
     expect(r.alternative!.fare).toMatchObject({ status: "unknown", reason: "region has no fare data", reference: null });
@@ -490,7 +525,8 @@ describe("checkJourney (synthetic) — DST: 'now' in SERVICE seconds (review cyc
 
   it("spring forward (2027-03-28, 00:30 CET wall clock) re-plans from service time 01:30", async () => {
     const store = dstNet("20270328", ["01:40", "02:00"], ["01:50", "02:10"]);
-    const r = await checkJourney({ ...journey, date: "20270328", departSeconds: hm("01:30") }, at(store, "20270328", Date.UTC(2027, 2, 27, 23, 30)));
+    const d = at(store, "20270328", Date.UTC(2027, 2, 27, 23, 30));
+    const r = await checkChosen(d, { ...journey, date: "20270328", departSeconds: hm("01:30") });
     expect(r.status).toBe("disrupted");
     expect(r.replannedFrom).toMatchObject({ date: "20270328", departSeconds: hm("01:30") });
     expect(trips(r.alternative!.itinerary.legs)).toEqual(["SR_Y"]);
@@ -498,7 +534,8 @@ describe("checkJourney (synthetic) — DST: 'now' in SERVICE seconds (review cyc
 
   it("fall back (2027-10-31, 00:30 CEST wall clock) is still the previous service day, at 24:30", async () => {
     const store = dstNet("20271030", ["24:40", "25:00"], ["24:50", "25:10"]);
-    const r = await checkJourney({ ...journey, date: "20271030", departSeconds: hm("24:30") }, at(store, "20271030", Date.UTC(2027, 9, 30, 22, 30)));
+    const d = at(store, "20271030", Date.UTC(2027, 9, 30, 22, 30));
+    const r = await checkChosen(d, { ...journey, date: "20271030", departSeconds: hm("24:30") });
     expect(r.status).toBe("disrupted");
     expect(r.replannedFrom).toMatchObject({ date: "20271030", departSeconds: hm("24:30") });
     expect(trips(r.alternative!.itinerary.legs)).toEqual(["SR_Y"]);
@@ -608,8 +645,9 @@ describe("L14 (review): an operator only the alternative uses gets the same 'ale
       .trip("SB_ALT", route, [["SR_A", "08:15", "08:15"], ["SR_B", "08:40"]])
       .build();
   const run = async (route: string) => {
-    const d = deps(withBus(route), [{ tripId: "SR_SLOW", canceled: true }]);
-    return checkJourney(journey, { ...d, region: { ...TEST_REGION, realtimeFeeds: busFeeds } as unknown as CheckDeps["region"], fareEngine: stubFareEngine({ SR_CHEAP: 100, [route]: 100 }) });
+    const d0 = deps(withBus(route), [{ tripId: "SR_SLOW", canceled: true }]);
+    const d = { ...d0, region: { ...TEST_REGION, realtimeFeeds: busFeeds } as unknown as CheckDeps["region"], fareEngine: stubFareEngine({ SR_CHEAP: 100, [route]: 100 }) };
+    return checkChosen(d);
   };
   const caveat = /Alerts could not be checked for synthetic-bus: none of its alert feeds covers the alternative's legs\./;
 

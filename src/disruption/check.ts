@@ -3,7 +3,8 @@
  * worker later). Plain JSON data in and out.
  *
  *  1. Journey: a previously planned Itinerary (JSON round-tripped is fine) or {from, to, date,
- *     departSeconds}, which is planned first (scheduled) and its recommended alternative checked.
+ *     departSeconds}, which is planned exactly as plan_journey plans it (with the same live overlay) and its
+ *     recommended alternative checked, so both tools reason from the same live journey.
  *  2. Live inputs: one overlay from the TripUpdates of EVERY region operator with a trip feed (so a
  *     re-planned alternative on another operator is live-checked too), plus the Alerts of every
  *     operator on the journey and on the alternative. Each input is reported with provenance and
@@ -191,7 +192,10 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   const memo = windowMemo(deps.store);
   const planDeps = { ...deps, fetchConnections: memo.fetch };
 
+  // --- trip updates: one overlay over every region operator with a trip feed, also used to plan a from/to journey
+  const overlay = await deps.realtime.buildOverlay();
   let original: Itinerary;
+  let planned: Awaited<ReturnType<typeof planAndCompare>> | null = null;
   if ("itinerary" in input) {
     original = input.itinerary;
   } else {
@@ -201,7 +205,7 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
       const w = deps.region.planner.searchWindowSeconds;
       memo.prefetch(input.date, Math.min(input.departSeconds, local.seconds - REALTIME_LOOKBACK_SECONDS), Math.max(input.departSeconds, local.seconds) + w);
     }
-    const planned = await planAndCompare(input, planDeps);
+    planned = await planAndCompare({ ...input, overlay, applyRealtime: true }, planDeps);
     const best = planned.recommended !== null ? planned.alternatives[planned.recommended] : undefined;
     if (!best) {
       const expired = planned.notes.some((n) => n.code === "no-connection-timetable-expired");
@@ -214,8 +218,6 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   const operators = opsOf(original);
   const experimental = operators.length > 1;
 
-  // --- trip updates: one overlay over every region operator with a trip feed
-  const overlay = await deps.realtime.buildOverlay();
   const provenance: RtInputProvenance[] = overlayInputs(overlay).map((i) => ({ kind: "trip-updates" as const, ...i }));
   for (const op of operators) {
     if (!provenance.some((p) => p.operatorId === op)) provenance.push(provOf(op, "trip-updates", await deps.realtime.tripUpdates(op)));
@@ -461,7 +463,10 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
           ` ${REPLAN_IGNORES_ALERTS}`,
       };
       if (notes.length) lines.push(`Re-plan: ${notes.join("; ")}.`);
-      const res = await planAndCompare({ from: place, to, date: local.date, departSeconds: local.seconds, overlay, applyRealtime: true }, planDeps);
+      // A from/to journey not yet started and planned for now (within a minute) was already planned live from its origin
+      // with this overlay: the same request again would return the same plan, so it is reused.
+      const samePlan = planned !== null && atStart && !("itinerary" in input) && input.date === local.date && Math.abs(input.departSeconds - local.seconds) <= 60;
+      const res = samePlan ? planned! : await planAndCompare({ from: place, to, date: local.date, departSeconds: local.seconds, overlay, applyRealtime: true }, planDeps);
       alternative = res.recommended !== null ? res.alternatives[res.recommended]! : null;
       if (!alternative) {
         lines.push(`No alternative found with the live data available: ${res.notes.map((n) => n.message).join(" ")}`);
@@ -596,6 +601,9 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
     for (const a of alerts) lines.push(alertLine(a));
   }
   if (experimental) lines.push("This journey combines several operators: cross-operator stitching is experimental.");
+  if (!("itinerary" in input)) {
+    lines.push("Checked journey: the one plan_journey recommends for this origin, destination and time with the same live data. To check a journey already chosen, pass its itinerary.");
+  }
   const journeyDate = "itinerary" in input ? (rides(original)[0]?.serviceDate ?? local.date) : input.date;
   for (const d of [...new Set([journeyDate, ...(replannedFrom ? [replannedFrom.date] : [])])]) {
     const expired = describeExpired(relevantExpired(deps.expiredTimetables?.(d) ?? [], rides(original)), d);

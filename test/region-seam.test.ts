@@ -199,8 +199,9 @@ describe("region seam: a new region is configuration only", () => {
     expect(busLeg.realtime).toMatchObject({ status: "scheduled-only", reason: "operator-has-no-trip-feed" });
   });
 
-  it("check_journey_disruptions: the stub delay breaks the metro→bus transfer", async () => {
-    const chk = await call("check_journey_disruptions", { from_stop_id: "CEN1", to_stop_id: "BCH", date: "2027-03-15", time: "08:10" });
+  it("check_journey_disruptions: the stub delay breaks the metro→bus transfer of the timetable's journey", async () => {
+    const timetable = await call("plan_journey", { from_stop_id: "CEN1", to_stop_id: "BCH", date: "2027-03-15", time: "08:10", apply_realtime: false });
+    const chk = await call("check_journey_disruptions", { itinerary: timetable.s.plan.alternatives[timetable.s.plan.recommended].itinerary });
     expect(chk.isError).toBe(false);
     expect(chk.s.report.status).toBe("disrupted");
     expect(chk.text).toContain("Demo Metro GTFS-RT (synthetic)");

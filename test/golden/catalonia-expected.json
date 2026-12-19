@@ -99,6 +99,18 @@
     },
     "nearby:sants": {
       "reason": "GTFS pickup_type: the R16 regional REG_1813012026-12-13 (19:09 at Barcelona Sants, stop_sequence 12) has pickup_type 1 there (set-down only towards Estació de França), so it is no longer listed as a departure; the next boardable regionals move up"
+    },
+    "disrupt:ROD_71801>ROD_79300": {
+      "reason": "check_journey_disruptions with from/to plans the journey as plan_journey does, with the same live overlay (legs carry the live-data reason and detail plan_journey gives instead of realtime-not-applied), and says so: \"Checked journey: the one plan_journey recommends for this origin, destination and time with the same live data. To check a journey already chosen, pass its itinerary.\" (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "disrupt:ROD_71801>ROD_71701": {
+      "reason": "check_journey_disruptions with from/to plans the journey as plan_journey does, with the same live overlay (legs carry the live-data reason and detail plan_journey gives instead of realtime-not-applied), and says so: \"Checked journey: the one plan_journey recommends for this origin, destination and time with the same live data. To check a journey already chosen, pass its itinerary.\" (cross-tool consistency)",
+      "ifChanged": true
+    },
+    "disrupt:ROD_79500>ROD_71500": {
+      "reason": "check_journey_disruptions with from/to plans the journey as plan_journey does, with the same live overlay (legs carry the live-data reason and detail plan_journey gives instead of realtime-not-applied), and says so: \"Checked journey: the one plan_journey recommends for this origin, destination and time with the same live data. To check a journey already chosen, pass its itinerary.\" (cross-tool consistency)",
+      "ifChanged": true
     }
   }
 }
