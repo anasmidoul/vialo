@@ -324,10 +324,11 @@ export function groupLines(region: RegionConfig, lines: LineAtStop[], unowned: R
   const out: LineAtStop[] = [];
   const groups = new Map<string, LineAtStop>();
   const byName = new Map<string, LineAtStop[]>();
-  const absorb = (g: LineAtStop, l: LineAtStop) => {
+  // An unowned copy adds its route id and destinations; the line keeps its operator's name and colour.
+  const absorb = (g: LineAtStop, l: LineAtStop, own = true) => {
     g.routeIds!.push(l.routeId);
-    if (g.longName !== l.longName) g.longName = null;
-    if (g.color !== l.color) g.color = null;
+    if (own && g.longName !== l.longName) g.longName = null;
+    if (own && g.color !== l.color) g.color = null;
     for (const d of l.directions) {
       const same = g.directions.find((x) => x.directionId === d.directionId);
       if (!same) g.directions.push({ ...d, destinations: [...d.destinations] });
@@ -355,7 +356,7 @@ export function groupLines(region: RegionConfig, lines: LineAtStop[], unowned: R
   return out.filter((l) => {
     const into = unowned.has(l.routeId) ? byName.get(`${l.routeType}|${l.shortName}`) : undefined;
     if (into?.length !== 1) return true;
-    absorb(into[0]!, l);
+    absorb(into[0]!, l, false);
     return false;
   });
 }

@@ -63,14 +63,16 @@ describe("lines_at_stop: a route no operator owns joins the grouped line of the 
     const out = groupLines(
       flagged,
       [
-        line("REG_R13", "rod", "R13", [{ directionId: null, destinations: ["Lleida Pirineus"] }]),
-        line("ROD_R13_1", "rod", "R13", [{ directionId: 0, destinations: ["Vinaixa"] }]),
-        line("ROD_R13_2", "rod", "R13", []),
+        { ...line("REG_R13", "rod", "R13", [{ directionId: null, destinations: ["Lleida Pirineus"] }], "Barcelona - Lleida"), color: "e94699" },
+        { ...line("ROD_R13_1", "rod", "R13", [{ directionId: 0, destinations: ["Vinaixa"] }], "Lleida - Vinaixa"), color: "146520" },
+        { ...line("ROD_R13_2", "rod", "R13", [], "Lleida - Vinaixa"), color: "146520" },
       ],
       new Set(["REG_R13"]),
     );
     expect(out).toHaveLength(1);
     expect(out[0]!.routeIds).toEqual(["ROD_R13_1", "ROD_R13_2", "REG_R13"]);
+    // The copy does not override the operator's own name and colour.
+    expect(out[0]).toMatchObject({ routeId: "ROD_R13_1", longName: "Lleida - Vinaixa", color: "146520" });
     expect(out[0]!.directions).toEqual([
       { directionId: 0, destinations: ["Vinaixa"] },
       { directionId: null, destinations: ["Lleida Pirineus"] },
