@@ -79,6 +79,13 @@ export function lowerBound(depTime: Int32Array, length: number, t: number): numb
  */
 export type DelayBasis = "exact" | "other-side" | "carried-forward";
 
+/** A delay with its basis, or no delay because the update that would be carried here is outdated (src/realtime/carry.ts). */
+export type DelayDetail = { delay: number; basis: DelayBasis } | { delay: null; basis: "carried-update-outdated" };
+
+/** A leg whose only live information is an outdated update (reason "carried-update-outdated"). */
+export const OUTDATED_UPDATE_DETAIL =
+  "The last live update for this trip names a stop it passed long ago: it is outdated and not used as a live time. Times are scheduled, not known to be on time.";
+
 /** Rider-facing reason codes for estimated predictions. */
 export const ESTIMATE_REASON: Record<Exclude<DelayBasis, "exact">, string> = {
   "other-side": "other-side-delay-applied",
@@ -95,7 +102,7 @@ export function delayDetail(
   seq: number,
   side: "dep" | "arr",
   rows?: readonly StopTimeRow[],
-): { delay: number; basis: DelayBasis } | null {
+): DelayDetail | null {
   for (let i = state.delays.length - 1; i >= 0; i--) {
     const e = state.delays[i]!;
     if (e.stopSequence > seq) continue;
@@ -107,6 +114,7 @@ export function delayDetail(
       continue;
     }
     const d = e.departureDelay ?? e.arrivalDelay;
+    if (d !== null && e.outdated) return { delay: null, basis: "carried-update-outdated" };
     if (d !== null) return { delay: rows ? boundedCarry(state, i, d, seq, side, rows) : d, basis: "carried-forward" };
   }
   return null;

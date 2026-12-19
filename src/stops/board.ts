@@ -9,6 +9,7 @@ import type { RealtimeProvenance } from "../core/types.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
 import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
+import { outdatedFor, predictedAt } from "../realtime/carry.js";
 import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
 import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
@@ -19,16 +20,7 @@ import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, opera
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
 
-/**
- * How long after its predicted time at the stop it names an update may still be carried forward to later stops.
- * Renfe names a train's next stop: in three snapshots (2026-12-11 and 12-16) 24 of 383 timed updates named a stop
- * up to 2 min past and none 2–5 min past, so a few minutes past is normal (dwell, 15–60 s refresh, feeds accepted
- * up to 3 min old). Past 5 min the update no longer says where the train is: Renfe kept "delay 0 at stop 2" for
- * Rodalies trains 6–21 min after that stop's time (5149X28514R2, 5149X78544R2), while no Madrid Cercanías update
- * (1,479 on 2026-12-16) named a stop more than 5 min past. Applied only to trip updates without a timestamp of
- * their own (Renfe and AMB send none): a timestamped one already passed the per-trip age check above.
- */
-export const CARRIED_UPDATE_MAX_AGE_SECONDS = 5 * 60;
+export { CARRIED_UPDATE_MAX_AGE_SECONDS } from "../realtime/carry.js";
 const MAX_ARRIVAL_CODES = 3;
 /** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
 const ALERT_BRIEF_MAX = 2;
@@ -201,15 +193,6 @@ type Classified = Pick<BoardRow, "status" | "reasonCode" | "statusReason" | "del
 const serves = (u: RtStopTimeUpdate) => u.scheduleRelationship === "SCHEDULED" || u.scheduleRelationship === "UNSCHEDULED";
 const delayOf = (u: RtStopTimeUpdate) => u.departureDelay ?? u.arrivalDelay;
 
-/** Predicted time of an update at the stop it names: as published, else that stop's timetable time plus the delay. */
-function predictedAt(ctx: RequestContext, d: ScheduledDeparture, u: RtStopTimeUpdate): number | null {
-  const t = u.departureTime ?? u.arrivalTime;
-  if (t !== null) return t;
-  const st = ctx.deps.store.tripStopTimes(d.tripId).find((s) => s.stopSequence === u.stopSequence);
-  const secs = u.departureDelay !== null ? st?.departureSeconds : st?.arrivalSeconds;
-  return secs === undefined ? null : serviceTimeToEpoch(d.serviceDate, secs, ctx.deps.region.timezone) + delayOf(u)!;
-}
-
 function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: ScheduledDeparture, schedEpoch: number, routeType: number, line: string | null, now: number): Classified {
   const none = { delaySeconds: null, delaySource: null, propagatedFrom: null, liveEpoch: null } as const;
   if (!ol) {
@@ -286,8 +269,8 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
     .filter((u) => u.stopSequence !== null && u.stopSequence < d.stopSequence && serves(u) && delayOf(u) !== null)
     .sort((a, b) => b.stopSequence! - a.stopSequence!)[0];
   // An outdated stop update is not replaced by the trip-level delay: Renfe sends both in the same report.
-  const passedAgo = earlier && tu.timestamp === null ? now - (predictedAt(ctx, d, earlier) ?? now) : 0;
-  if (passedAgo > CARRIED_UPDATE_MAX_AGE_SECONDS) {
+  const passedAgo = earlier ? outdatedFor(now, predictedAt(ctx.deps.store, ctx.deps.region.timezone, d.tripId, d.serviceDate, earlier), tu.timestamp) : 0;
+  if (passedAgo > 0) {
     // The old delay only keeps a late train listed past its timetable time; it is never shown as a time or a delay.
     const lastDelay = delayOf(earlier!)!;
     return {
