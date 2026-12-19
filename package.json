@@ -42,6 +42,7 @@
     "smoke:live": "tsx scripts/live-smoke.ts",
     "coverage:geo": "tsx scripts/geo-coverage.ts",
     "verify:emt": "tsx --env-file-if-exists=.env scripts/verify-emt.ts",
+    "check:madrid-sources": "tsx scripts/check-madrid-sources.ts",
     "verify:tmb": "tsx --env-file-if-exists=.env scripts/verify-tmb.ts",
     "verify:tram": "tsx --env-file-if-exists=.env scripts/verify-tram.ts",
     "ingest": "tsx --env-file-if-exists=.env scripts/ingest.ts",
