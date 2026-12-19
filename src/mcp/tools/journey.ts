@@ -3,9 +3,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserFacingError } from "../../core/types.js";
 import { addDays, isCalendarDate, localMidnightEpoch, serviceDayStartEpoch, toLocal } from "../../core/time.js";
 import { operatorsWithoutTimetable } from "../../store/horizon.js";
+import { journeyAlertLines, journeyAlerts } from "../../journey/alerts.js";
 import { NO_FARE_DATA_REASON, planAndCompare } from "../../journey/compare.js";
 import { noTripFeedReason } from "../../journey/csa.js";
+import { operatorAlertFeeds, relevantAlertFeeds } from "../../realtime/alert-feeds.js";
 import { overlayInputs } from "../../realtime/overlay.js";
+import type { RtAlert, RtSnapshot } from "../../realtime/types.js";
 import type { Place } from "../../journey/types.js";
 import { resolveStop } from "../../stops/index.js";
 import { CO_LOCATED_M, type NearPoint } from "../../stops/resolve.js";
@@ -268,8 +271,35 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
         ? "Experimental: some alternatives combine several operators; cross-operator stitching is experimental."
         : null;
       const fareNote = s.fares ? null : `Fares: unknown — ${NO_FARE_DATA_REASON}.`;
-      return ok([plan.explanation, ...placeNotes, rtNote, ...(experimental ? [experimental] : []), ...(fareNote ? [fareNote] : [])].join("\n"), {
+      // Alerts on the legs (regions that opt in): fetched per operator on the plan, warnings only.
+      let alertNotes: string[] = [];
+      let alertData = {};
+      if (s.region.alertsInJourneys && plan.alternatives.length) {
+        const legs = plan.alternatives.flatMap((x) => x.itinerary.legs.flatMap((l) => (l.mode === "transit" && l.operatorId ? [l] : [])));
+        const snaps: Array<RtSnapshot<RtAlert>> = [];
+        const unchecked: string[] = [];
+        for (const op of [...new Set(legs.map((l) => l.operatorId!))]) {
+          const own = legs.filter((l) => l.operatorId === op);
+          const feeds = operatorAlertFeeds(s.region, op);
+          const ids = feeds.length <= 1 ? [undefined] : relevantAlertFeeds(s.region, op, { stopIds: own.flatMap((l) => [l.fromStopId, l.toStopId]), routeIds: own.map((l) => l.routeId) }).map((f) => f.id);
+          if (!feeds.length) unchecked.push(op);
+          else for (const f of ids) snaps.push(await s.realtime.alerts(op, f));
+        }
+        for (const x of snaps) if (x.coverage !== "live" && !unchecked.includes(x.operatorId)) unchecked.push(x.operatorId);
+        const stop = (id: string) => s.store.getStop(id);
+        const found = journeyAlerts(plan.alternatives.map((x) => x.itinerary), snaps, { name: (id) => stop(id)?.name ?? null, parent: (id) => stop(id)?.parentStation ?? null }, s.region.languages);
+        alertNotes = [
+          ...journeyAlertLines(found, plan.alternatives.length),
+          ...(unchecked.length ? [`Alerts could not be checked for ${unchecked.join(", ")} (no live alert source here).`] : []),
+        ];
+        alertData = {
+          alerts: found,
+          alertFeeds: snaps.map((x) => ({ operatorId: x.operatorId, feedId: x.feedId, coverage: x.coverage, reason: x.note.reason, fetchedAt: x.provenance?.fetchedAt ?? null, feedTimestamp: x.provenance?.feedTimestamp ?? null })),
+        };
+      }
+      return ok([plan.explanation, ...placeNotes, ...alertNotes, rtNote, ...(experimental ? [experimental] : []), ...(fareNote ? [fareNote] : [])].join("\n"), {
         plan,
+        ...alertData,
         experimental: experimental !== null,
         realtimeOperators: [...realtimeOperators, ...(overlay ? noTripFeed : [])],
         staticProvenance: s.store.provenance(),

@@ -439,6 +439,21 @@ Integration, in one PR, Madrid only:
   120 s, failures cached briefly, fetch timeout 10 s. A first EMT `stop_board` on a fresh instance waits for that
   fetch (and for the first reads of the store), which is the wall time seen on the preview with little CPU. No other
   network call is made for EMT: the arrivals source needs credentials and is not called without them.
+- **Alerts in journeys (audit T9, F24):** `plan_journey` lists the published alerts that name a leg of an
+  alternative while that leg runs. A leg matches on its trip (on that service date), its line, its boarding or alighting
+  stop or that stop's station, or the line at that stop. An alert matches if one of its active periods overlaps the leg:
+  the boarding time for the boarding stop, the arrival time for the alighting stop, the whole ride for the line or the
+  trip. The answer says "warnings: the plan is not changed by them". No leg is removed, because Renfe and EMT alerts
+  carry no effect code. Operators without an open alert source are named ("Alerts could not be checked for
+  crtm-interurbanos"). Notices that name no line or stop stay in `check_journey_disruptions`. Checked on the real store
+  on 2026-12-17:
+  - Aranjuez → Sol on 18 December at 18:00 warns about the Sol closure (17:00–20:30);
+  - Móstoles → Atocha on 19 December warns about the C5 works.
+
+  **Limit:** Renfe publishes these notices open-ended from the day it posts them and names whole lines (C3, C4a, C4b),
+  not Sol. So the Sol notice also appears on today's C4 journeys, and only its text gives the real hours.
+  Narrowing it would mean reading dates out of free text, which Vialo does not do. Only regions with
+  `alertsInJourneys` fetch alerts when planning. Catalonia does not set it.
 - **Coverage baseline:** `coverage_report` shows the store the Renfe baseline was measured on (`70aedd2c10ff`) next
   to the store in use; each operator summary adds that the rates describe that earlier store, while every live
   snapshot is checked against the open timetable when it is fetched. Catalonia works the same way.

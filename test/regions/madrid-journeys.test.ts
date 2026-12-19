@@ -138,6 +138,22 @@ describe("Madrid: Metro de Madrid has no timetable (audit F5)", () => {
   });
 });
 
+describe("Madrid journey alerts (T9)", () => {
+  it("plan_journey lists the EMT alert on its line 1 leg as a warning, and says CRTM alerts could not be checked", async () => {
+    const r = await (await client())("plan_journey", TRIP);
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Alerts published for these journeys (warnings: the plan is not changed by them");
+    expect(r.text).toContain('"Línea 1: desvío de prueba');
+    expect(r.text).toMatch(/Alerts could not be checked for [^\n]*crtm-interurbanos/);
+    const emt = (r.s.alerts as Array<{ operatorId: string; alternatives: number[]; matches: string[] }>).find((a) => a.operatorId === "emt-madrid")!;
+    expect(emt.alternatives).toContain(1);
+    expect(emt.matches).toEqual(["line 1"]);
+    // The recorded Renfe snapshot's works notice on C5, active during the C5 leg, is listed too.
+    expect((r.s.alerts as Array<{ operatorId: string; matches: string[] }>).find((a) => a.operatorId === "renfe-cercanias-madrid")!.matches).toEqual(["line C5"]);
+    expect(r.s.plan.alternatives[0].itinerary.legs.length).toBeGreaterThan(0); // nothing removed
+  });
+});
+
 describe("Madrid disruptions", () => {
   it("Renfe live data and EMT line alerts are used; CRTM alerts 'could not be checked' — never 'no disruptions'", async () => {
     const call = await client();
