@@ -243,6 +243,11 @@ export interface OperatorConfig {
   purchaseChannel: { label: string; url: string } | null;
   /** Statement shown when the operator has no live data at all. */
   noRealtimeReason: string | null;
+  /**
+   * (optional) A rail operator whose timetable also has bus routes (route_type 3, e.g. Renfe's C9 replacement bus):
+   * board rows of those routes say "(bus)" after the line. Absent = rows show the line only.
+   */
+  labelBusRoutes?: boolean;
 }
 
 /** Usage semantics of a fare product — NOT part of GTFS-Fares v2, so it is region configuration. */

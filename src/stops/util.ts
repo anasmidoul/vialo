@@ -35,8 +35,11 @@ export function modeOf(routeType: number): TransitMode {
   return "other";
 }
 
-/** "TMB" from "Transports Metropolitans de Barcelona (TMB: metro + bus)", "FGC" from "… (FGC)", "AMB" from "AMB metropolitan buses". */
-export const shortOp = (name: string): string => /\(([A-Z][\w]*)[):]/.exec(name)?.[1] ?? name.split(" ")[0]!;
+/**
+ * "TMB" from "Transports Metropolitans de Barcelona (TMB: metro + bus)", "FGC" from "… (FGC)", "AMB" from "AMB metropolitan
+ * buses", "Metro Ligero" from "… (Metro Ligero: ML1–ML4)" (capitalised words before a colon).
+ */
+export const shortOp = (name: string): string => /\(([A-Z][\w]*(?: [A-Z][\w]*)*)[):]/.exec(name)?.[1] ?? name.split(" ")[0]!;
 
 /** Collapse Renfe's space padding in names. */
 export const clean = (s: string | null): string | null => (s === null ? null : s.replace(/\s+/g, " ").replace(/ -/g, " - ").trim());

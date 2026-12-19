@@ -419,6 +419,23 @@ Integration, in one PR, Madrid only:
    the "Journey planner — Madrid" baseline.
 6. **Preview, then Production** only with the maintainer's approval, as for any data source.
 
+## Board wording (audit T7, T10; checked on the real store 2026-12-17)
+
+- **C9 Cercedilla–Cotos is a bus.** Renfe's timetable publishes it as a bus route (`route_type 3`): the train service
+  is suspended for works and Renfe runs a bus that needs a seat reservation (Renfe's alert text). Boards show
+  `C9 (autobús) → Los Cotos` (`labelBusRoutes` on the Madrid Renfe operator only; Catalonia's Rodalies replacement
+  buses keep their current wording until that is decided separately). The reservation requirement is only in Renfe's
+  alert, which the board quotes (shortened, with the full text in `alerts`); Vialo does not read conditions out of
+  free text. Renfe publishes live predictions for these buses (one ran 25 min late at 13:08 on 2026-12-17), so their
+  times keep the usual live labels.
+- **Metro Ligero is never called "Metro".** Its short label in answers is "Metro Ligero" (it was "Metro", which reads
+  as Metro de Madrid, a different operator: F26).
+- **Metro Ligero stations without lines.** CRTM links few Metro Ligero stations (`est_10_…`) to their platforms
+  (`par_10_…`). Such a station's board used to say "no departure in the next 60 min" while ML1 ran every 6 min from
+  its platform. It now says that no timetabled line is listed under that id and points to the stops a short walk away
+  (the platform first). Catalonia has no station of this kind (0 stations with entrances and no platform), so its
+  boards are unchanged.
+
 ## Live data and freshness: checks of 2026-12-16
 
 - **Renfe snapshots without Madrid trips:** Renfe's trip-updates feed sometimes publishes a snapshot with no Madrid
