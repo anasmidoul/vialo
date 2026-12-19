@@ -1,6 +1,6 @@
 /**
- * Madrid Cercanías comes from the same Renfe feed as Rodalies, so the outdated-update guard (src/stops/board.ts,
- * CARRIED_UPDATE_MAX_AGE_SECONDS) also runs here. Madrid must keep its estimates: Renfe names a train's next stop,
+ * Madrid Cercanías comes from the same Renfe feed as Rodalies, so the outdated-update rule (src/realtime/carry.ts,
+ * CARRIED_UPDATE_MAX_AGE_SECONDS; stop_board and the journey overlay) also runs here. Madrid must keep its estimates: Renfe names a train's next stop,
  * and on the recorded snapshot no Madrid update names a stop more than 5 min past.
  */
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
@@ -50,6 +50,15 @@ describe("Madrid Cercanías and the outdated carried-update guard", () => {
     const rows = (await Promise.all(stops.map((stopId) => stopBoard(d, { stopId, now: NOW, limit: 100 })))).flatMap((b) => b.departures);
     expect(rows.filter((r) => r.status === "live-propagated").length).toBeGreaterThan(0);
     expect(rows.filter((r) => r.reasonCode === "carried-update-outdated")).toEqual([]);
+  });
+
+  it("recorded Renfe snapshot: the journey overlay (plan_journey, check_journey_disruptions) marks no update outdated", async () => {
+    const rt = new RealtimeService(madrid, store, { fetch: fakeFetch().fetch, env: {}, now: () => NOW * 1000 });
+    const overlay = await rt.buildOverlay();
+    const snaps = await Promise.all(madrid.operators.filter((o) => o.id.startsWith("renfe")).map((o) => rt.tripUpdates(o.id)));
+    const states = snaps.flatMap((s) => s.items).flatMap((tu) => (tu.tripId && tu.startDate ? [overlay.get(tu.tripId, tu.startDate)] : [])).filter((x) => x !== undefined);
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.flatMap((st) => st.delays).filter((e) => e.outdated)).toEqual([]);
   });
 
   it("synthetic: 4 min past is still an estimate; 8 min past is outdated (SIN DATOS EN TIEMPO REAL)", async () => {

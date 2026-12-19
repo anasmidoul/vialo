@@ -8,7 +8,8 @@
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import type { RealtimeProvenance } from "../core/types.js";
-import type { RtSnapshot, RtTripUpdate } from "./types.js";
+import { outdatedFor } from "./carry.js";
+import type { RtSnapshot, RtStopTimeUpdate, RtTripUpdate } from "./types.js";
 
 /**
  * One operator's TripUpdates input to an overlay, with full provenance and freshness. Overlays
@@ -57,7 +58,11 @@ export function platformChangedAt(state: TripRealtimeState, stopSequence: number
   return (state as TripRealtimeState & Partial<PlatformChanges>).platformChangedStopSequences?.includes(stopSequence) === true;
 }
 
-export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[]): RealtimeOverlay & { inputs: () => OverlayInput[] } {
+/** With `carry`, an update too old to carry forward to later stops is marked `outdated` (the rule stop_board applies). */
+export function buildOverlayFromSnapshots(
+  snapshots: RtSnapshot<RtTripUpdate>[],
+  carry?: { now: number; predictedAt: (tripId: string, serviceDate: string, u: RtStopTimeUpdate) => number | null },
+): RealtimeOverlay & { inputs: () => OverlayInput[] } {
   const states = new Map<string, TripRealtimeState>();
   const ops: OverlayInput[] = [];
   for (const snap of snapshots) {
@@ -79,7 +84,7 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
     for (const tu of snap.items) {
       if (tu.tripId === null || tu.startDate === null) continue;
       const canceled = tu.scheduleRelationship === "CANCELED" || tu.scheduleRelationship === "DELETED";
-      const delays = new Map<number, { stopSequence: number; arrivalDelay: number | null; departureDelay: number | null }>();
+      const delays = new Map<number, TripRealtimeState["delays"][number]>();
       const skipped = new Set<number>();
       const platformChanged = new Set<number>();
       for (const stu of tu.stopTimeUpdates) {
@@ -90,10 +95,12 @@ export function buildOverlayFromSnapshots(snapshots: RtSnapshot<RtTripUpdate>[])
           continue;
         }
         if (stu.arrivalDelay === null && stu.departureDelay === null) continue;
+        const outdated = carry ? outdatedFor(carry.now, carry.predictedAt(tu.tripId, tu.startDate, stu), tu.timestamp) > 0 : false;
         delays.set(stu.stopSequence, {
           stopSequence: stu.stopSequence,
           arrivalDelay: stu.arrivalDelay,
           departureDelay: stu.departureDelay,
+          ...(outdated ? { outdated: true as const } : {}),
         });
       }
       if (!canceled && delays.size === 0 && skipped.size === 0) continue;

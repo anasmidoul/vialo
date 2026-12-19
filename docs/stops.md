@@ -28,6 +28,10 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
   reported a delay, the row stays listed after its timetable time until timetable + that delay, shown as "scheduled HH:MM
   (passed)" with "it may still be running late"; the old delay decides only how long the row is listed and is never shown
   as a time or a delay (`liveTime` and `delaySeconds` stay null, and it is never the "Next live" answer).
+  The rule lives in `src/realtime/carry.ts` and the journey tools apply it too: the overlay marks such an update `outdated`,
+  it is not carried to later stops, and a `plan_journey` / `check_journey_disruptions` leg whose only live information it is
+  stays on its timetable times, `scheduled-only` with reason `carried-update-outdated` (never live, never on time, no
+  predicted time for a transfer verdict).
 - `canceled` (trip CANCELED/DELETED), `canceled-at-this-stop` (stop SKIPPED).
 - `scheduled-only` + `reasonCode`: `no-update-for-trip` (cites the measured live share for the route type), `update-for-later-stops-only`, `carried-update-outdated`,
   the snapshot's reason when the feed is not live (`stale-feed`, `low-resolution-rate`, `fetch-failed`, `offline`…), `missing-credentials`,
