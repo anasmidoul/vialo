@@ -55,6 +55,31 @@ export interface StaticFeedConfig {
    */
   frequencies?: "expand" | "ignore";
   /**
+   * true: a trip identical to an earlier trip of this feed (same route, service, headsign, direction, and the same
+   * stops at the same times; only the trip_id differs) is not stored. Dropped trips are counted
+   * (identicalTripsDropped) and reported as a warning. For feeds that publish one run under several trip ids, which
+   * would otherwise appear twice on departure boards. Default false: every trip is kept.
+   * Assumes each trip's stop_times rows are contiguous (a non-contiguous trip is counted as stopTimesNonContiguous).
+   * Not for feeds whose trip ids are joined by real-time data or trip-specific alerts: a dropped trip_id no longer matches.
+   */
+  dropIdenticalTrips?: boolean;
+  /**
+   * Repairs for a feed whose published timetable has known defects (see src/store/repair.ts). Published times are
+   * never changed and nothing is invented. Off by default; set per feed after checking the feed's data.
+   * - nearDuplicateSeconds: a trip that repeats an earlier one (same route, headsign, direction and stops, every
+   *   time within this many seconds) is listed only on dates the earlier one does not run.
+   * - implausibleHops: a hop over minKm that takes no time or implies more than maxKmh (straight line) is not ridden
+   *   across in journey planning; boards keep the published times and say so.
+   * Not for feeds whose trip ids are joined by real-time data: repaired trips get new ids or dates.
+   */
+  timetableRepair?: { nearDuplicateSeconds?: number; implausibleHops?: { minKm: number; maxKmh: number } };
+  /**
+   * Report this feed's timetable gaps in answers (store/gaps.ts): lines published without any trip, and weekdays on which
+   * a line's published service ends while it continues on other days. Answers say a gap in the published timetable is
+   * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
+   */
+  reportTimetableGaps?: boolean;
+  /**
    * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
    * frequency and the published times are nominal; answers say so (nominalTime) and never present
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.
@@ -94,6 +119,15 @@ export interface RealtimeFeedConfig {
   staleAfterSeconds: number;
   /** Source label shown in provenance. */
   sourceLabel: string;
+  /**
+   * Trip-updates feeds only. A fresh snapshot is incomplete when the last complete one had at least
+   * `minTripsInLastComplete` in-scope trips and the fresh one has fewer than `minShareOfLastComplete` of
+   * that count (none at all included). An incomplete snapshot is not used while the last complete one is
+   * at most `staleAfterSeconds` old: answers come from that one, with its own fetchedAt, feed timestamp
+   * and age, and say so. For a shared feed whose publisher sometimes leaves a whole network out (Renfe's,
+   * for Cercanías Madrid). Absent = every snapshot is used as fetched.
+   */
+  holdLastCompleteSnapshot?: { minTripsInLastComplete: number; minShareOfLastComplete: number };
   /**
    * Regex with ONE capture group extracting an informal platform hint from vehicle labels
    * (operator-specific, non-standard; e.g. Renfe "PLATF.(6)"). null/absent = no hint parsed.

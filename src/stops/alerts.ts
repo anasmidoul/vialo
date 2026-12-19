@@ -281,7 +281,7 @@ export async function alertsNear(
   deps: StopsDeps,
   args: { lat?: number; lon?: number; radiusM?: number; consent?: boolean; now?: number },
 ): Promise<AlertsResult | LocationRefusal> {
-  const refusal = checkLocation(deps.region, args);
+  const refusal = checkLocation(deps.region, args, deps.coverageName);
   if (refusal) return refusal;
   const radiusM = Math.min(Math.max(args.radiusM ?? 800, 50), 2000);
   const now = args.now ?? Math.floor(Date.now() / 1000);

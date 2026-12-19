@@ -107,6 +107,37 @@ describe("Madrid journey planning", () => {
   });
 });
 
+describe("Madrid: Metro de Madrid has no timetable (audit F5)", () => {
+  const NOTE = "Metro de Madrid is not included: there is no valid timetable for it, so these journeys never use it; a journey by Metro de Madrid may be faster or more direct.";
+
+  it("plan_journey says Metro is not included, in the text and the notes, and reports it no-data (not scheduled-only)", async () => {
+    const r = await (await client())("plan_journey", TRIP);
+    expect(r.text).toContain(NOTE);
+    expect(r.s.plan.notes).toContainEqual({ code: "operator-excluded", message: NOTE });
+    const ops = r.s.realtimeOperators as Array<{ operatorId: string; coverage: string; reason: string }>;
+    expect(ops.find((o) => o.operatorId === "metro-madrid")).toMatchObject({ coverage: "no-data", reason: "no-valid-timetable" });
+    // Metro Ligero has a timetable: still scheduled-only.
+    expect(ops.find((o) => o.operatorId === "metro-ligero")).toMatchObject({ coverage: "scheduled-only", reason: "operator-has-no-trip-feed" });
+    // Once in the summary (the JSON after it repeats the explanation and notes).
+    expect(r.text.split("\n\n{")[0]!.match(/Metro de Madrid is not included/g)).toHaveLength(1);
+  });
+
+  it("check_journey_disruptions says so, for a planned journey and for an itinerary passed back", async () => {
+    const call = await client();
+    expect((await call("check_journey_disruptions", TRIP)).text).toContain(NOTE);
+    const plan = await call("plan_journey", TRIP);
+    const itinerary = (plan.s.plan.alternatives as Alt[])[0]!.itinerary;
+    expect((await call("check_journey_disruptions", { itinerary })).text).toContain(NOTE);
+  });
+
+  it("no answer says so when nothing is missing: a region without a stations-only feed makes no store call", async () => {
+    const { operatorsWithoutTimetable } = await import("../../src/store/horizon.js");
+    const throwing = { hasTripsForRouteIdPrefix: () => { throw new Error("store called"); } };
+    expect(operatorsWithoutTimetable(throwing, { staticFeeds: [{}], operators: [{ staticIdPrefixes: ["X_"] }] })).toEqual([]);
+    expect(operatorsWithoutTimetable(fx.store, madrid).map((o) => o.id)).toEqual(["metro-madrid"]);
+  });
+});
+
 describe("Madrid disruptions", () => {
   it("Renfe live data and EMT line alerts are used; CRTM alerts 'could not be checked' — never 'no disruptions'", async () => {
     const call = await client();

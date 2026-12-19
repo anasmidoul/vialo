@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserFacingError } from "../../core/types.js";
 import { addDays, isCalendarDate, localMidnightEpoch, serviceDayStartEpoch, toLocal } from "../../core/time.js";
+import { operatorsWithoutTimetable } from "../../store/horizon.js";
 import { NO_FARE_DATA_REASON, planAndCompare } from "../../journey/compare.js";
 import { noTripFeedReason } from "../../journey/csa.js";
 import { overlayInputs } from "../../realtime/overlay.js";
@@ -9,7 +10,7 @@ import type { Place } from "../../journey/types.js";
 import { resolveStop } from "../../stops/index.js";
 import { CO_LOCATED_M, type NearPoint } from "../../stops/resolve.js";
 import { expiredTimetables } from "../../store/index.js";
-import type { AppContext } from "../context.js";
+import type { ToolContext } from "../context.js";
 import { failure, guarded, ok } from "../respond.js";
 import { purchaseInfo } from "./fares.js";
 import { consentParam, stopsDeps } from "./stops.js";
@@ -28,7 +29,7 @@ type PlaceArgs = Record<string, unknown>;
 
 /** Resolve one side of a journey. Returns a Place, or a candidate list the user must choose from. */
 export function resolvePlace(
-  ctx: AppContext,
+  ctx: ToolContext,
   a: PlaceArgs,
   side: "from" | "to",
   consent: boolean | undefined,
@@ -87,7 +88,7 @@ function sharedLocation(a: PlaceArgs, side: "from" | "to", r: ReturnType<typeof 
  * Both sides of a journey. When one side is a user-shared location and the other is ambiguous, the
  * ambiguous side's candidates are listed nearest to that location first. It stays ambiguous: never auto-picked.
  */
-export function resolvePlaces(ctx: AppContext, a: PlaceArgs, consent: boolean | undefined) {
+export function resolvePlaces(ctx: ToolContext, a: PlaceArgs, consent: boolean | undefined) {
   let from = resolvePlace(ctx, a, "from", consent);
   let to = resolvePlace(ctx, a, "to", consent);
   const fromAnchor = sharedLocation(a, "from", from);
@@ -132,7 +133,7 @@ export function wallClockToEpoch(date: string, wallSeconds: number, tz: string):
  * service times as given (up to 47:59, as in timetables). Invalid input is rejected, never normalized:
  * a date that is not a real calendar day, or a time with minutes ≥ 60 or hours ≥ 48.
  */
-export function whenOf(ctx: AppContext, date?: string, time?: string): { date: string; seconds: number } {
+export function whenOf(ctx: ToolContext, date?: string, time?: string): { date: string; seconds: number } {
   const tz = ctx.region.timezone;
   const nowEpoch = Math.floor(ctx.now() / 1000);
   const now = toLocal(nowEpoch, tz);
@@ -170,7 +171,7 @@ export const riderCategoriesParam = z
   .optional()
   .describe("Rider categories the USER confirmed (omit if not asked — never infer; [] = none apply).");
 
-export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
+export function registerJourneyTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "plan_journey",
     {
@@ -228,12 +229,14 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
       );
       const placeNotes = [from, to].map((r) => ("note" in r ? r.note : null)).filter(Boolean);
       const realtimeOperators = overlay ? overlayInputs(overlay) : [];
+      // An operator without any timetable has no scheduled times either: no-data, not scheduled-only.
+      const noTimetable = new Set(operatorsWithoutTimetable(s.store, s.region).map((o) => o.id));
       const noTripFeed = s.region.operators
         .filter((o) => noTripFeedReason(s.region, o.id) !== null)
         .map((o) => ({
           operatorId: o.id,
-          coverage: "scheduled-only" as const,
-          reason: "operator-has-no-trip-feed",
+          coverage: noTimetable.has(o.id) ? ("no-data" as const) : ("scheduled-only" as const),
+          reason: noTimetable.has(o.id) ? "no-valid-timetable" : "operator-has-no-trip-feed",
           detail: noTripFeedReason(s.region, o.id)!,
           feedId: null,
           source: null,
@@ -257,7 +260,7 @@ export function registerJourneyTools(server: McpServer, ctx: AppContext): void {
                       `${o.ageSeconds !== null ? `, ${o.ageSeconds} s old` : ""}${o.fromCache ? ", cached" : ""}]`
                     : ""),
               ),
-              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} scheduled-only (operator-has-no-trip-feed)`),
+              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} ${o.coverage} (${o.reason})`),
             ].join(", ") || "none"
           }.`
         : "Real-time not applied (timetable only).";

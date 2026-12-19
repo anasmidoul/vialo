@@ -62,6 +62,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: "^10T",
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: "Only the Cercanías Madrid núcleo (route_id prefix 10T) is in scope for this region. CRTM's copy of these trips is not used: Renfe's own feed joins Renfe real-time.",
     },
     {
@@ -77,7 +79,16 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: null,
+      // Checked 2026-12-16: 5,787 trips repeat an earlier one field for field (route, service, headsign, direction, stops, times; only the
+      // trip_id differs), so boards listed e.g. two 628 buses at Moncloa at 22:05.
+      dropIdenticalTrips: true,
+      // Coverage audit (docs/research/madrid-coverage-audit.md) F14–F16, checked 2026-12-17: most repeated departures are one run
+      // published under two services that both run that day (times within 2 s), and some hops are impossible (e.g. about 31 km in
+      // under 5 minutes). No CRTM real-time feed joins these trip ids, so trips may be narrowed and split (store/repair.ts).
+      timetableRepair: { nearDuplicateSeconds: 2, implausibleHops: { minKm: 3, maxKmh: 150 } },
     },
     {
       id: "crtm-urbanos",
@@ -93,7 +104,12 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: null,
+      // As crtm-interurbanos: 1,008 repeated trips on 2026-12-16.
+      dropIdenticalTrips: true,
+      timetableRepair: { nearDuplicateSeconds: 2, implausibleHops: { minKm: 3, maxKmh: 150 } },
     },
     {
       id: "crtm-metro-ligero",
@@ -107,6 +123,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       filterRationale: null,
     },
     {
@@ -141,6 +159,8 @@ export const madrid: RegionConfig = {
       includeRouteIdPattern: null,
       excludeAgencyIds: [],
       hasFares: false,
+      // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
+      reportTimetableGaps: true,
       // Checked 2026-12-16: every trip is also listed in frequencies.txt with an hourly band (e.g. line 1 weekdays
       // 09:00–13:59, 720 s) while stop_times.txt already lists each run with its own times (09:02, 09:14, 09:25…).
       // Expanding the bands would multiply the trips (about 1.9 M) and invent runs.
@@ -162,6 +182,9 @@ export const madrid: RegionConfig = {
       auth: { kind: "none" },
       ttlSeconds: 15,
       staleAfterSeconds: 180,
+      // Renfe's shared feed sometimes publishes a snapshot without the Madrid network (3 of 13 in 4 min on
+      // 2026-12-16; docs/madrid.md): keep the last complete one, at most staleAfterSeconds old.
+      holdLastCompleteSnapshot: { minTripsInLastComplete: 10, minShareOfLastComplete: 0.5 },
       sourceLabel: "Renfe GTFS-RT TripUpdates (gtfsrt.renfe.com)",
       // Renfe vehicle labels embed an informal platform, e.g. "C10-75348-PLATF.(8)" (non-standard).
       vehicleLabelPlatformPattern: "PLATF\\.\\(([^()]{1,8})\\)",

@@ -7,7 +7,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { logStartupNotes, runtimeFromEnv } from "./mcp/runtime.js";
 import { httpConfigFromEnv } from "./remote/config.js";
-import { createHttpServer, type VialoHttpServer } from "./remote/http-server.js";
+import { createHttpServer, rssMb, type VialoHttpServer } from "./remote/http-server.js";
 
 export type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 
@@ -41,7 +41,7 @@ export function createVercelHandler(processEnv: NodeJS.ProcessEnv = process.env)
     const store = runtime.ctx.hasStore();
     if (store) runtime.ctx.get();
     app = createHttpServer(runtime.ctx, config, { realtimeMode: env.TRANSIT_MCP_OFFLINE === "1" ? "offline" : "online" });
-    console.error(`[transit-mcp] vercel instance ready in ${Date.now() - t0} ms (store ${store ? "open" : "missing"})`);
+    console.error(`[transit-mcp] vercel instance ready in ${Date.now() - t0} ms (store ${store ? "open" : "missing"}, rss ${rssMb()} MB)`);
   } catch (e) {
     // Answer 503 rather than crash on every request; the reason goes to the function log only.
     console.error("[transit-mcp] startup failed:", e instanceof Error ? e.message : String(e));

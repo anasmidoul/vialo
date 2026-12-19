@@ -101,7 +101,7 @@
         "rate": null
       },
       "notes": [
-        "EMT Madrid: timetable times are nominal (EMT runs by frequency). Live service alerts come from EMT's open feed. Live bus arrival predictions need an EMT MobilityLabs key on the server and are not enabled, so departures are scheduled-only."
+        "EMT Madrid: timetable times are nominal (EMT runs by frequency). Live service alerts come from EMT's open feed. Live bus arrival predictions need EMT MobilityLabs credentials on the server, and their format has not yet been verified against real responses, so they are never shown as live: departures are scheduled-only."
       ]
     },
     {

@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { UserFacingError } from "../../core/types.js";
 import { alertsForStop, alertsNear, linesAtStop, nearby, resolveStop, stopBoard } from "../../stops/index.js";
 import type { StopsDeps } from "../../stops/types.js";
-import type { AppContext } from "../context.js";
+import type { ToolContext } from "../context.js";
 import { guarded, ok } from "../respond.js";
 
 export const consentParam = z
@@ -13,16 +13,16 @@ export const consentParam = z
       "If the user has not shared it, do not guess one: ask for a place name or stop instead.",
   );
 
-export function stopsDeps(ctx: AppContext): StopsDeps {
+export function stopsDeps(ctx: ToolContext): StopsDeps {
   const s = ctx.get();
-  return { store: s.store, realtime: s.realtime, region: s.region };
+  return { store: s.store, realtime: s.realtime, region: s.region, coverageName: ctx.coverageName };
 }
 
-const nowSec = (ctx: AppContext) => Math.floor(ctx.now() / 1000);
+const nowSec = (ctx: ToolContext) => Math.floor(ctx.now() / 1000);
 /** Stop results carry their own summary; return them as-is (they are plain JSON). */
 const asResult = (r: { summary: string }) => ok(r.summary, r as unknown as Record<string, unknown>);
 
-export function registerStopTools(server: McpServer, ctx: AppContext): void {
+export function registerStopTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "resolve_stop",
     {

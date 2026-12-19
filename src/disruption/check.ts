@@ -35,11 +35,11 @@
  *     compare.ts). Coordinates from a client-supplied itinerary are only reused with location
  *     consent; otherwise the first/last stop of the journey is used, and that is said.
  */
-import { UserFacingError, type StaticProvenance } from "../core/types.js";
+import { UserFacingError, type RealtimeProvenance, type StaticProvenance } from "../core/types.js";
 import { addDays, isServiceDate, serviceDayStartEpoch, toLocal } from "../core/time.js";
 import { formatCents, type FareEngine } from "../fares/index.js";
 import { assessItinerary, type ItineraryAssessment } from "../journey/assess.js";
-import { compareItineraries, planAndCompare, type ComparedAlternative } from "../journey/compare.js";
+import { compareItineraries, excludedOperatorNotes, planAndCompare, type ComparedAlternative } from "../journey/compare.js";
 import { windowMemo } from "../journey/connections.js";
 import { noTripFeedReason, REALTIME_LOOKBACK_SECONDS, type CsaRegion } from "../journey/csa.js";
 import type { Itinerary, Place, TransitLeg, WalkEnd } from "../journey/types.js";
@@ -85,6 +85,8 @@ export interface RtInputProvenance {
   feedTimestamp: string | null;
   ageSeconds: number | null;
   fromCache: boolean | null;
+  /** (additive) Present only when an earlier complete snapshot is served in place of an incomplete one (holdLastCompleteSnapshot). */
+  heldOver?: RealtimeProvenance["heldOver"];
 }
 
 export interface RelevantAlert {
@@ -176,6 +178,7 @@ function provOf(op: string, kind: RtInputProvenance["kind"], s: RtSnapshot<unkno
     feedTimestamp: s.provenance?.feedTimestamp ?? null,
     ageSeconds: s.provenance?.ageSeconds ?? null,
     fromCache: s.provenance?.fromCache ?? null,
+    ...(s.provenance?.heldOver ? { heldOver: s.provenance.heldOver } : {}),
   };
 }
 
@@ -192,8 +195,11 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   const planDeps = { ...deps, fetchConnections: memo.fetch };
 
   let original: Itinerary;
+  // Plan notes about the published data itself (gaps, operators without a timetable), repeated in the report.
+  let dataNotes: string[];
   if ("itinerary" in input) {
     original = input.itinerary;
+    dataNotes = excludedOperatorNotes(deps.store, deps.region).map((n) => n.message);
   } else {
     if (input.date === local.date) {
       const w = deps.region.planner.searchWindowSeconds;
@@ -207,6 +213,7 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
       throw new UserFacingError(expired ? "timetable-expired" : before ? "before-timetable" : "no-journey", `No journey found to check: ${planned.notes.map((n) => n.message).join(" ")}`);
     }
     original = best.itinerary;
+    dataNotes = planned.notes.filter((n) => n.code === "timetable-gap" || n.code === "operator-excluded").map((n) => n.message);
   }
   const opsOf = (it: Itinerary) => [...new Set(rides(it).map((l) => l.operatorId).filter((o): o is string => o !== null))];
   const operators = opsOf(original);
@@ -599,6 +606,7 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
     const expired = describeExpired(relevantExpired(deps.expiredTimetables?.(d) ?? [], rides(original)), d);
     if (expired) lines.push(expired);
   }
+  lines.push(...dataNotes);
   const noFeedOps = operators.filter((op) => noTripFeedReason(deps.region, op) !== null);
   if (noFeedOps.length) lines.push(`No trip-level live feed exists for: ${noFeedOps.join(", ")} (scheduled only).`);
   const allCaveats = [...caveats, ...alertCaveats()];

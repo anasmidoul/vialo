@@ -25,6 +25,11 @@ async function main(): Promise<void> {
   const { ctx, dataDir, replayDir } = runtime;
   const realtimeMode = replayDir ? "replay" : process.env.TRANSIT_MCP_OFFLINE === "1" ? "offline" : "online";
 
+  if (runtime.contexts.length > 1 && (config.refreshIntervalHours > 0 || config.ingestOnStart)) {
+    // shortcut: the in-process refresh ingests one region; with several, refresh from outside (one ingest per region, e.g. cron) until it loops over them.
+    console.error("[transit-mcp] configuration error: in-process refresh (TRANSIT_MCP_REFRESH_INTERVAL_HOURS, ingest on start) serves one region; with TRANSIT_MCP_REGIONS, run `npm run ingest -- --region <id>` for each region instead.");
+    process.exit(2);
+  }
   const refresh =
     config.refreshIntervalHours > 0 || config.ingestOnStart
       ? new RefreshScheduler({ intervalMs: config.refreshIntervalHours * 3_600_000, dataDir, regionId: ctx.region.id })
