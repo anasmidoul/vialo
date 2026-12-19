@@ -14,6 +14,7 @@ import type { ToolContext } from "../context.js";
 import { failure, guarded, ok } from "../respond.js";
 import { purchaseInfo } from "./fares.js";
 import { consentParam, stopsDeps } from "./stops.js";
+import { reasonText } from "../../stops/phrases.js";
 
 /** Name candidates closer than this to the first one are treated as one place (e.g. metro + FGC + Rodalies at Pl. Catalunya). */
 const SAME_PLACE_M = CO_LOCATED_M;
@@ -254,13 +255,13 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
             [
               ...realtimeOperators.filter(relevant).map(
                 (o) =>
-                  `${o.operatorId} ${o.coverage}${o.reason ? ` (${o.reason})` : ""}${o.source ? ` — ${o.source}` : ""}` +
+                  `${o.operatorId} ${o.coverage}${o.reason ? ` (${reasonText(o.reason)})` : ""}${o.source ? ` — ${o.source}` : ""}` +
                   (o.feedId
                     ? ` [feed ${o.feedId}${o.feedTimestamp ? `, feed time ${o.feedTimestamp}` : ""}${o.fetchedAt ? `, fetched ${o.fetchedAt}` : ""}` +
                       `${o.ageSeconds !== null ? `, ${o.ageSeconds} s old` : ""}${o.fromCache ? ", cached" : ""}]`
                     : ""),
               ),
-              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} ${o.coverage} (${o.reason})`),
+              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} ${o.coverage} (${reasonText(o.reason)})`),
             ].join(", ") || "none"
           }.`
         : "Real-time not applied (timetable only).";

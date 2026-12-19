@@ -17,6 +17,7 @@ import type { StaticStore } from "../store/types.js";
 import { delayDetail, ESTIMATE_REASON } from "./connections.js";
 import { noTripFeedReason, platformChangeDetail, type TripFeedRegion } from "./csa.js";
 import type { Itinerary, TransitLeg } from "./types.js";
+import { reasonText } from "../stops/phrases.js";
 
 /** |delay| below this is reported as on time. */
 export const ON_TIME_TOLERANCE_SECONDS = 60;
@@ -122,7 +123,7 @@ function assessLeg(
       return { ...base, status: "scheduled-only", reason: "operator-has-no-trip-feed", detail: noFeed };
     }
     if (op && op.coverage === "no-data") {
-      return { ...base, status: "no-data", reason: op.reason ?? "operator-feed-no-data", detail: `No live data from ${leg.operatorId}${op.reason ? ` (${op.reason})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled.` };
+      return { ...base, status: "no-data", reason: op.reason ?? "operator-feed-no-data", detail: `No live data from ${leg.operatorId}${op.reason ? ` (${reasonText(op.reason)})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled.` };
     }
     if (op && op.coverage !== "live") {
       // The operator's feed itself was not usable (clock skew, stale, expired timetable…): say why.
@@ -130,7 +131,7 @@ function assessLeg(
         ...base,
         status: "scheduled-only",
         reason: op.reason ?? "operator-scheduled-only",
-        detail: `Live data from ${leg.operatorId} is not usable${op.reason ? ` (${op.reason})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled only.`,
+        detail: `Live data from ${leg.operatorId} is not usable${op.reason ? ` (${reasonText(op.reason)})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled only.`,
       };
     }
     return {
