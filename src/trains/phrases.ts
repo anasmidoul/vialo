@@ -29,7 +29,11 @@ export interface TrainPhrases {
   stalePosition: string;
   ago: (s: number) => string;
   running: (n: number) => string;
+  /** List header when no listed train's operator has live trip updates now (feeds stale or unavailable). */
+  runningNotLive: (n: number) => string;
   noneMatch: string;
+  /** Empty list when no trip-update feed is live now. */
+  noneLive: string;
   /** List mode, cancelled_only: header and empty answer. */
   cancelledList: (n: number) => string;
   noneCancelled: string;
@@ -63,7 +67,9 @@ const EN: Omit<TrainPhrases, "label"> = {
   stalePosition: "last reported position is not current",
   ago: (s) => (s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`),
   running: (n) => `${n} train(s) running with live data`,
+  runningNotLive: (n) => `${n} train(s) in the last live report, which is not current: no live data now`,
   noneMatch: "No running train with live data matches these filters.",
+  noneLive: "No live train data now: the live feeds are not current or not available.",
   cancelledList: (n) => `${n} train(s) reported cancelled in the live feeds`,
   noneCancelled: "No train matching these filters is reported cancelled in the live feeds.",
   feedAge: (a) => `live data ${a} old`,
@@ -106,7 +112,9 @@ const ES: Omit<TrainPhrases, "label"> = {
   stalePosition: "la última posición comunicada no es actual",
   ago: (s) => (s < 60 ? `hace ${s} s` : `hace ${Math.round(s / 60)} min`),
   running: (n) => `${n} tren(es) en circulación con datos en tiempo real`,
+  runningNotLive: (n) => `${n} tren(es) en el último informe en tiempo real, que no es actual: sin datos en tiempo real ahora`,
   noneMatch: "Ningún tren en circulación con datos en tiempo real cumple estos filtros.",
+  noneLive: "Sin datos de trenes en tiempo real ahora: los feeds en tiempo real no son actuales o no están disponibles.",
   cancelledList: (n) => `${n} tren(es) cancelado(s) según los datos en tiempo real`,
   noneCancelled: "Los datos en tiempo real no indican ningún tren cancelado que cumpla estos filtros.",
   feedAge: (a) => `datos en tiempo real de hace ${a}`,
@@ -149,7 +157,9 @@ const CA: Omit<TrainPhrases, "label"> = {
   stalePosition: "l'última posició comunicada no és actual",
   ago: (s) => (s < 60 ? `fa ${s} s` : `fa ${Math.round(s / 60)} min`),
   running: (n) => `${n} tren(s) en circulació que tenen dades en temps real`,
+  runningNotLive: (n) => `${n} tren(s) a l'últim informe en temps real, que no és actual: sense dades en temps real ara`,
   noneMatch: "Cap tren en circulació que tingui dades en temps real compleix aquests filtres.",
+  noneLive: "Sense dades de trens en temps real ara: els feeds en temps real no són actuals o no estan disponibles.",
   cancelledList: (n) => `${n} tren(s) cancel·lat(s) segons les dades en temps real`,
   noneCancelled: "Les dades en temps real no indiquen cap tren cancel·lat que compleixi aquests filtres.",
   feedAge: (a) => `dades en temps real de fa ${a}`,
