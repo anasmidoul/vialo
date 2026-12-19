@@ -278,6 +278,12 @@ export interface OperatorConfig {
   purchaseChannel: { label: string; url: string } | null;
   /** Statement shown when the operator has no live data at all. */
   noRealtimeReason: string | null;
+  /**
+   * lines_at_stop lists this operator's routes that share a mode and short name as ONE line (its routeIds, every
+   * destination). For feeds whose routes are origin–destination pairs of one product, not lines (Renfe AV/LD: one
+   * "AVE" route per pair of stations). Routes with another short name stay separate.
+   */
+  groupLinesByShortName?: boolean;
 }
 
 /** Usage semantics of a fare product — NOT part of GTFS-Fares v2, so it is region configuration. */
