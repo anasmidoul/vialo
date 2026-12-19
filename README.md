@@ -260,6 +260,8 @@ Every tool returns one text block (a short rider-facing summary, then every othe
 
 `check_journey_disruptions` returns one status. It is decided only from live data that applies to this journey.
 
+With `from_*` / `to_*`, the checked journey is the one `plan_journey` recommends for the same origin, destination and time, planned with the same live data. A train that is already cancelled or late is therefore taken into account before the journey is chosen, and both tools name the same journey. To check a journey the rider has already chosen (for example from the timetable), pass its `itinerary`: a cancellation or delay on it is then reported as `disrupted` or `at-risk`.
+
 | Status | When |
 |---|---|
 | `disrupted` | Live trip data shows a canceled leg, a skipped stop or a missed connection. |

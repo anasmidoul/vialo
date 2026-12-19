@@ -85,6 +85,10 @@
     "plan:par_8_5708>REN_35002@0800": {
       "reason": "plan_journey legs of an operator whose live feed is not usable carry that feed's reason (offline, stale-feed or fetch-failed) and detail, as check_journey_disruptions does, instead of trip-absent-from-overlay (cross-tool consistency)",
       "ifChanged": true
+    },
+    "disrupt:atocha-alcala": {
+      "reason": "check_journey_disruptions with from/to plans the journey as plan_journey does, with the same live overlay (legs carry the live-data reason and detail plan_journey gives instead of realtime-not-applied), and says so: \"Checked journey: the one plan_journey recommends for this origin, destination and time with the same live data. To check a journey already chosen, pass its itinerary.\" (cross-tool consistency)",
+      "ifChanged": true
     }
   }
 }
