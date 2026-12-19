@@ -1,41 +1,79 @@
-# Daily rebuild of the national (spain) deployment, PREPARED BUT NOT SCHEDULED (docs/spain-rail.md, "Daily rebuild").
+# Daily rebuild of the national Spain PREVIEW (Git branch preview/spain), PREPARED BUT NOT SCHEDULED
+# (docs/spain-rail.md, "Daily rebuild"). Production stays Catalonia-only and is not touched: its refresh is
+# refresh-data.yml, unchanged.
+#
 # Renfe renames its AV/LD trip ids in each daily file (published at about 01:08–01:13 in Madrid), so the spain store
-# must be rebuilt after that file is out. This workflow runs only when started by hand (Run workflow). To schedule it,
-# after the owner's approval, add under `on:`
+# must be rebuilt after that file is out.
+#
+# GitHub runs a schedule, and offers "Run workflow", only for workflow files on the default branch (main): this file
+# does nothing until it is there. To schedule it, after the owner's approval, add under `on:`
 #     schedule:
 #       - cron: "35 0 * * *"   # 00:35 UTC = 01:35 in Madrid in winter, 02:35 in summer: always after 01:10
-# It triggers nothing until the repository secret VERCEL_SPAIN_DEPLOY_HOOK_URL is set (a Deploy Hook of the spain
-# project's production branch). A failed build leaves the previous deployment serving its store.
-name: Rebuild spain store
+#
+# It triggers nothing until the repository secret VERCEL_SPAIN_DEPLOY_HOOK_URL is set: a Deploy Hook of the Vercel
+# project vialo for the Git branch preview/spain. Such a hook builds a Preview of that branch with its Preview variables
+# (TRANSIT_MCP_REGION=spain, NAP_API_KEY), never Production. A hook equal to Production's or Madrid's is refused.
+#
+# One rebuild a day: runs never overlap, and a run is skipped when another successful run of this workflow started
+# on the same day in Madrid (start by hand with "force" to rebuild again). A failed build leaves the previous Preview
+# deployment serving its store.
+name: Rebuild spain Preview store
 
 on:
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if a run already requested one today"
+        type: boolean
+        default: false
 
-permissions: {}
+permissions:
+  actions: read # list this workflow's earlier runs (one rebuild a day)
+
+concurrency:
+  group: refresh-spain
+  cancel-in-progress: false
 
 jobs:
   redeploy:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Wait for today's Renfe AV/LD file, then trigger the deploy hook
+      - name: Wait for today's Renfe AV/LD file, then trigger the preview/spain deploy hook
         env:
           HOOK: ${{ secrets.VERCEL_SPAIN_DEPLOY_HOOK_URL }}
+          PRODUCTION_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          MADRID_HOOK: ${{ secrets.VERCEL_MADRID_DEPLOY_HOOK_URL }}
+          FORCE: ${{ inputs.force || false }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           LD_URL: https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
         run: |
           if [ -z "$HOOK" ]; then echo "VERCEL_SPAIN_DEPLOY_HOOK_URL is not set: nothing to rebuild."; exit 0; fi
+          if [ "$HOOK" = "$PRODUCTION_HOOK" ] || [ "$HOOK" = "$MADRID_HOOK" ]; then
+            echo "VERCEL_SPAIN_DEPLOY_HOOK_URL is the Production or Madrid deploy hook: refused. It must be the hook of branch preview/spain."
+            exit 1
+          fi
+          madrid_day='const day = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(t);'
+          if [ "$FORCE" != "true" ]; then
+            # Another successful run started today (Madrid date) already requested a rebuild.
+            earlier=$(gh run list --workflow refresh-spain.yml --status success --limit 20 --json databaseId,createdAt | node -e "$madrid_day"'
+              const runs = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              console.log(runs.filter((r) => String(r.databaseId) !== process.env.GITHUB_RUN_ID && day(new Date(r.createdAt)) === day(new Date())).length);
+            ')
+            if [ "$earlier" != "0" ]; then echo "A rebuild was already requested today (Madrid date): skipped. Start by hand with force to rebuild again."; exit 0; fi
+          fi
           # Today's file = its Last-Modified falls on today's date in Madrid. Before it is out, a rebuild would ingest
           # yesterday's ids and be a day behind at once: wait up to 3 × 10 min, then fail without rebuilding.
           for attempt in 1 2 3 4; do
             lm=$(curl -fsSI --max-time 30 "$LD_URL" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p' || true)
             echo "Attempt $attempt: Renfe AV/LD Last-Modified '$lm'."
-            if node -e '
-              const day = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(t);
+            if node -e "$madrid_day"'
               const lm = Date.parse(process.argv[1]);
               process.exit(!Number.isNaN(lm) && day(new Date(lm)) === day(new Date()) ? 0 : 1);
             ' "$lm"; then
               curl -fsS --max-time 60 -X POST "$HOOK" -o /dev/null
-              echo "Today's file is out: deployment requested."
+              echo "Today's file is out: preview/spain deployment requested."
               exit 0
             fi
             [ "$attempt" -lt 4 ] && sleep 600

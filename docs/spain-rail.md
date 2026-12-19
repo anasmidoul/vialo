@@ -248,13 +248,16 @@ live samples:
 
 #### Daily rebuild: prepared, not scheduled
 
-Nothing below is enabled. No schedule, secret, variable or Vercel setting was added.
+Target, decided 2026-12-19: the national Preview, Git branch `preview/spain` of the Vercel project `vialo`.
+Production stays Catalonia-only: its refresh (`refresh-data.yml`, 03:17 UTC, hook `VERCEL_DEPLOY_HOOK_URL`) is
+unchanged and never builds spain. Nothing below is enabled: no schedule, hook, secret, variable or Vercel setting was
+added.
 
 | Piece | What it does | To enable (owner's approval) |
 |---|---|---|
-| `.github/workflows/refresh-spain.yml` | Started by hand only. Reads the AV/LD file's Last-Modified; when it falls on today's date in Madrid, it calls the deploy hook. Otherwise it checks again every 10 min, 4 times in all, then fails without rebuilding, so the previous store keeps serving. | Add the schedule written in its header (`35 0 * * *`: 01:35 in Madrid in winter, 02:35 in summer) and the repository secret `VERCEL_SPAIN_DEPLOY_HOOK_URL` |
-| `.github/workflows/monitor.yml` | With `VIALO_SPAIN_HEALTH_URL` set: the spain `/health` must report region `spain`, `ok`, a store at most 30 h old, and a `renfe-ld` file dated within 30 h | Set the repository variable |
-| The build (`scripts/vercel-build.sh`) | Unchanged. It downloads every feed; a failed download or ingest fails the build, and the previous deployment keeps serving | — |
+| `.github/workflows/refresh-spain.yml` | Reads the AV/LD file's Last-Modified. When it falls on today's date in Madrid, it calls the `preview/spain` deploy hook; otherwise it checks again every 10 min, 4 times in all, then fails without rebuilding. At most one rebuild a day: runs never overlap (`concurrency`), and a run is skipped when another successful run started on the same Madrid day (a manual run with `force` overrides). A hook equal to Production's or Madrid's is refused. | 1. The deploy hook and the secret `VERCEL_SPAIN_DEPLOY_HOOK_URL` (below). 2. The workflow file on `main`, because GitHub runs schedules and "Run workflow" only from the default branch. 3. The schedule written in its header (`35 0 * * *`). |
+| `.github/workflows/monitor.yml` | With `VIALO_SPAIN_HEALTH_URL` set: the spain `/health` must report region `spain`, `ok`, a store at most 30 h old, and a `renfe-ld` file dated within 30 h. The Preview is protected (Vercel Authentication answers 302), so the check sends `x-vercel-protection-bypass` from the secret `VERCEL_AUTOMATION_BYPASS_SECRET`, to that URL only. | The variable, and the bypass secret (separate approval, see below). Also on `main`. |
+| The build (`scripts/vercel-build.sh`) | Unchanged. A hook build of `preview/spain` uses that branch's Preview variables (`TRANSIT_MCP_REGION=spain`, `NAP_API_KEY`). A failed download or ingest fails the build, and the previous Preview deployment keeps serving. | — |
 
 Why these times:
 
@@ -264,16 +267,24 @@ Why these times:
 
 Operational requirements:
 
-1. **Deploy hook.** In the project that serves spain: Settings > Git > Deploy Hooks, a hook for its production branch. Store its URL as the secret above. Anyone with it can trigger builds.
-2. **NAP key in that environment.** ALSA's timetable needs `NAP_API_KEY` at build time (now Preview-only, branch `preview/spain`). Without it the build still succeeds, but ALSA is listed as not loaded.
-3. **GitHub Actions must run.** Since 2026-12-18 every job, including Production's `Refresh data snapshot`, fails to start because of the account's Actions billing or spending limit. The schedule depends on that being fixed. GitHub also pauses schedules in repositories with no activity for 60 days.
-4. **Cost.** One build a day: 4.9 min on the Preview of 2026-12-17, peak build memory 600 MB, store 986 MB. Builds are not Active CPU, so the 4 CPU-hours of Hobby are untouched. A waiting run uses at most about 35 Actions minutes; a normal one about 1 minute.
-5. **Failure handling.** A failed run or build leaves the previous deployment serving. Each consequence is reported, never hidden:
+1. **Deploy hook.** Vercel project `vialo` > Settings > Git > Deploy Hooks: name `spain-preview-daily`, Git branch `preview/spain`. Store its URL as the repository secret `VERCEL_SPAIN_DEPLOY_HOOK_URL` (GitHub > Settings > Secrets and variables > Actions). The URL needs no other credential: anyone holding it can start `preview/spain` builds (never Production), so keep it only in that secret. If it leaks, delete the hook and create a new one.
+2. **NAP key.** Nothing to add: `NAP_API_KEY` is a Sensitive Preview variable scoped to `preview/spain`, and only the build's ingest reads it (ALSA and OUIGO downloads). It is not added to Production. GitHub Actions never sees it.
+3. **One rebuild a day.** `refresh-spain.yml` is the only scheduled trigger of `preview/spain`. Pushes to `preview/spain` also build it (Vercel's Git integration), as they do today.
+4. **GitHub Actions must run.** Since 2026-12-18 every job fails to start because of the account's Actions billing or spending limit. GitHub also pauses schedules in repositories with no activity for 60 days.
+5. **Cost.** One build a day: about 5 min (307 s on 2026-12-19), store 1,001 MB. Builds are not Active CPU, so the 4 CPU-hours of Hobby are untouched. A waiting run uses at most about 35 Actions minutes; a normal one about 1 minute.
+6. **Failure handling.** A failed run or build leaves the previous Preview deployment serving. Each consequence is reported, never hidden:
    - from 24 h: LD live data matched by train number (flagged `timetableFromPreviousFile` once #52 is merged);
    - after 48 h: `static-feed-expired`;
    - after 72 h: `/health` reports `degraded` (`TRANSIT_MCP_STORE_MAX_AGE_HOURS`).
-   - The fix is to run the workflow by hand once Renfe's file is out, or to redeploy.
-6. **Timetable span.** The LD file is dense for about 5 weeks and the Cercanías file covers about 4 weeks, so a rebuild that fails for weeks also runs out of timetable. That is reported per operator (`static-feed-expired`).
+   - The fix is to run the workflow by hand once Renfe's file is out (with `force` if a run already requested one that day).
+7. **Timetable span.** The LD file is dense for about 5 weeks and the Cercanías file covers about 4 weeks, so a rebuild that fails for weeks also runs out of timetable. That is reported per operator (`static-feed-expired`).
+
+Protection bypass (monitor only, not created): Vercel's Protection Bypass for Automation is a project-level secret
+(each one has a note and can be revoked on its own). Sent as the `x-vercel-protection-bypass` header, it opens every protected deployment of `vialo`: all Preview branches
+and every path, `/mcp` included, not only `/health`. Vercel cannot scope it to a branch or a path. Held as a GitHub
+secret it is masked in logs and sent only in the header (never the query-string form, which ends up in logs). It can
+be revoked or regenerated in Vercel > Settings > Deployment Protection at any time. Without it, the spain monitor
+cannot read the Preview and `VIALO_SPAIN_HEALTH_URL` should stay unset.
 
 ## No map, no public JSON
 
