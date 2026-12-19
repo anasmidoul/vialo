@@ -75,10 +75,38 @@ const DEFAULT_MIN_RESOLUTION_RATE = 0.9;
 export const FAILURE_TTL_SECONDS = 15;
 /** A feed timestamp this far ahead of our fetch time means one of the two clocks is wrong. */
 export const CLOCK_SKEW_TOLERANCE_S = 60;
+/** Feeds with updateIntervalSeconds: never refetched sooner than this after a fetch. */
+export const MIN_REFRESH_SECONDS = 5;
+/** Time between a version's header timestamp and the file being served (Renfe, 2026-12-19: at most 4 s). */
+export const PUBLISH_MARGIN_SECONDS = 5;
+
+/**
+ * How long, from `nowMs`, to keep a payload fetched at `fetchedAtMs` whose header says `feedTimestamp`. Counted from
+ * the fetch, not from now: a payload reused from the shared raw cache expires when it would have anyway. Without a
+ * known update interval: ttlSeconds after the fetch. With one: when the next version is due (+ margin), between
+ * MIN_REFRESH_SECONDS and ttlSeconds after the fetch. A version already two intervals old means the source is late or
+ * stopped: plain ttlSeconds, so a stalled feed is never polled faster than before. ≤ 0: not cached.
+ */
+export function cacheSeconds(
+  feed: Pick<RealtimeFeedConfig, "ttlSeconds" | "updateIntervalSeconds">,
+  feedTimestamp: number | null,
+  fetchedAtMs: number,
+  nowMs: number = fetchedAtMs,
+): number {
+  const every = feed.updateIntervalSeconds;
+  const fetchedS = fetchedAtMs / 1000;
+  let keep = feed.ttlSeconds;
+  if (every && feedTimestamp !== null && fetchedS - feedTimestamp < 2 * every) {
+    keep = Math.min(feed.ttlSeconds, Math.max(MIN_REFRESH_SECONDS, feedTimestamp + every + PUBLISH_MARGIN_SECONDS - fetchedS));
+  }
+  return fetchedS + keep - nowMs / 1000;
+}
+
 const KINDS: RealtimeFeedKind[] = ["trip-updates", "alerts", "vehicle-positions", "stop-arrivals"];
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const pct = (r: number | null) => (r === null ? "n/a" : `${(r * 100).toFixed(1)}%`);
+const payloadTimestamp = (o: Extract<AdapterOutcome, { ok: true }>): number | null => (o.kind === "gtfs-rt" ? o.feed.timestamp : o.feedTimestamp);
 
 export class RealtimeService {
   private readonly fetchImpl: FetchLike;
@@ -430,7 +458,8 @@ export class RealtimeService {
           };
         }
       }
-      this.cache.set(key, c, feed.ttlSeconds);
+      // A kept earlier snapshot (gap above) still expires on the fetched payload's schedule.
+      this.cache.set(key, c, cacheSeconds(feed, payloadTimestamp(outcome), outcome.fetchedAtMs, this.now()));
       return c;
     });
     if ("failure" in result) return this.noData(op.id, feed.id, result.reason, result.detail, result.sourceUrl);
@@ -443,11 +472,11 @@ export class RealtimeService {
   private async fetchRaw(adapter: RealtimeAdapter, feed: RealtimeFeedConfig, ctx: AdapterContext, stopCode: string | undefined): Promise<AdapterOutcome> {
     const key = `${feed.adapter}|${feed.kind}|${JSON.stringify(feed.transport)}|${JSON.stringify(feed.auth)}|${stopCode ?? ""}`;
     const hit = this.raw.get(key);
-    // A payload cached under a longer TTL is reused only while it is fresh enough for this feed's own TTL.
-    if (hit?.ok && this.now() - hit.fetchedAtMs < feed.ttlSeconds * 1000) return hit;
+    // A payload cached for another feed config is reused only while this feed's own rule would keep it.
+    if (hit?.ok && cacheSeconds(feed, payloadTimestamp(hit), hit.fetchedAtMs, this.now()) > 0) return hit;
     return this.raw.dedupe(key, async () => {
       const outcome = await adapter.fetch(feed, ctx, { stopCode });
-      if (outcome.ok) this.raw.set(key, outcome, feed.ttlSeconds);
+      if (outcome.ok) this.raw.set(key, outcome, cacheSeconds(feed, payloadTimestamp(outcome), outcome.fetchedAtMs, this.now()));
       return outcome;
     });
   }
