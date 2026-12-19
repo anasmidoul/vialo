@@ -450,11 +450,19 @@ export async function boardCore(
   const rank = (r: BoardRow) => (r.dataStatus === "EN TIEMPO REAL" ? 0 : r.dataStatus === "ESTIMACIÓN EN VIVO" ? 1 : r.operatorId ? 2 : 3);
   // A trip the timetable repeats under another trip id with the same stops and times (626 copies in the
   // ATM feed) is one departure too. A live feed names one copy only, so the most live copy is kept
-  // whichever it is. Trips that only share this departure (route variants) stay separate rows.
+  // whichever it is. Trips that only share this departure (route variants) stay separate rows, except in a
+  // feed that publishes one run per route (runsPublishedPerRoute): there the same start and end is one run.
   const patterns = new Map<string, string>();
   const pattern = (tripId: string) => {
     let p = patterns.get(tripId);
-    if (p === undefined) patterns.set(tripId, (p = store.tripStopTimes(tripId).map((t) => `${t.stopId}@${t.arrivalSeconds}/${t.departureSeconds}`).join(" ")));
+    if (p === undefined) {
+      const st = store.tripStopTimes(tripId);
+      const feedId = store.getTrip(tripId)?.feedId;
+      p = region.staticFeeds.find((f) => f.id === feedId)?.runsPublishedPerRoute === true
+        ? `run ${feedId} ${st[0]?.stopId}@${st[0]?.departureSeconds}>${st.at(-1)?.stopId}`
+        : st.map((t) => `${t.stopId}@${t.arrivalSeconds}/${t.departureSeconds}`).join(" ");
+      patterns.set(tripId, p);
+    }
     return p;
   };
   const copyOf = (a: string, b: string) => a !== b && pattern(a) === pattern(b);

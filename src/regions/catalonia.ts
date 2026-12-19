@@ -63,6 +63,9 @@ export const catalonia: RegionConfig = {
       // ROD_ stops (and their fare areas) are kept.
       excludeAgencyIds: ["ROD_1071"],
       hasFares: true,
+      // Figueres L2 (2026-12-18 feed): each run is published on the normal route and on a provisional diversion
+      // (stops "PROVISIONAL MUNTANER 7", "PROVISIONAL SALVADOR DALI 116"), same service, start and end.
+      runsPublishedPerRoute: true,
       filterRationale:
         "Rodalies (agency ROD_1071) trips excluded: ATM's copy is partial and its trip ids do not match Renfe real-time; replaced by the Renfe Cercanías feed.",
     },
