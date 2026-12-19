@@ -86,6 +86,13 @@ export interface StaticFeedConfig {
    */
   scheduleKind?: "exact" | "headway-band";
   /**
+   * true: this feed publishes one bus run as several trips that take different routes (e.g. the normal route and a
+   * provisional diversion, on the same service days). A board then lists trips of this feed as one departure when
+   * they match on line, minute, direction and destination there and share the first stop, first departure and last
+   * stop. Default: only trips with identical stops and times are one departure. Read when answering; no re-ingest.
+   */
+  runsPublishedPerRoute?: boolean;
+  /**
    * "expose": resolve_stop lists the entrances (location_type 2) this feed publishes under a station, and this feed's
    * wheelchair_boarding values, as static data. Default: not shown (a feed's accessibility codes are shown only when
    * the region has checked what they mean). Read when answering; no re-ingest.

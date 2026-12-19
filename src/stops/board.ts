@@ -398,7 +398,9 @@ export async function boardCore(
     }
     return null;
   };
-  const rows: Array<BoardRow & { sortKey: number }> = [];
+  const rows: Array<BoardRow & { sortKey: number; repeatKey: string }> = [];
+  // A repeated timetable copy of a departure whose live copy has already left is not listed: trip id per key.
+  const gone = new Map<string, string>();
   for (const { d, epoch } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
     if (wantLine !== undefined && (route?.shortName ?? "").trim().toUpperCase() !== wantLine) continue;
@@ -406,6 +408,10 @@ export async function boardCore(
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
     const c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
+    const dest = d.headsign ?? ctx.lastStopName(d.tripId);
+    const trip = store.getTrip(d.tripId);
+    const repeatKey = `${d.stopId}|${d.routeId}|${epoch}|${trip?.directionId ?? ""}|${dest ?? ""}`;
+    if (c.liveEpoch !== null && c.liveEpoch < now) gone.set(repeatKey, d.tripId);
     const effective = c.liveEpoch ?? epoch;
     if (effective < now && !(c.listedUntil !== undefined && c.listedUntil >= now)) continue;
     const via = wantPlace !== null ? viaOf(d) : undefined;
@@ -413,9 +419,7 @@ export async function boardCore(
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);
     const s = localTime(epoch, tz);
     const l = c.liveEpoch !== null ? localTime(c.liveEpoch, tz) : null;
-    const dest = d.headsign ?? ctx.lastStopName(d.tripId);
     const interp = d.timeInterpolated === true;
-    const trip = store.getTrip(d.tripId);
     const nominal = region.staticFeeds.find((f) => f.id === trip?.feedId)?.scheduleKind === "headway-band";
     const repair = boardRepair(store, d);
     rows.push({
@@ -455,21 +459,52 @@ export async function boardCore(
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
       sortKey: effective,
+      repeatKey,
     });
   }
   // One bus published by two operators of the same pole (samePole) is listed once: same line, same
   // scheduled minute (copies differ in seconds and in destination wording, e.g. GEN vs Sagalés),
   // different stop record; the row with the most live information is kept.
   const rank = (r: BoardRow) => (r.dataStatus === "EN TIEMPO REAL" ? 0 : r.dataStatus === "ESTIMACIÓN EN VIVO" ? 1 : r.operatorId ? 2 : 3);
+  // A trip the timetable repeats under another trip id with the same stops and times (626 copies in the
+  // ATM feed) is one departure too. A live feed names one copy only, so the most live copy is kept
+  // whichever it is. Trips that only share this departure (route variants) stay separate rows, except in a
+  // feed that publishes one run per route (runsPublishedPerRoute): there the same start and end is one run.
+  const patterns = new Map<string, string>();
+  const pattern = (tripId: string) => {
+    let p = patterns.get(tripId);
+    if (p === undefined) {
+      const st = store.tripStopTimes(tripId);
+      const feedId = store.getTrip(tripId)?.feedId;
+      p = region.staticFeeds.find((f) => f.id === feedId)?.runsPublishedPerRoute === true
+        ? `run ${feedId} ${st[0]?.stopId}@${st[0]?.departureSeconds}>${st.at(-1)?.stopId}`
+        : st.map((t) => `${t.stopId}@${t.arrivalSeconds}/${t.departureSeconds}`).join(" ");
+      patterns.set(tripId, p);
+    }
+    return p;
+  };
+  const copyOf = (a: string, b: string) => a !== b && pattern(a) === pattern(b);
   const kept: typeof rows = [];
   const twins = new Map<string, number>();
+  const repeats = new Map<string, number>();
   for (const r of rows) {
+    const left = gone.get(r.repeatKey);
+    if (left !== undefined && copyOf(left, r.tripId)) continue;
+    const j = repeats.get(r.repeatKey);
+    if (j !== undefined && copyOf(kept[j]!.tripId, r.tripId)) {
+      if (rank(r) < rank(kept[j]!)) kept[j] = r;
+      continue;
+    }
     const k = `${r.routeShortName ?? r.routeId}|${r.scheduledTime.slice(0, 16)}`;
     const i = twins.get(k);
     if (i === undefined || kept[i]!.stopId === r.stopId) {
       twins.set(k, kept.length);
+      repeats.set(r.repeatKey, kept.length);
       kept.push(r);
-    } else if (rank(r) < rank(kept[i]!)) kept[i] = r;
+    } else {
+      repeats.set(r.repeatKey, i);
+      if (rank(r) < rank(kept[i]!)) kept[i] = r;
+    }
   }
   kept.sort((a, b) => a.sortKey - b.sortKey || a.tripId.localeCompare(b.tripId));
   const listedLines = new Set(kept.map((r) => `${r.operatorId}|${r.routeShortName}`));
@@ -484,7 +519,7 @@ export async function boardCore(
   }
   out.sort((a, b) => a.sortKey - b.sortKey || a.tripId.localeCompare(b.tripId));
   return {
-    rows: out.map(({ sortKey: _s, ...r }) => r),
+    rows: out.map(({ sortKey: _s, repeatKey: _k, ...r }) => r),
     // Stop-level predictions carry no trip: with `towards` only lines that go there per the timetable are kept.
     liveArrivals: [...operators.values()]
       .flatMap((o) => o.liveArrivals)
