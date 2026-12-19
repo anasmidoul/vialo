@@ -39,6 +39,8 @@ export interface BoardPhrases {
   noLiveData: string;
   /** Lines whose timetable times are nominal (service runs by frequency). */
   nominal: (list: string) => string;
+  /** Lines with a train matched by number to the previous daily timetable file (BoardRow.timetableFromPreviousFile). */
+  olderTimetable: (list: string) => string;
   /** Lines that stop here only on request (GTFS pickup_type 2 phone the agency, 3 tell the driver). */
   onRequest: (how: "phone-agency" | "tell-driver", list: string) => string;
   secondsOld: (s: number) => string;
@@ -125,6 +127,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   whyOther: (code) => `no reliable live data: ${code}`,
   noLiveData: "no live data",
   nominal: (list) => `Approximate times (service runs by frequency): ${list}.`,
+  olderTimetable: (list) => `Timetable times from the previous daily file, may have changed: ${list}.`,
   onRequest: (how, list) => `Stops here on request only (${how === "phone-agency" ? "phone the operator in advance" : "signal the driver"}): ${list}.`,
   secondsOld: (s) => `${s} s old`,
   fetchedAgo: (s) => `fetched ${s} s ago`,
@@ -227,6 +230,7 @@ const SPANISH: BoardPhrases = {
   whyOther: (code) => `sin datos fiables en tiempo real: ${code}`,
   noLiveData: "sin datos en tiempo real",
   nominal: (list) => `Horario aproximado (servicio por frecuencia): ${list}.`,
+  olderTimetable: (list) => `Horario del archivo diario anterior, puede haber cambiado: ${list}.`,
   onRequest: (how, list) => `Parada solo a petición (${how === "phone-agency" ? "llame antes al operador" : "haga una señal al conductor"}): ${list}.`,
   secondsOld: (s) => `de hace ${s} s`,
   fetchedAgo: (s) => `consultados hace ${s} s`,
@@ -319,6 +323,7 @@ const CATALAN: BoardPhrases = {
   whyOther: (code) => `sense dades fiables en temps real: ${code}`,
   noLiveData: "sense dades en temps real",
   nominal: (list) => `Horari aproximat (servei per freqüència): ${list}.`,
+  olderTimetable: (list) => `Horari del fitxer diari anterior, pot haver canviat: ${list}.`,
   onRequest: (how, list) => `Parada només a petició (${how === "phone-agency" ? "truqueu abans a l'operador" : "feu un senyal al conductor"}): ${list}.`,
   secondsOld: (s) => `de fa ${s} s`,
   fetchedAgo: (s) => `consultades fa ${s} s`,

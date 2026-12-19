@@ -12,7 +12,7 @@
  */
 import type { PlannerConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
-import { delayDoubtOf, doubtDetail, overlayInputs } from "../realtime/overlay.js";
+import { delayDoubtOf, doubtDetail, olderTimetableOf, overlayInputs } from "../realtime/overlay.js";
 import type { StaticStore } from "../store/types.js";
 import { delayDetail, ESTIMATE_REASON } from "./connections.js";
 import { noTripFeedReason, platformChangeDetail, type TripFeedRegion } from "./csa.js";
@@ -51,6 +51,8 @@ export interface LegAssessment {
   /** Non-null when that live time is an ESTIMATE (see LegRealtime.departureEstimate). */
   departureEstimate: string | null;
   arrivalEstimate: string | null;
+  /** (additive) Only when true: the leg's timetable times come from the previous daily file (TransitLeg.timetableFromPreviousFile). */
+  timetableFromPreviousFile?: true;
 }
 
 export type TransferVerdictLive = "ok" | "connection-endangered" | "connection-missed" | "leg-unusable" | "unknown";
@@ -140,7 +142,7 @@ function assessLeg(
       detail: "No live information for this trip: scheduled times only, not a confirmation that it is on time.",
     };
   }
-  const prov = { feedId: st.feedId, feedTimestamp: st.feedTimestamp };
+  const prov = { feedId: st.feedId, feedTimestamp: st.feedTimestamp, ...(olderTimetableOf(st) ? { timetableFromPreviousFile: true as const } : {}) };
   if (st.canceled) {
     return { ...base, ...prov, status: "canceled", reason: "trip-canceled", detail: `Trip ${leg.tripId} is reported canceled.` };
   }

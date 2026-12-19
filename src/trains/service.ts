@@ -138,7 +138,8 @@ export class TrainService {
       const src = cfg?.positionSourceLabels?.[ph.primary] ?? t.position.source;
       return ph.position(src, t.position.ageSeconds !== null ? ph.ago(t.position.ageSeconds) : "");
     };
-    const line = (t: TrainView): string => {
+    // `older`: mark a train matched to the previous daily timetable file (single answers say it in their notes instead).
+    const line = (t: TrainView, older = true): string => {
       const name = `${t.product}${t.line && t.line !== t.product ? ` ${t.line}` : ""} ${t.trainNumber}`;
       // A cancelled train is named by its departure (its number alone is easy to confuse in a list).
       const route = `${t.origin.name}${t.state === "cancelled" ? ` ${hhmm(Date.parse(t.origin.scheduledDeparture) / 1000, tz)}` : ""} → ${t.destination.name}`;
@@ -159,7 +160,7 @@ export class TrainService {
       const also = t.alsoRunsAs?.length
         ? ph.alsoRunsAs(t.alsoRunsAs.map((a) => `${a.product}${a.line && a.line !== a.product ? ` ${a.line}` : ""} ${a.trainNumber} (${a.from} → ${a.to}${otherState(a)})`).join(", "))
         : "";
-      return [name, route, ph.state[t.state], delay, next, posText(t), also].filter(Boolean).join(" · ");
+      return [name, route, ph.state[t.state], delay, next, posText(t), also, older && t.timetableFromPreviousFile ? ph.olderTimetable : ""].filter(Boolean).join(" · ");
     };
 
     if (args.trainNumber) {
@@ -202,7 +203,7 @@ export class TrainService {
       }
       const v = picked[0]!;
       const notes = v.noteCodes.map((c) => ph.notes[c.code](c.n ?? 0)).join(" ");
-      return { status: "ok", mode: "train", trains: [v], totalMatching: 1, feeds, disclaimer, summary: `${line(v)}.${notes ? ` ${notes}` : ""} ${disclaimer}` };
+      return { status: "ok", mode: "train", trains: [v], totalMatching: 1, feeds, disclaimer, summary: `${line(v, false)}.${notes ? ` ${notes}` : ""} ${disclaimer}` };
     }
 
     const { trains, feeds } = this.build(now, inputs);

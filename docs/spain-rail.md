@@ -253,6 +253,56 @@ live samples:
   4. The LD file is dense for about 5 weeks and the Cercanías file covers about 4 weeks, so a rebuild that
      fails for weeks also runs out of timetable; that is reported per operator (`static-feed-expired`).
 
+### How often the fallback misleads (store one file behind)
+
+Every tool marks a train matched by number: `timetableFromPreviousFile: true` on the `train_status` view, the
+`stop_board` row, the `plan_journey` leg and the `check_journey_disruptions` leg. The summaries add a short line:
+"Timetable times from the previous daily file, may have changed" in `train_status` and `stop_board` (es: "Horario
+del archivo diario anterior, puede haber cambiado"; ca: "Horari del fitxer diari anterior, pot haver canviat"),
+and an English line in the journey tools. The feed-level coverage detail ("N matched by train number") is unchanged.
+
+Measured with `scripts/renfe-ld-file-drift.ts`: a store built from the 2026-12-16 file, Renfe's 2026-12-17 file
+(Last-Modified 00:08:50Z) as the current one, and live LD trip updates taken while the 17th's file was current:
+
+| Live sample (UTC, 2026-12-17) | LD trains | Id in the old file | Matched by number | Not matched | Matched, other timetable | Wrong from now on |
+|---|---|---|---|---|---|---|
+| 07:31:34 | 220 | 0 | 220 | 0 | 2 (02073, 02083) | 2: 02073 up to 42 min, 02083 1 min |
+| 07:33:36 | 222 | 0 | 222 | 0 | 2 (same) | 2 (same) |
+| 09:15:00 | 233 | 2 | 230 | 1 | 2 (same) | 1: 02073, 42 min |
+| 12:28:16 (new fetch) | 191 | 7 | 182 | 2 | 2 (02112, 02123) | 1: 02112, 5 min |
+
+"Not matched" trains run only in the new file, so the old store has no timetable for them (no live data, absent
+from answers). They are not shown with wrong times. "Wrong from now on" compares only the stops still ahead
+at sample time.
+
+Over whole service days, comparing every trip in the new file with the same train + variant in the old file:
+
+| Service day | Trips | Same timetable | Other times | Other stops | Other pickup/drop-off | New only |
+|---|---|---|---|---|---|---|
+| 2026-12-17 | 1,580 | 1,567 | 8 (up to 5 min) | 1 (02073) | 0 | 4 |
+| 2026-12-18 | 1,599 | 1,585 | 9 (up to 5 min) | 1 (02073) | 0 | 4 |
+
+So about 1 in 100 matched trains has another timetable: 0.6 % of the day's trips, and 2 of 182–230 matched
+live trains (0.9–1.1 %). Only 1 or 2 of those live trains (0.4–0.9 %) were still wrong on the stops ahead. Most of these differ at one stop by up to 5 min. One train in the two days changes a lot.
+02073 Málaga → Madrid runs non-stop 07:00 → 09:44 in the old file. In the new file it runs 07:30 → 10:26 with
+stops at Antequera-Santa Ana and Córdoba. With the old store:
+- `train_status` and `plan_journey` show the old stops and times. Their estimates are the old times plus the live delay, so they can be 30–42 min early.
+- `stop_board` at Antequera and Córdoba does not list the train.
+- `plan_journey` cannot board it there.
+- `check_journey_disruptions` checks the old times.
+
+Only 1 stop update in the samples (07:31Z) named a stop that only the new file serves.
+
+Neither file has platforms (`platform_code` on 0 stops; LD stop ids are stations), and the LD feed has none. So
+a lagging file cannot show a wrong platform.
+
+Rerun daily with the previous and the current file (`google_transit.zip` from Renfe's AV/LD/MD page) and any
+recorded `trip_updates_LD*.pb` samples:
+
+```sh
+npx tsx scripts/renfe-ld-file-drift.ts --old <previous.zip> --new <current.zip> [--day YYYYMMDD] [--tu trip_updates_LD_<UTC>.pb]... [--json]
+```
+
 ## No map, no public JSON
 
 Vialo is an MCP server for AI agents. The live map page and its public JSON paths (`/trains/*.json`,

@@ -132,6 +132,11 @@ export interface TrainView {
     dueSecondsAgo?: number;
     ownFeedCancelled?: boolean;
   };
+  /**
+   * (additive) Only when true: the live feed matched this train by number to a trip of the previous daily timetable
+   * file (Renfe AV/LD renames trip ids daily; the store is one file behind): its timetable times may have changed.
+   */
+  timetableFromPreviousFile?: true;
   /** Every stop (single-train answers only). */
   stops?: TrainStopView[];
   /** English notes (the summary words them in the rider's language from noteCodes). */
@@ -139,7 +144,7 @@ export interface TrainView {
   noteCodes: Array<{ code: TrainNoteCode; n?: number }>;
 }
 
-export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live" | "skipped-stops" | "delay-conflict" | "delay-outdated" | "position-behind" | "position-cancelled" | "cancel-conflict";
+export type TrainNoteCode = "position-old" | "position-after-arrival" | "position-before-departure" | "several-positions" | "variants" | "leftover" | "estimates" | "twin-live" | "skipped-stops" | "delay-conflict" | "delay-outdated" | "position-behind" | "position-cancelled" | "cancel-conflict" | "older-timetable";
 
 export interface TrainFeedStatus {
   operatorId: string;

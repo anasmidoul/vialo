@@ -43,7 +43,7 @@ import { compareItineraries, planAndCompare, type ComparedAlternative } from "..
 import { windowMemo } from "../journey/connections.js";
 import { noTripFeedReason, REALTIME_LOOKBACK_SECONDS, type CsaRegion } from "../journey/csa.js";
 import type { Itinerary, Place, TransitLeg, WalkEnd } from "../journey/types.js";
-import { overlayInputs } from "../realtime/overlay.js";
+import { OLDER_TIMETABLE_DETAIL, overlayInputs } from "../realtime/overlay.js";
 import type { RealtimeService } from "../realtime/service.js";
 import type { RtAlert, RtSnapshot } from "../realtime/types.js";
 import { describeExpired, relevantExpired, type ExpiredTimetable } from "../store/horizon.js";
@@ -391,7 +391,8 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   const lines: string[] = [];
   const caveats = assessment.legs
     .filter((l) => !LIVE_STATUSES.has(l.status))
-    .map((l) => `${legLabel(original, l.legIndex)}: ${l.status === "no-data" ? "no live data" : "scheduled only"} — ${l.reason ? `${l.reason}: ` : ""}${l.detail}`);
+    .map((l) => `${legLabel(original, l.legIndex)}: ${l.status === "no-data" ? "no live data" : "scheduled only"} — ${l.reason ? `${l.reason}: ` : ""}${l.detail}`)
+    .concat(assessment.legs.filter((l) => l.timetableFromPreviousFile).map((l) => `${legLabel(original, l.legIndex)}: ${OLDER_TIMETABLE_DETAIL}`));
   const alertCaveats = () =>
     [
       ...[...alertSnaps.entries()]
