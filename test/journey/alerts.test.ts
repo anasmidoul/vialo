@@ -50,6 +50,26 @@ describe("journeyAlerts", () => {
     expect(twice.map((a) => a.alternatives)).toEqual([[1, 2]]);
     expect(journeyAlertLines(twice, 2)[0]).toContain('alternatives 1, 2 — line C3; line 7: "Aviso a"');
   });
+  // Renfe's shape: open-ended from the day it is posted (15 Dec), the dates only in the text. The legs run on 18 Dec.
+  const dated = (id: string, text: string, end: number | null = null): RtAlert => ({ ...alert(id, [ent({ routeId: "r-c3" })]), header: { es: text }, activePeriods: [{ start: Date.UTC(2026, 11, 15, 10) / 1000, end }] });
+  it("a notice whose text dates other days is still listed, on a line of its own, with its dates", () => {
+    const r = run([dated("c5", "Obras durante los días 22 y 23 de diciembre en la línea."), dated("sol", "El 18 de diciembre la estación estará cerrada."), dated("c9", "Servicio suspendido por obras de reforma integral.")]);
+    expect(r.map((a) => [a.entityId, a.alternatives, a.textDates, a.onTravelDate])).toEqual([
+      ["c5", [1], ["2026-12-22", "2026-12-23"], false],
+      ["sol", [1], ["2026-12-18"], true],
+      ["c9", [1], null, null],
+    ]);
+    const lines = journeyAlertLines(r, 2);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^Alerts published for these journeys .*El 18 de diciembre.*Servicio suspendido/);
+    expect(lines[0]).not.toContain("22 y 23");
+    expect(lines[1]).toMatch(/^Alerts on these lines whose text gives other dates than this journey's \(still listed.*22 y 23 de diciembre.*\[dates in its text: 2026-12-22, 2026-12-23\]/);
+  });
+  it("never apart: the next day (a leg past midnight), a published end, a text not read with certainty", () => {
+    const r = run([dated("next", "Obras el 19 de diciembre."), dated("end", "Obras los días 22 y 23 de diciembre.", BASE + 24 * H), dated("unsure", "Obras los días 22 y 23 de diciembre y durante enero.")]);
+    expect(r.map((a) => [a.entityId, a.onTravelDate])).toEqual([["next", true], ["end", null], ["unsure", null]]);
+    expect(journeyAlertLines(r, 2)).toHaveLength(1);
+  });
   it("Madrid opts in; Catalonia does not (its journeys fetch no alerts)", () => {
     expect(madrid.alertsInJourneys).toBe(true);
     expect(catalonia.alertsInJourneys).toBeUndefined();

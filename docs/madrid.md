@@ -426,8 +426,15 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 
   **Limit:** Renfe publishes these notices open-ended from the day it posts them and names whole lines (C3, C4a, C4b),
   not Sol. So the Sol notice also appears on today's C4 journeys, and only its text gives the real hours.
-  Narrowing it would mean reading dates out of free text, which Vialo does not do. Only regions with
-  `alertsInJourneys` fetch alerts when planning. Catalonia does not set it.
+  When an open-ended notice's Spanish text gives its dates unambiguously ("durante los días 19 y 20 de diciembre",
+  "del 15 al 21 de diciembre", "el lunes 21 de diciembre"), a journey on another date still lists it, on a line of its
+  own: "Alerts on these lines whose text gives other dates than this journey's (still listed…) … [dates in its text:
+  …]", with `textDates` and `onTravelDate: false` in `alerts[]`. Nothing is dropped. The text is not read (the notice
+  stays with the journey's alerts) when it says the notice runs on ("a partir de", "desde el", "hasta el", "en vigor",
+  "nuevos horarios"), has a numeric date, names a month outside a date it reads, or names a weekday that disagrees
+  with its date; nor when the notice has a published end. A leg's next day counts as its date (trains past midnight).
+  The hours in the text (17:00–20:30) are not read. Only regions with `alertsInJourneys` fetch alerts when planning.
+  Catalonia does not set it.
 - **Coverage baseline:** `coverage_report` shows the store the Renfe baseline was measured on (`70aedd2c10ff`) next
   to the store in use; each operator summary adds that the rates describe that earlier store, while every live
   snapshot is checked against the open timetable when it is fetched. Catalonia works the same way.
