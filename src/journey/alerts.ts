@@ -12,9 +12,11 @@
  * for every journey on that line until it ends: its text says when the disruption happens. When that text gives its
  * dates unambiguously (realtime/alert-dates.ts) and none is the date of a leg it names, the notice is still listed, on a
  * line of its own for notices dated for other days: it is never dropped, since the text may be wrong or out of date.
+ * Station accessibility notices (a lift or escalator out of service: realtime/alert-kind.ts) get a line of their own too.
  */
 import type { RtAlert, RtSnapshot } from "../realtime/types.js";
 import { alertTextDates } from "../realtime/alert-dates.js";
+import { alertKind, type AlertKind } from "../realtime/alert-kind.js";
 import { addDays } from "../core/time.js";
 import { alertText, quoteAlert } from "../realtime/alert-text.js";
 import type { Itinerary, TransitLeg } from "./types.js";
@@ -37,6 +39,8 @@ export interface JourneyAlert {
   textDates: string[] | null;
   /** (additive) Whether a leg it names runs on one of textDates (null when textDates is null). False: listed apart, still listed. */
   onTravelDate: boolean | null;
+  /** (additive) "accessibility": a lift, escalator or reduced-mobility notice (realtime/alert-kind.ts), listed on a line of its own. */
+  kind: AlertKind;
 }
 
 /** The dates an open-ended notice's Spanish text gives for it (YYYYMMDD), or null. Notices with a published end keep it. */
@@ -108,7 +112,7 @@ export function journeyAlerts(
         if (dup.onTravelDate === false && onTravelDate !== false) [dup.textDates, dup.onTravelDate] = [textDates, onTravelDate];
         continue;
       }
-      out.push({ operatorId: snap.operatorId, feedId: snap.feedId, entityId: alert.entityId, effect: alert.effect, ...t, alternatives, matches: [...matches], activePeriods: alert.activePeriods, textDates, onTravelDate });
+      out.push({ operatorId: snap.operatorId, feedId: snap.feedId, entityId: alert.entityId, effect: alert.effect, ...t, alternatives, matches: [...matches], activePeriods: alert.activePeriods, textDates, onTravelDate, kind: alertKind(alert) });
     }
   }
   return out;
@@ -117,13 +121,17 @@ export function journeyAlerts(
 /** One line per alert for the plan's text summary. */
 export function journeyAlertLines(alerts: JourneyAlert[], total: number): string[] {
   const item = (a: JourneyAlert) => `${total > 1 ? `alternative${a.alternatives.length > 1 ? "s" : ""} ${a.alternatives.join(", ")} — ` : ""}${a.matches.join("; ")}: ${quoteAlert(a.text, a.description)}`;
-  const now = alerts.filter((a) => a.onTravelDate !== false);
-  const other = alerts.filter((a) => a.onTravelDate === false);
+  const access = alerts.filter((a) => a.kind === "accessibility");
+  const now = alerts.filter((a) => a.kind !== "accessibility" && a.onTravelDate !== false);
+  const other = alerts.filter((a) => a.kind !== "accessibility" && a.onTravelDate === false);
   const dates = (d: string[]) => (d.length > 3 ? `${d[0]} to ${d.at(-1)}` : d.join(", "));
   return [
     ...(now.length ? [`Alerts published for these journeys (warnings: the plan is not changed by them; check before travelling): ${now.map(item).join(" | ")}.`] : []),
     ...(other.length
       ? [`Alerts on these lines whose text gives other dates than this journey's (still listed, as their dates are only in the text; check before travelling): ${other.map((a) => `${item(a)} [dates in its text: ${dates(a.textDates!)}]`).join(" | ")}.`]
+      : []),
+    ...(access.length
+      ? [`Station accessibility notices on these journeys (lifts, escalators, step-free access; the plan is not changed by them): ${access.map((a) => `${item(a)}${a.onTravelDate === false ? ` [dates in its text: ${dates(a.textDates!)}]` : ""}`).join(" | ")}.`]
       : []),
   ];
 }
