@@ -18,6 +18,17 @@ import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, opera
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
+
+/**
+ * How long after its predicted time at the stop it names an update may still be carried forward to later stops.
+ * Renfe names a train's next stop: in three snapshots (2026-12-11 and 12-16) 24 of 383 timed updates named a stop
+ * up to 2 min past and none 2–5 min past, so a few minutes past is normal (dwell, 15–60 s refresh, feeds accepted
+ * up to 3 min old). Past 5 min the update no longer says where the train is: Renfe kept "delay 0 at stop 2" for
+ * Rodalies trains 6–21 min after that stop's time (5149X28514R2, 5149X78544R2), while no Madrid Cercanías update
+ * (1,479 on 2026-12-16) named a stop more than 5 min past. Applied only to trip updates without a timestamp of
+ * their own (Renfe and AMB send none): a timestamped one already passed the per-trip age check above.
+ */
+export const CARRIED_UPDATE_MAX_AGE_SECONDS = 5 * 60;
 const MAX_ARRIVAL_CODES = 3;
 /** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
 const ALERT_BRIEF_MAX = 2;
@@ -183,10 +194,21 @@ type Classified = Pick<BoardRow, "status" | "reasonCode" | "statusReason" | "del
   liveEpoch: number | null;
   /** Predicted platform stop id when the feed moved the departure to another platform of the station. */
   newPlatform?: string | null;
+  /** carried-update-outdated only: listed until this time (timetable + last reported delay); never a predicted time. */
+  listedUntil?: number;
 };
 
 const serves = (u: RtStopTimeUpdate) => u.scheduleRelationship === "SCHEDULED" || u.scheduleRelationship === "UNSCHEDULED";
 const delayOf = (u: RtStopTimeUpdate) => u.departureDelay ?? u.arrivalDelay;
+
+/** Predicted time of an update at the stop it names: as published, else that stop's timetable time plus the delay. */
+function predictedAt(ctx: RequestContext, d: ScheduledDeparture, u: RtStopTimeUpdate): number | null {
+  const t = u.departureTime ?? u.arrivalTime;
+  if (t !== null) return t;
+  const st = ctx.deps.store.tripStopTimes(d.tripId).find((s) => s.stopSequence === u.stopSequence);
+  const secs = u.departureDelay !== null ? st?.departureSeconds : st?.arrivalSeconds;
+  return secs === undefined ? null : serviceTimeToEpoch(d.serviceDate, secs, ctx.deps.region.timezone) + delayOf(u)!;
+}
 
 function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: ScheduledDeparture, schedEpoch: number, routeType: number, line: string | null, now: number): Classified {
   const none = { delaySeconds: null, delaySource: null, propagatedFrom: null, liveEpoch: null } as const;
@@ -263,6 +285,19 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   const earlier = stus
     .filter((u) => u.stopSequence !== null && u.stopSequence < d.stopSequence && serves(u) && delayOf(u) !== null)
     .sort((a, b) => b.stopSequence! - a.stopSequence!)[0];
+  // An outdated stop update is not replaced by the trip-level delay: Renfe sends both in the same report.
+  const passedAgo = earlier && tu.timestamp === null ? now - (predictedAt(ctx, d, earlier) ?? now) : 0;
+  if (passedAgo > CARRIED_UPDATE_MAX_AGE_SECONDS) {
+    // The old delay only keeps a late train listed past its timetable time; it is never shown as a time or a delay.
+    const lastDelay = delayOf(earlier!)!;
+    return {
+      ...none,
+      status: "scheduled-only",
+      reasonCode: "carried-update-outdated",
+      statusReason: `${ol.op.name}'s feed still reports this trip at an earlier stop (sequence ${earlier!.stopSequence}) whose predicted time was ${Math.round(passedAgo / 60)} min ago: an outdated update, not carried forward as live.${lastDelay > 0 && schedEpoch < now ? " Its timetable time has passed; it stays listed while it may still be running late." : ""}`,
+      ...(lastDelay > 0 ? { listedUntil: schedEpoch + lastDelay } : {}),
+    };
+  }
   const carried = earlier ? delayOf(earlier)! : tu.tripDelay;
   if (carried !== null) {
     return {
@@ -389,7 +424,7 @@ export async function boardCore(
     if (epoch > end) continue;
     const c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
     const effective = c.liveEpoch ?? epoch;
-    if (effective < now) continue;
+    if (effective < now && !(c.listedUntil !== undefined && c.listedUntil >= now)) continue;
     const via = wantPlace !== null ? viaOf(d) : undefined;
     if (via === null) continue;
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);
@@ -594,7 +629,11 @@ export function boardSummary(
     // Timetable time, reason codes and exact seconds stay in the row.
     const delayMin = r.delaySeconds !== null ? Math.round(Math.abs(r.delaySeconds) / 60) : 0;
     const late = r.delaySeconds !== null && Math.abs(r.delaySeconds) >= 60 ? (r.delaySeconds > 0 ? P.late(delayMin) : P.early(delayMin)) : null;
-    const detail = !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
+    const outdated = r.reasonCode === "carried-update-outdated";
+    const passed = outdated && Date.parse(r.scheduledTime) / 1000 < now;
+    const detail = outdated
+      ? ` (${passed ? P.outdatedMayBeLate : P.outdatedUpdate})`
+      : !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
     const platform = r.platformChanged ? P.platformChanged(r.livePlatformStopId ?? "") : "";
     items.push({
       epoch: Date.parse(r.liveTime ?? r.scheduledTime) / 1000,
@@ -602,7 +641,9 @@ export function boardSummary(
       line: r.routeShortName ?? r.routeId,
       text: canceled
         ? `${line} · ${r.scheduledLocal} · ${r.status === "canceled" ? P.canceled : P.notHere}`
-        : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
+        : passed
+          ? `${line}${via} · ${P.scheduledPassed(r.scheduledLocal)} · ${L(r.dataStatus)}${detail}`
+          : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
       row: r,
     });
   }
