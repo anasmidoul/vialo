@@ -1,4 +1,5 @@
 /** Stop resolution (id → code → name) and lines serving a stop. Never picks silently among candidates. */
+import type { RegionConfig } from "../config/types.js";
 import { toLocal } from "../core/time.js";
 import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
@@ -311,6 +312,40 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   return withPlaces(result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${cands.length} are listed. ${ranked.note} Not picking one.`, [], !!op));
 }
 
+/**
+ * One line per (operator, mode, short name) for operators whose routes are only origin–destination variants of a
+ * product (OperatorConfig.groupLinesByShortName), at the place of its first route; every other line is unchanged.
+ */
+export function groupLines(region: RegionConfig, lines: LineAtStop[]): LineAtStop[] {
+  const grouping = new Set(region.operators.filter((o) => o.groupLinesByShortName).map((o) => o.id));
+  if (grouping.size === 0) return lines;
+  const out: LineAtStop[] = [];
+  const groups = new Map<string, LineAtStop>();
+  for (const l of lines) {
+    if (l.operatorId === null || !grouping.has(l.operatorId) || l.shortName === null) {
+      out.push(l);
+      continue;
+    }
+    const key = `${l.operatorId}|${l.routeType}|${l.shortName}`;
+    const g = groups.get(key);
+    if (!g) {
+      const first: LineAtStop = { ...l, routeIds: [l.routeId], directions: l.directions.map((d) => ({ ...d, destinations: [...d.destinations] })) };
+      groups.set(key, first);
+      out.push(first);
+      continue;
+    }
+    g.routeIds!.push(l.routeId);
+    if (g.longName !== l.longName) g.longName = null;
+    if (g.color !== l.color) g.color = null;
+    for (const d of l.directions) {
+      const same = g.directions.find((x) => x.directionId === d.directionId);
+      if (!same) g.directions.push({ ...d, destinations: [...d.destinations] });
+      else for (const dest of d.destinations) if (!same.destinations.includes(dest)) same.destinations.push(dest);
+    }
+  }
+  return out;
+}
+
 export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: number }): LinesAtStopResult {
   const { store, region } = deps;
   const stop = store.getStop(args.stopId);
@@ -351,7 +386,7 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
       } else sinceNew.set(d.routeId, (sinceNew.get(d.routeId) ?? 0) + 1);
     }
   }
-  const lines: LineAtStop[] = sortLines(serving).map((r) => {
+  const perRoute: LineAtStop[] = sortLines(serving).map((r) => {
     const op = operatorOf(region, r.routeId, store) ?? operatorOf(region, stop.stopId, store);
     return {
       routeId: r.routeId,
@@ -369,6 +404,7 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
       })),
     };
   });
+  const lines = groupLines(region, perRoute);
   const names = lines.map((l) => `${l.operatorName ? `${shortOp(l.operatorName)} ` : ""}${l.mode} ${l.shortName ?? l.routeId}${l.directions.length ? ` (towards e.g. ${[...new Set(l.directions.flatMap((d) => d.destinations))].join(", ")})` : ""}`);
   const expired = expiredNote(region, store, stopOperatorIds(region, store, stop), nowS);
   const notes = expired ? [expired] : [];
