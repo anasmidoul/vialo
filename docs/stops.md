@@ -35,6 +35,9 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
   trip, is one row (626 such copies in the ATM feed, 474 of them on Figueres L2). A live feed names one copy only, so the most live
   copy is kept, whichever it is; when that copy has already left (live time past), no copy is listed. Trips that share only the
   departure here (route variants with other times later on, another destination) stay separate rows.
+  Exception, per feed (`runsPublishedPerRoute`, set for ATM only): ATM publishes Figueres L1/L2/L3 runs on the normal route and
+  on a provisional diversion (stops "PROVISIONAL …"), same service, start and end; there trips with the same first stop and
+  departure and the same last stop are one row (125 more rows merged on 2026-12-19, Madrid unchanged).
 
 ## Coverage
 Conservative at every level. An operator is `live` on a board only when **every** row is a live prediction or a live
