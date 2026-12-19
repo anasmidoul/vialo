@@ -314,26 +314,17 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
 
 /**
  * One line per (operator, mode, short name) for operators whose routes are only origin–destination variants of a
- * product (OperatorConfig.groupLinesByShortName), at the place of its first route; every other line is unchanged.
+ * product or line (OperatorConfig.groupLinesByShortName), at the place of its first route; every other line is unchanged.
+ * A route no operator owns (`unowned`: ATM's REG_ copies of Renfe's regionals, attributed to the station's operator)
+ * joins the one grouped line of the same mode and short name here; with none, or several, it stays as it is.
  */
-export function groupLines(region: RegionConfig, lines: LineAtStop[]): LineAtStop[] {
+export function groupLines(region: RegionConfig, lines: LineAtStop[], unowned: ReadonlySet<string> = new Set()): LineAtStop[] {
   const grouping = new Set(region.operators.filter((o) => o.groupLinesByShortName).map((o) => o.id));
   if (grouping.size === 0) return lines;
   const out: LineAtStop[] = [];
   const groups = new Map<string, LineAtStop>();
-  for (const l of lines) {
-    if (l.operatorId === null || !grouping.has(l.operatorId) || l.shortName === null) {
-      out.push(l);
-      continue;
-    }
-    const key = `${l.operatorId}|${l.routeType}|${l.shortName}`;
-    const g = groups.get(key);
-    if (!g) {
-      const first: LineAtStop = { ...l, routeIds: [l.routeId], directions: l.directions.map((d) => ({ ...d, destinations: [...d.destinations] })) };
-      groups.set(key, first);
-      out.push(first);
-      continue;
-    }
+  const byName = new Map<string, LineAtStop[]>();
+  const absorb = (g: LineAtStop, l: LineAtStop) => {
     g.routeIds!.push(l.routeId);
     if (g.longName !== l.longName) g.longName = null;
     if (g.color !== l.color) g.color = null;
@@ -342,8 +333,31 @@ export function groupLines(region: RegionConfig, lines: LineAtStop[]): LineAtSto
       if (!same) g.directions.push({ ...d, destinations: [...d.destinations] });
       else for (const dest of d.destinations) if (!same.destinations.includes(dest)) same.destinations.push(dest);
     }
+  };
+  for (const l of lines) {
+    if (unowned.has(l.routeId) || l.operatorId === null || !grouping.has(l.operatorId) || l.shortName === null) {
+      out.push(l);
+      continue;
+    }
+    const key = `${l.operatorId}|${l.routeType}|${l.shortName}`;
+    const g = groups.get(key);
+    if (g) {
+      absorb(g, l);
+      continue;
+    }
+    const first: LineAtStop = { ...l, routeIds: [l.routeId], directions: l.directions.map((d) => ({ ...d, destinations: [...d.destinations] })) };
+    groups.set(key, first);
+    const name = `${l.routeType}|${l.shortName}`;
+    byName.set(name, [...(byName.get(name) ?? []), first]);
+    out.push(first);
   }
-  return out;
+  if (unowned.size === 0) return out;
+  return out.filter((l) => {
+    const into = unowned.has(l.routeId) ? byName.get(`${l.routeType}|${l.shortName}`) : undefined;
+    if (into?.length !== 1) return true;
+    absorb(into[0]!, l);
+    return false;
+  });
 }
 
 export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: number }): LinesAtStopResult {
@@ -386,8 +400,11 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
       } else sinceNew.set(d.routeId, (sinceNew.get(d.routeId) ?? 0) + 1);
     }
   }
+  const unowned = new Set<string>();
   const perRoute: LineAtStop[] = sortLines(serving).map((r) => {
-    const op = operatorOf(region, r.routeId, store) ?? operatorOf(region, stop.stopId, store);
+    const own = operatorOf(region, r.routeId, store);
+    if (!own) unowned.add(r.routeId);
+    const op = own ?? operatorOf(region, stop.stopId, store);
     return {
       routeId: r.routeId,
       shortName: r.shortName,
@@ -404,7 +421,7 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
       })),
     };
   });
-  const lines = groupLines(region, perRoute);
+  const lines = groupLines(region, perRoute, unowned);
   const names = lines.map((l) => `${l.operatorName ? `${shortOp(l.operatorName)} ` : ""}${l.mode} ${l.shortName ?? l.routeId}${l.directions.length ? ` (towards e.g. ${[...new Set(l.directions.flatMap((d) => d.destinations))].join(", ")})` : ""}`);
   const expired = expiredNote(region, store, stopOperatorIds(region, store, stop), nowS);
   const notes = expired ? [expired] : [];

@@ -54,3 +54,57 @@ describe("lines_at_stop: origin–destination routes of one product are one line
     expect(flagged[0]!.routeIds).toBeUndefined();
   });
 });
+
+describe("lines_at_stop: a route no operator owns joins the grouped line of the same name", () => {
+  // SYNTHETIC: REG_ stands for ATM's copies of Renfe regionals, which no operator of the region owns.
+  const flagged = { operators: [{ id: "ld", groupLinesByShortName: true }, { id: "rod", groupLinesByShortName: true }, { id: "bus" }] } as unknown as RegionConfig;
+
+  it("merges into the one grouped line of that mode and name, keeping its route id and destinations", () => {
+    const out = groupLines(
+      flagged,
+      [
+        line("REG_R13", "rod", "R13", [{ directionId: null, destinations: ["Lleida Pirineus"] }]),
+        line("ROD_R13_1", "rod", "R13", [{ directionId: 0, destinations: ["Vinaixa"] }]),
+        line("ROD_R13_2", "rod", "R13", []),
+      ],
+      new Set(["REG_R13"]),
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]!.routeIds).toEqual(["ROD_R13_1", "ROD_R13_2", "REG_R13"]);
+    expect(out[0]!.directions).toEqual([
+      { directionId: 0, destinations: ["Vinaixa"] },
+      { directionId: null, destinations: ["Lleida Pirineus"] },
+    ]);
+  });
+
+  it("stays as it is with no grouped line of that name, another mode, or two candidates", () => {
+    const unowned = new Set(["REG_R17", "REG_BUS", "REG_X"]);
+    const out = groupLines(
+      flagged,
+      [
+        line("REG_R17", "rod", "R17", [{ directionId: null, destinations: ["Salou"] }]),
+        { ...line("REG_BUS", "bus", "R2", []), routeType: 3, mode: "bus" },
+        line("ROD_R2", "rod", "R2", []),
+        line("LD_X", "ld", "X", []),
+        line("ROD_X", "rod", "X", []),
+        line("REG_X", "rod", "X", []),
+      ],
+      unowned,
+    );
+    expect(out.map((l) => l.routeId)).toEqual(["REG_R17", "REG_BUS", "ROD_R2", "LD_X", "ROD_X", "REG_X"]);
+    expect(out[0]!.routeIds).toBeUndefined();
+    expect(out[2]!.routeIds).toEqual(["ROD_R2"]);
+  });
+});
+
+describe("Rodalies grouping is national only", () => {
+  it("is on for the spain region's Rodalies and Renfe AV/LD, off in catalonia and madrid", async () => {
+    const { spain } = await import("../../src/regions/spain.js");
+    const { catalonia } = await import("../../src/regions/catalonia.js");
+    const { madrid } = await import("../../src/regions/madrid.js");
+    const flaggedIn = (r: RegionConfig) => r.operators.filter((o) => o.groupLinesByShortName).map((o) => o.id).sort();
+    expect(flaggedIn(spain)).toEqual(["renfe-ld", "renfe-rodalies"]);
+    expect(flaggedIn(catalonia)).toEqual([]);
+    expect(flaggedIn(madrid)).toEqual([]);
+  });
+});

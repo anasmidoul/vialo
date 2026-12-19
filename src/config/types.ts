@@ -279,7 +279,8 @@ export interface OperatorConfig {
   /**
    * lines_at_stop lists this operator's routes that share a mode and short name as ONE line (its routeIds, every
    * destination). For feeds whose routes are origin–destination pairs of one product, not lines (Renfe AV/LD: one
-   * "AVE" route per pair of stations). Routes with another short name stay separate.
+   * "AVE" route per pair of stations), or service patterns of one line (Renfe Rodalies: 8 "R2" routes at Sants).
+   * Routes with another short name stay separate.
    */
   groupLinesByShortName?: boolean;
 }
