@@ -4,6 +4,9 @@
 # Each deployment is checked only when its repository variable is set (forks, local-only use: nothing to do):
 #   VIALO_HEALTH_URL         Catalonia
 #   VIALO_MADRID_HEALTH_URL  Madrid
+#   VIALO_SPAIN_HEALTH_URL   spain (national): stricter, the store must be at most 30 h old and its Renfe AV/LD file
+#                            dated within 30 h, so one missed daily rebuild is flagged while LD live data still
+#                            works (it is matched by train number for 48 h; docs/spain-rail.md, "Daily rebuild")
 name: Monitor deployment
 
 on:
@@ -22,15 +25,27 @@ jobs:
         env:
           CATALONIA_URL: ${{ vars.VIALO_HEALTH_URL }}
           MADRID_URL: ${{ vars.VIALO_MADRID_HEALTH_URL }}
+          SPAIN_URL: ${{ vars.VIALO_SPAIN_HEALTH_URL }}
         run: |
           failed=0
           check() {
-            region="$1"; url="$2"
+            region="$1"; url="$2"; max_age="${3:-48}"
             if [ -z "$url" ]; then echo "$region: no health URL set, nothing to check."; return 0; fi
             if ! body=$(curl -fsS --max-time 30 "$url"); then echo "$region: $url unreachable"; return 1; fi
             echo "$body" | jq '{region, status, version, store: {version: .store.version, ageHours: .store.ageHours}, problems}'
-            echo "$body" | jq -e --arg r "$region" '.region == $r and .status == "ok" and .store.available and .store.ageHours <= 48' > /dev/null
+            echo "$body" | jq -e --arg r "$region" --argjson a "$max_age" '.region == $r and .status == "ok" and .store.available and .store.ageHours <= $a' > /dev/null
+          }
+          # The national store's Renfe AV/LD file (feed renfe-ld) must itself be recent: a rebuild that reused an old file
+          # would pass the age check above.
+          ld_recent() {
+            url="$1"
+            [ -z "$url" ] && return 0
+            body=$(curl -fsS --max-time 30 "$url") || return 1
+            echo "$body" | jq -c '{renfeLd: [.store.feeds[] | select(.feedId == "renfe-ld") | .sourceLastModified]}'
+            echo "$body" | jq -e '[.store.feeds[] | select(.feedId == "renfe-ld") | .sourceLastModified // empty | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601] | length == 1 and now - .[0] <= 30 * 3600' > /dev/null
           }
           check catalonia "$CATALONIA_URL" || failed=1
           check madrid "$MADRID_URL" || failed=1
+          check spain "$SPAIN_URL" 30 || failed=1
+          ld_recent "$SPAIN_URL" || failed=1
           exit $failed

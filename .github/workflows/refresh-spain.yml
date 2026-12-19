@@ -1,0 +1,44 @@
+# Daily rebuild of the national (spain) deployment, PREPARED BUT NOT SCHEDULED (docs/spain-rail.md, "Daily rebuild").
+# Renfe renames its AV/LD trip ids in each daily file (published at about 01:08–01:13 in Madrid), so the spain store
+# must be rebuilt after that file is out. This workflow runs only when started by hand (Run workflow). To schedule it,
+# after the owner's approval, add under `on:`
+#     schedule:
+#       - cron: "35 0 * * *"   # 00:35 UTC = 01:35 in Madrid in winter, 02:35 in summer: always after 01:10
+# It triggers nothing until the repository secret VERCEL_SPAIN_DEPLOY_HOOK_URL is set (a Deploy Hook of the spain
+# project's production branch). A failed build leaves the previous deployment serving its store.
+name: Rebuild spain store
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Wait for today's Renfe AV/LD file, then trigger the deploy hook
+        env:
+          HOOK: ${{ secrets.VERCEL_SPAIN_DEPLOY_HOOK_URL }}
+          LD_URL: https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
+        run: |
+          if [ -z "$HOOK" ]; then echo "VERCEL_SPAIN_DEPLOY_HOOK_URL is not set: nothing to rebuild."; exit 0; fi
+          # Today's file = its Last-Modified falls on today's date in Madrid. Before it is out, a rebuild would ingest
+          # yesterday's ids and be a day behind at once: wait up to 3 × 10 min, then fail without rebuilding.
+          for attempt in 1 2 3 4; do
+            lm=$(curl -fsSI --max-time 30 "$LD_URL" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p' || true)
+            echo "Attempt $attempt: Renfe AV/LD Last-Modified '$lm'."
+            if node -e '
+              const day = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(t);
+              const lm = Date.parse(process.argv[1]);
+              process.exit(!Number.isNaN(lm) && day(new Date(lm)) === day(new Date()) ? 0 : 1);
+            ' "$lm"; then
+              curl -fsS --max-time 60 -X POST "$HOOK" -o /dev/null
+              echo "Today's file is out: deployment requested."
+              exit 0
+            fi
+            [ "$attempt" -lt 4 ] && sleep 600
+          done
+          echo "Renfe has not published today's AV/LD file yet: no rebuild. The previous store keeps serving (LD live data is matched by train number for up to 48 h)."
+          exit 1
