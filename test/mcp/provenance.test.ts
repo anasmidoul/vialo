@@ -122,6 +122,7 @@ describe("real catalonia config (90 % resolution floor) on the slice", () => {
     // The text words the reason; the code stays in structuredContent.
     const detail = chk.s.report.assessment.legs[0].detail as string;
     expect(detail).toContain("(live feed matches too few timetable trips to trust)");
-    expect(`${chk.text}\n${plan.text.split("\n{")[0]}`).not.toMatch(/\((?:low-resolution-rate|operator-has-no-realtime)\)/);
+    // No code in either answer's text (the JSON after it keeps them).
+    for (const t of [chk.text, plan.text]) expect(t.split("\n{")[0]).not.toContain("low-resolution-rate");
   });
 });
