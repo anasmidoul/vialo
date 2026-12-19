@@ -146,8 +146,14 @@ export interface RealtimeFeedConfig {
   adapter: string;
   transport: RealtimeTransport;
   auth: AuthConfig;
-  /** Cache TTL, matched to the feed's observed cadence. */
+  /** Cache TTL, matched to the feed's observed cadence. With updateIntervalSeconds, the longest a payload is kept. */
   ttlSeconds: number;
+  /**
+   * How often the source publishes a new version (seconds, measured). When set, a cached payload expires when the
+   * next version is due (feed timestamp + interval + a publication margin) instead of a fixed TTL after the fetch,
+   * so an answer is not served from a version the source has already replaced. Absent: plain ttlSeconds.
+   */
+  updateIntervalSeconds?: number;
   /** A payload whose feed timestamp is older than this is reported as stale (scheduled-only). */
   staleAfterSeconds: number;
   /** Source label shown in provenance. */
