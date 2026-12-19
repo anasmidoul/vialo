@@ -445,14 +445,15 @@ export class SqliteStore implements StaticStore {
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'route_service_days'").get()) {
       const rows = this.db
         .prepare(
-          `SELECT r.route_id, r.short_name, r.long_name, r.feed_id, g.has_trips, g.regular_days, g.last_by_weekday, g.last_date
+          `SELECT g.route_idx, r.route_id, r.short_name, r.long_name, r.feed_id, g.has_trips, g.regular_days, g.last_by_weekday, g.last_date
            FROM route_service_days g JOIN routes r ON r.route_idx = g.route_idx ORDER BY r.feed_id, r.short_name, r.route_id`,
         )
         .all() as Array<{
-          route_id: string; short_name: string | null; long_name: string | null; feed_id: string; has_trips: number; regular_days: number; last_by_weekday: string | null; last_date: number | null;
+          route_idx: number; route_id: string; short_name: string | null; long_name: string | null; feed_id: string; has_trips: number; regular_days: number; last_by_weekday: string | null; last_date: number | null;
         }>;
       // A route without trips whose short name another route of the feed runs under (e.g. a variant) is not a missing line.
       const running = new Set(rows.filter((g) => g.has_trips && g.short_name).map((g) => `${g.feed_id}|${g.short_name}`));
+      const lapsed: Array<{ route: number; key: string | null; last: number[]; lapse: WeekdayLapse }> = [];
       for (const g of rows) {
         const line = { routeId: g.route_id, shortName: g.short_name, longName: g.long_name, feedId: g.feed_id };
         if (!g.has_trips) {
@@ -462,7 +463,34 @@ export class SqliteStore implements StaticStore {
         if (!g.last_by_weekday || !g.last_date) continue;
         const last = JSON.parse(g.last_by_weekday) as number[];
         const weekdays = lapsedWeekdays(g.regular_days, last, g.last_date);
-        if (weekdays.length) gaps.lapses.push({ ...line, weekdays, lastDates: weekdays.map((w) => last[w]!), lineLastDate: g.last_date });
+        if (weekdays.length) {
+          const key = g.short_name ? `${g.feed_id}|${g.short_name}` : null;
+          lapsed.push({ route: g.route_idx, key, last, lapse: { ...line, weekdays, lastDates: weekdays.map((w) => last[w]!), lineLastDate: g.last_date } });
+        }
+      }
+      // Nor is a weekday a lapse while another route of the same line that shares a stop with this one runs on it later:
+      // a works variant (Renfe's C5 Atocha–Fuenlabrada, 19–20 Dec only) beside the line's regular routes. The shared stop
+      // keeps apart unrelated lines with one short name (CRTM's town buses: a line "1" in many towns).
+      const keys = new Set(lapsed.flatMap((x) => (x.key ? [x.key] : [])));
+      const siblings = rows.filter((g) => g.has_trips && g.last_by_weekday && g.short_name && keys.has(`${g.feed_id}|${g.short_name}`));
+      const stopsOf = new Map<number, Set<number>>();
+      if (siblings.length > 1) {
+        const wanted = new Set(siblings.map((g) => g.route_idx));
+        for (const { stop_idx, route_idx } of this.db.prepare("SELECT stop_idx, route_idx FROM stop_routes").all() as Array<{ stop_idx: number; route_idx: number }>) {
+          if (!wanted.has(route_idx)) continue;
+          let s = stopsOf.get(route_idx);
+          if (!s) stopsOf.set(route_idx, (s = new Set()));
+          s.add(stop_idx);
+        }
+      }
+      for (const x of lapsed) {
+        const own = stopsOf.get(x.route) ?? new Set<number>();
+        const later = (w: number) =>
+          siblings.some(
+            (g) => g.route_idx !== x.route && `${g.feed_id}|${g.short_name}` === x.key && (JSON.parse(g.last_by_weekday!) as number[])[w]! > x.last[w]! && [...(stopsOf.get(g.route_idx) ?? [])].some((s) => own.has(s)),
+          );
+        const keep = x.key ? x.lapse.weekdays.map((_, i) => i).filter((i) => !later(x.lapse.weekdays[i]!)) : x.lapse.weekdays.map((_, i) => i);
+        if (keep.length) gaps.lapses.push({ ...x.lapse, weekdays: keep.map((i) => x.lapse.weekdays[i]!), lastDates: keep.map((i) => x.lapse.lastDates[i]!) });
       }
     }
     return (this.gaps = gaps);

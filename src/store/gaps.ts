@@ -7,7 +7,8 @@
  * - A weekday lapse: a weekday the line's regular calendars cover, whose last date with service is more than
  *   LAPSE_MARGIN_DAYS before the line's last date (e.g. Monday–Thursday service ends 10 Dec while Friday–Sunday
  *   continues into 2028). Weekdays that appear only through calendar_dates additions (a Sunday service on a
- *   holiday) are not regular, so a line is never said to have lost a weekday it never had.
+ *   holiday) are not regular, so a line is never said to have lost a weekday it never had. Nor is a variant's weekday
+ *   while another route of the line, sharing a stop with it, runs on that weekday later (SqliteStore.loadGaps).
  */
 import type Database from "better-sqlite3";
 import type { StaticFeedConfig } from "../config/types.js";
