@@ -54,6 +54,27 @@ type Built = ReturnType<typeof buildTrains>;
 // Repeated train_status calls inside one feed TTL then share one build.
 const lastBuild = new WeakMap<object, { store: StaticStore; at: number; key: unknown[]; built: Built }>();
 
+/**
+ * A reused build with the ages it reports brought to this call: each feed's note and provenance (age, fromCache) from
+ * this call's snapshots, each position's age plus the time since the build. Whatever else the build decided (a train's
+ * state, a position turning stale) can lag by up to BUILD_REUSE_SECONDS.
+ */
+function aged(built: Built, elapsed: number, inputs: OperatorLive[]): Built {
+  return {
+    ...built,
+    trains: elapsed === 0 ? built.trains : built.trains.map((t) => (t.position?.ageSeconds != null ? { ...t, position: { ...t.position, ageSeconds: t.position.ageSeconds + elapsed } } : t)),
+    feeds: built.feeds.map((f, i) => {
+      const { tu, vp } = inputs[i]!;
+      return {
+        ...f,
+        tripUpdates: tu?.note ?? f.tripUpdates,
+        vehiclePositions: vp?.note ?? f.vehiclePositions,
+        provenance: [tu?.provenance, vp?.provenance].filter((p): p is NonNullable<typeof p> => !!p),
+      };
+    }),
+  };
+}
+
 export class TrainService {
   constructor(
     private readonly region: RegionConfig,
@@ -81,7 +102,9 @@ export class TrainService {
   private build(now: number, inputs: OperatorLive[]): Built {
     const key = inputs.flatMap((i) => [i.tu?.items, i.tu?.coverage, i.vp?.items, i.vp?.coverage]);
     const prev = lastBuild.get(this.realtime);
-    if (prev && prev.store === this.store && now >= prev.at && now - prev.at < BUILD_REUSE_SECONDS && key.every((k, i) => k === prev.key[i])) return prev.built;
+    if (prev && prev.store === this.store && now >= prev.at && now - prev.at < BUILD_REUSE_SECONDS && key.every((k, i) => k === prev.key[i])) {
+      return aged(prev.built, now - prev.at, inputs);
+    }
     const built = buildTrains(this.region, this.store, now, inputs);
     lastBuild.set(this.realtime, { store: this.store, at: now, key, built });
     return built;
