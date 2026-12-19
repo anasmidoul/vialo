@@ -242,16 +242,38 @@ live samples:
   of matching more and more changed trains. An update naming a stop the matched trip does not call at cannot
   be used to detect the change: Renfe copies each update to every variant of a train, so about 10 % already
   name a stop their own trip skips (24 of 233 on 2026-12-16).
-- **What a reliable daily rebuild needs** (documentation only; no schedule or Vercel setting was changed):
-  1. Rebuild after Renfe publishes, i.e. after 01:10 in Madrid (00:10 UTC in winter, 23:10 UTC in summer).
-     The existing refresh workflow runs at 03:17 UTC, which is after it all year.
-  2. The build downloads Renfe's file, so a failed download fails the build and the previous deployment
-     keeps serving the previous store. With the 48 h fallback, that is one day of normal answers.
-  3. Watch it: `/health` reports `degraded` once the store is older than `TRANSIT_MCP_STORE_MAX_AGE_HOURS`
-     (72 h); LD trip updates say `matched by train number` in their coverage detail once the store is a day
-     behind, and `static-feed-expired` after 48 h.
-  4. The LD file is dense for about 5 weeks and the Cercanías file covers about 4 weeks, so a rebuild that
-     fails for weeks also runs out of timetable; that is reported per operator (`static-feed-expired`).
+- **When Renfe publishes.** The AV/LD file's HTTP Last-Modified was 00:08:49Z on 2026-12-17 and 00:12:31Z on
+  2026-12-19 (01:08 and 01:12 in Madrid). The Cercanías file is not daily: on 2026-12-19 at 08:49Z it was still
+  the one of 2026-12-18 03:25Z. Its trip ids do not change between files, so only the AV/LD file sets the time.
+
+#### Daily rebuild: prepared, not scheduled
+
+Nothing below is enabled. No schedule, secret, variable or Vercel setting was added.
+
+| Piece | What it does | To enable (owner's approval) |
+|---|---|---|
+| `.github/workflows/refresh-spain.yml` | Started by hand only. Reads the AV/LD file's Last-Modified; when it falls on today's date in Madrid, it calls the deploy hook. Otherwise it checks again every 10 min, 4 times in all, then fails without rebuilding, so the previous store keeps serving. | Add the schedule written in its header (`35 0 * * *`: 01:35 in Madrid in winter, 02:35 in summer) and the repository secret `VERCEL_SPAIN_DEPLOY_HOOK_URL` |
+| `.github/workflows/monitor.yml` | With `VIALO_SPAIN_HEALTH_URL` set: the spain `/health` must report region `spain`, `ok`, a store at most 30 h old, and a `renfe-ld` file dated within 30 h | Set the repository variable |
+| The build (`scripts/vercel-build.sh`) | Unchanged. It downloads every feed; a failed download or ingest fails the build, and the previous deployment keeps serving | — |
+
+Why these times:
+
+- **Cron at 00:35 UTC.** GitHub's cron runs in UTC, so one fixed time is after 01:10 in Madrid all year: 01:35 in winter, 02:35 in summer. GitHub may start a scheduled run late, which only makes it later.
+- **Last-Modified check.** It guards the days Renfe publishes late: a rebuild before today's file would take yesterday's ids.
+- **30 h in the monitor.** A missed rebuild is flagged on the same day, while the 48 h train-number fallback still keeps LD live data working.
+
+Operational requirements:
+
+1. **Deploy hook.** In the project that serves spain: Settings > Git > Deploy Hooks, a hook for its production branch. Store its URL as the secret above. Anyone with it can trigger builds.
+2. **NAP key in that environment.** ALSA's timetable needs `NAP_API_KEY` at build time (now Preview-only, branch `preview/spain`). Without it the build still succeeds, but ALSA is listed as not loaded.
+3. **GitHub Actions must run.** Since 2026-12-18 every job, including Production's `Refresh data snapshot`, fails to start because of the account's Actions billing or spending limit. The schedule depends on that being fixed. GitHub also pauses schedules in repositories with no activity for 60 days.
+4. **Cost.** One build a day: 4.9 min on the Preview of 2026-12-17, peak build memory 600 MB, store 986 MB. Builds are not Active CPU, so the 4 CPU-hours of Hobby are untouched. A waiting run uses at most about 35 Actions minutes; a normal one about 1 minute.
+5. **Failure handling.** A failed run or build leaves the previous deployment serving. Each consequence is reported, never hidden:
+   - from 24 h: LD live data matched by train number (flagged `timetableFromPreviousFile` once #52 is merged);
+   - after 48 h: `static-feed-expired`;
+   - after 72 h: `/health` reports `degraded` (`TRANSIT_MCP_STORE_MAX_AGE_HOURS`).
+   - The fix is to run the workflow by hand once Renfe's file is out, or to redeploy.
+6. **Timetable span.** The LD file is dense for about 5 weeks and the Cercanías file covers about 4 weeks, so a rebuild that fails for weeks also runs out of timetable. That is reported per operator (`static-feed-expired`).
 
 ### How often the fallback misleads (store one file behind)
 
