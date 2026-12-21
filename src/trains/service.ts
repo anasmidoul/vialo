@@ -244,8 +244,11 @@ export class TrainService {
     const ages = inputs.flatMap((i) => (i.tu?.coverage === "live" && i.tu.provenance?.ageSeconds != null ? [i.tu.provenance.ageSeconds] : []));
     const feedAgeSeconds = ages.length ? Math.max(...ages) : null;
     const age = feedAgeSeconds === null ? "" : ` (${ph.feedAge(feedAgeSeconds < 60 ? `${feedAgeSeconds} s` : `${Math.round(feedAgeSeconds / 60)} min`)})`;
-    const head = `${args.cancelledOnly ? ph.cancelledList(list.length) : ph.running(list.length)}${args.near ? ` (${args.near.label}, ${args.near.radiusKm} km)` : ""}${age}:`;
-    const none = args.cancelledOnly ? ph.noneCancelled : ph.noneMatch;
+    // "With live data" only when a listed train's operator has live trip updates now; otherwise the feeds are stale or unavailable.
+    const liveOps = new Set(inputs.filter((i) => i.tu?.coverage === "live").map((i) => i.op.id));
+    const running = list.some((t) => liveOps.has(t.operatorId)) ? ph.running(list.length) : ph.runningNotLive(list.length);
+    const head = `${args.cancelledOnly ? ph.cancelledList(list.length) : running}${args.near ? ` (${args.near.label}, ${args.near.radiusKm} km)` : ""}${age}:`;
+    const none = args.cancelledOnly ? ph.noneCancelled : liveOps.size ? ph.noneMatch : ph.noneLive;
     const summary = shown.length ? `${head} ${shown.map((t) => line(t)).join("; ")}.${list.length > shown.length ? ` (+${list.length - shown.length})` : ""} ${disclaimer}` : `${none}${age} ${disclaimer}`;
     return { status: "ok", mode: "list", trains: shown, totalMatching: list.length, feedAgeSeconds, feeds, disclaimer, summary };
   }
