@@ -476,9 +476,12 @@ export async function boardCore(
     if (p === undefined) {
       const st = store.tripStopTimes(tripId);
       const feedId = store.getTrip(tripId)?.feedId;
+      // Times relative to the trip's start (and its start as a time of day): with the same absolute time here
+      // (repeatKey), a run a timetable lists on two service days (24:35 and 00:35 the next day) is one departure.
+      const t0 = st[0]?.departureSeconds ?? 0;
       p = region.staticFeeds.find((f) => f.id === feedId)?.runsPublishedPerRoute === true
-        ? `run ${feedId} ${st[0]?.stopId}@${st[0]?.departureSeconds}>${st.at(-1)?.stopId}`
-        : st.map((t) => `${t.stopId}@${t.arrivalSeconds}/${t.departureSeconds}`).join(" ");
+        ? `run ${feedId} ${st[0]?.stopId}@${t0 % 86400}>${st.at(-1)?.stopId}`
+        : st.map((t) => `${t.stopId}@${t.arrivalSeconds - t0}/${t.departureSeconds - t0}`).join(" ");
       patterns.set(tripId, p);
     }
     return p;
@@ -486,12 +489,14 @@ export async function boardCore(
   const copyOf = (a: string, b: string) => a !== b && pattern(a) === pattern(b);
   const kept: typeof rows = [];
   const twins = new Map<string, number>();
-  const repeats = new Map<string, number>();
+  // Every kept row per departure key: copies are compared with each, not only with the last one kept.
+  const repeats = new Map<string, number[]>();
   for (const r of rows) {
     const left = gone.get(r.repeatKey);
     if (left !== undefined && copyOf(left, r.tripId)) continue;
-    const j = repeats.get(r.repeatKey);
-    if (j !== undefined && copyOf(kept[j]!.tripId, r.tripId)) {
+    const same = repeats.get(r.repeatKey) ?? [];
+    const j = same.find((x) => copyOf(kept[x]!.tripId, r.tripId));
+    if (j !== undefined) {
       if (rank(r) < rank(kept[j]!)) kept[j] = r;
       continue;
     }
@@ -499,10 +504,10 @@ export async function boardCore(
     const i = twins.get(k);
     if (i === undefined || kept[i]!.stopId === r.stopId) {
       twins.set(k, kept.length);
-      repeats.set(r.repeatKey, kept.length);
+      repeats.set(r.repeatKey, [...same, kept.length]);
       kept.push(r);
     } else {
-      repeats.set(r.repeatKey, i);
+      repeats.set(r.repeatKey, [...same, i]);
       if (rank(r) < rank(kept[i]!)) kept[i] = r;
     }
   }

@@ -53,6 +53,11 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
   Exception, per feed (`runsPublishedPerRoute`, set for ATM only): ATM publishes Figueres L1/L2/L3 runs on the normal route and
   on a provisional diversion (stops "PROVISIONAL …"), same service, start and end; there trips with the same first stop and
   departure and the same last stop are one row (125 more rows merged on 2026-12-19, Madrid unchanged).
+  A run a timetable lists on two service days is one row too: AMB lists the night's first Aerobús both as the last trip of a day
+  (A1 24:35, A2 24:30) and as the first of the next (00:35, 00:30). Trips are compared with times relative to their start (and
+  the run rule with its start as a time of day), so with the same absolute time here they match across service days (6 rows on
+  Monday 00:05, Madrid unchanged). Each row is compared with every row kept for its departure, not only the last one. Not merged:
+  the boundary pairs one minute apart around 18 and 25 December (24:35 and 00:34), which have different times.
 
 ## Coverage
 Conservative at every level. An operator is `live` on a board only when **every** row is a live prediction or a live
