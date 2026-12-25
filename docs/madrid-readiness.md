@@ -1,20 +1,18 @@
 # Madrid readiness
 
-State on 2026-12-25. Production serves Catalonia only. **Madrid's code is in `main` and is not enabled in Production.** What is
-left before enabling it:
-
-- validate the merged `main` with both regions on a Preview (step 2 below);
-- the maintainer's decision to set the Production variable.
+State on 2026-12-25. **Madrid is enabled in Production, in the same MCP as Catalonia**, by the maintainer's decision.
+The server works out from each question which region the rider means ([multi-region.md](multi-region.md)). What is still
+missing is listed below; the Metro timetable is the main gap.
 
 GitHub Actions runs again since 2026-12-23 (it refused every job from 2026-12-17). The daily data refresh and the 3-hourly
-monitor work: Production's data was loaded on 2026-12-25 at 10:26 UTC.
+monitor work.
 
 Merged means in `main`. Deployed means in a Vercel deployment. Enabled means the region is switched on with
 `TRANSIT_MCP_REGIONS`.
 
 ## What Madrid supports
 
-These are the capabilities of `main` with #41, #42, #43, #44, #46, #47, #49, #58, #60 and #61.
+These are the capabilities of `main` with #41, #42, #43, #44, #46, #47, #49, #58, #60, #61 and #71.
 
 | Network | Timetable | Live data | Notes |
 |---|---|---|---|
@@ -34,7 +32,7 @@ These are the capabilities of `main` with #41, #42, #43, #44, #46, #47, #49, #58
 | #58 gap fix | Locally on the real Madrid store; Catalonia on Preview `dpl_4pTRivyw83sEsJZbFYDEfsJpBXod` | 3 false Renfe gaps removed, 80 CRTM gaps unchanged, 7 simulated disruptions all reported; Catalonia unchanged |
 | #60 alert dates, #61 accessibility notices | Locally on the real Madrid store with live Renfe alerts | See each PR |
 | All of the above merged together | Locally, 2026-12-25: a Madrid store built that day (`63c4fe720a50`), live Renfe data | 942 tests pass; boards, journeys, alerts and disruption checks answer; 50 of Renfe's 67 notices that day are lift or access notices and are listed apart |
-| The merged `main`, both regions | Vercel Preview | **Not done yet** |
+| The merged `main` with #71 (which region a name means), both regions | Vercel Preview `dpl_3G22W2Mn97e68fEkWckHwcipR4nq` (`91b70a6`), 2026-12-25 | Build 5 min 23 s. 26 calls over MCP, all answered: names in one region go to it ("Sol, Madrid", "Sants", "Plaza España, Barcelona"); names in both ask which ("Plaza de España", "Aeropuerto"); Barcelona to Madrid says regions are not combined. Live boards for Atocha and Sants. Memory peak 565 MB |
 
 The two-region Preview environment variable is scoped to `feat/multi-region` only. Every other Preview, #58's included, serves
 Catalonia only.
@@ -55,8 +53,7 @@ Catalonia only.
 **Stop and route identity:**
 - `resolve_stop` never picks a stop. Busy names ("Atocha", "Sol", "Chamartín") are ambiguous across Renfe, Metro, EMT
   and CRTM, and the tool lists the candidates.
-- Ranking is imperfect: for "Atocha", Renfe's station ranks 7th of 10, after EMT stops and the Metro station.
-  No change has been made yet.
+- The best stop of each operator is listed among the first (#71): for "Atocha", Renfe's station is now the fifth of the 10 listed.
 
 ## Known limitations and risks
 
@@ -84,23 +81,16 @@ Catalonia only.
 - **Optional:** EMT credentials, only after the decision above.
 - **Monitoring:** check memory and CPU cost for the first days ([vercel.md](vercel.md), "Limits and cost").
 
-## Steps to enable Madrid in Production
+## How Madrid was enabled in Production, and how to undo it
 
-Each step needs the approval listed under "Decisions".
-
-1. Check Production after this round's merges, which deploy Production for Catalonia only: `/health` ok, the monitor
-   passes, and the Catalonia call set matches the earlier answers except for #44 (a line filter also takes the line's
-   lettered variants) and #69 (a night bus listed on two service days is one row).
-2. Validate the merged `main` with two regions on a Preview. This needs the Preview variable's branch scope changed or
-   a new branch, plus the full Madrid and Catalonia call sets.
-3. Set `TRANSIT_MCP_REGIONS=catalonia,madrid` for Production and redeploy.
-4. After deploying, run the same call sets on Production, check that `/health` lists both regions, and watch memory,
-   CPU and cost.
-5. To roll back: remove the variable and redeploy, or use Vercel's instant rollback.
+1. The merged `main` was validated with both regions on a Preview (branch `feat/multi-region`, whose Preview sets the variable).
+2. `TRANSIT_MCP_REGIONS=catalonia,madrid` was set for Production, and the next merge to `main` deployed it.
+3. After a deployment: run the same call sets on Production, check that `/health` lists both regions, and watch memory,
+   CPU and cost for the first days.
+4. **To roll back:** remove the variable and redeploy, or use Vercel's instant rollback.
 
 ## Decisions
 
-- Changing the Preview variable's scope, and setting the Production variable.
 - Creating an EMT MobilityLabs account and accepting its terms.
 - A NAP account, for the Metro timetable.
 - EMT Fuenlabrada's licence.

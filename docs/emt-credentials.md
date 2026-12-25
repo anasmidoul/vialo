@@ -1,6 +1,6 @@
 # EMT Madrid credentials: setup and verification (server operator)
 
-Madrid region only (`TRANSIT_MCP_REGION=madrid`).
+Madrid region only (`TRANSIT_MCP_REGION=madrid`, or `madrid` in `TRANSIT_MCP_REGIONS`).
 
 EMT's **service alerts** are open and need nothing. EMT's **live bus arrivals** come from EMT's MobilityLabs API,
 which needs an account. The account belongs to **the deployment**, not to the people using it.

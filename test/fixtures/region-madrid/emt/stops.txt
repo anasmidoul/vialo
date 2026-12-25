@@ -3,3 +3,4 @@ stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,locatio
 73,73,Prueba Final,,40.42000,-3.68000,,,,
 74,74,Tarragona,,40.50000,-3.60000,,,,
 75,75,Prueba - Manresa,,40.50100,-3.60000,,,,
+76,76,Av. Gelida - Barcelona,,40.50200,-3.60000,,,,

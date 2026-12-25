@@ -451,6 +451,13 @@ export interface RegionConfig {
    * it requires a re-ingest (it is part of the store version). Absent = no folding, no generic tokens.
    */
   stopNameVocabulary?: StopNameVocabulary;
+  /**
+   * (optional) City names riders add to say where a stop is ("Sol, Madrid"), longest first. A name search also looks
+   * for the rest of the query, and with several regions the city picks the region (src/mcp/router.ts).
+   */
+  cityNames?: string[];
+  /** (optional) What riders call a place → the words its stops are signed with ("Puerta del Sol" → "Sol"), in a name search. */
+  placeAliases?: Record<string, string>;
   staticFeeds: StaticFeedConfig[];
   realtimeFeeds: RealtimeFeedConfig[];
   operators: OperatorConfig[];

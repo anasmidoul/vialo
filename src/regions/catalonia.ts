@@ -35,6 +35,12 @@ export const catalonia: RegionConfig = {
       st: "sant", sta: "santa",
       est: "estacio", estacion: "estacio",
       rbla: "rambla",
+      // Spanish names of places signed in Catalan: "Plaza de España", "Aeropuerto T1", "San Cugat", "Arco de Triunfo".
+      espana: "espanya", cataluna: "catalunya", aeropuerto: "aeroport", universidad: "universitat",
+      gerona: "girona", lerida: "lleida", tarrasa: "terrassa", villafranca: "vilafranca", villanueva: "vilanova",
+      san: "sant", francia: "franca", norte: "nord", centro: "centre", playa: "platja", puerto: "port",
+      arco: "arc", triunfo: "triomf", paralelo: "parallel", valle: "vall", ciudadela: "ciutadella", villa: "vila",
+      jaime: "jaume", glorias: "glories",
     },
     // Optional in a query, rank-only, so "Plaça Catalunya" also finds a stop named "Catalunya".
     // (`pla` is ambiguous — "Pla de ..." is a common Catalan toponym — but folding it to placa only
@@ -44,6 +50,7 @@ export const catalonia: RegionConfig = {
       "les", "els", "l", "d", "i", "y", "a", "en", "s",
     ],
   },
+  cityNames: ["Barcelona"],
 
   staticFeeds: [
     {

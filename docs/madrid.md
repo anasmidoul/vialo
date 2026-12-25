@@ -46,7 +46,7 @@ requested for this work.
 |---|---|---|
 | D1 | EMT MobilityLabs credentials | None. The arrivals adapter is built and tested on synthetic responses; it makes no call without credentials and is never labelled live until real responses are captured with your credentials (`npm run verify:emt`). |
 | D2 | EMT Fuenlabrada | Off: its licence is unresolved. |
-| D3 | Deployment | Preview only: `TRANSIT_MCP_REGIONS=catalonia,madrid` set for the Preview environment (2026-12-16). Production not set; no DNS change. |
+| D3 | Deployment | Production since 2026-12-25, with the maintainer's approval, in the same MCP as Catalonia; no DNS change. |
 | D4 | Research report in the repository | Kept out of this branch. |
 | D5 | Figures derived from non-Renfe data | Outcomes and aggregate counts only (as for AMB). |
 | D6 | Metro in journey planning | No Metro legs. A Metro station is reached on foot through its walking links. |
@@ -79,16 +79,18 @@ requested for this work.
 - **Impossible CRTM times:** journeys are not planned across a hop whose published times are impossible; boards list
   the published times and say so. A `towards` filter on such a run only sees the stops before the impossible hop.
 - **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
-  (e.g. "Atocha") answers ambiguous and lists EMT stops before Renfe's station. Pass `operator_id` to narrow it.
+  (e.g. "Atocha") answers ambiguous. The best stop of each operator is listed among the first; pass `operator_id` to
+  narrow it. Names riders use for places signed differently (Puerta del Sol, Aeropuerto de Barajas, IFEMA) are in
+  `placeAliases`.
 - **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
 
-## Deployment (Preview only)
+## Deployment
 
 Madrid is served by the **same** deployment as Catalonia, not by a project of its own ([multi-region.md](multi-region.md)):
 
-- **Enabled on Preview** (2026-12-16) with `TRANSIT_MCP_REGIONS=catalonia,madrid`. Production needs the same variable,
-  with the maintainer's approval. The build (`scripts/vercel-build.sh`) generates the Metro stations feed and ingests
-  Madrid after Catalonia. Without the variable, a deployment serves Catalonia alone.
+- **Enabled in Production** (2026-12-25) with `TRANSIT_MCP_REGIONS=catalonia,madrid`. The build
+  (`scripts/vercel-build.sh`) generates the Metro stations feed and ingests Madrid after Catalonia. Without the
+  variable, a deployment serves Catalonia alone: every Preview except `feat/multi-region`'s.
 - **Self-hosted:** `TRANSIT_MCP_REGION=madrid` serves Madrid alone. It opens `data/store/madrid` or nothing: with only
   Catalonia's data it answers 503 and `/health` reports `region: "madrid"`, `unavailable` (`test/remote/stateless.test.ts`).
 - **Live data switches:** `TRANSIT_MCP_REALTIME_DISABLED_OPERATORS` may name Madrid operators as `madrid:<id>`; the FGC
@@ -123,8 +125,8 @@ Madrid is served by the **same** deployment as Catalonia, not by a project of it
 - **If it is not rebuilt:** from 2027-01-15 the Preview's Cercanías boards and journeys have no trips, live updates
   answer `static-feed-expired`, and `/health` reports `degraded` for Madrid. Catalonia on the Preview and Production
   are not affected.
-- **Once Madrid is on Production** (not before the maintainer approves it), the daily deploy hook refreshes it and this
-  section no longer applies to Production.
+- **Production does not need this:** the daily deploy hook rebuilds both regions, and a failed build keeps the last
+  good deployment.
 
 ## Cost
 

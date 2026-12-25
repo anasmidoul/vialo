@@ -1,6 +1,7 @@
 /** Stop resolution (id → code → name) and lines serving a stop. Never picks silently among candidates. */
 import { toLocal } from "../core/time.js";
-import { compileVocabulary, isGenericToken, nameTokens } from "../store/text.js";
+import type { RegionConfig } from "../config/types.js";
+import { compileVocabulary, isGenericToken, nameTokens, normalizeName } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
 import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopAccess, StopCandidate, StopsDeps } from "./types.js";
 import { clean, entranceOperator, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
@@ -146,6 +147,16 @@ const describe = (c: StopCandidate) =>
 /** The first five candidates, numbered, each with its ids, operators and lines (also used by the region router). */
 export const listCandidates = (cs: StopCandidate[]) => cs.slice(0, 5).map((c, i) => `${i + 1}. ${describe(c)}`).join("; ");
 
+/**
+ * Ranked candidates with the best one of every other operator right after the first three, so that none is hidden behind
+ * another's repeated stops ("Atocha": six bus stops before the train station). Only stops that `fits`.
+ */
+export function mixOperators(cs: StopCandidate[], fits: (c: StopCandidate) => boolean): StopCandidate[] {
+  const seen = new Set(cs.slice(0, 3).map((c) => c.operatorId));
+  const others = cs.slice(3).filter((c) => c.operatorId !== null && !seen.has(c.operatorId) && fits(c) && seen.add(c.operatorId));
+  return [...new Set([...cs.slice(0, 3), ...others, ...cs])];
+}
+
 function result(
   status: ResolveStopResult["status"],
   candidates: StopCandidate[],
@@ -175,6 +186,56 @@ function findByCodeVariants(store: StopsDeps["store"], code: string): StopRow[] 
   if (!/^\d+$/.test(bare)) return store.findStopsByCode(code);
   const variants = new Set([code, ...Array.from({ length: Math.max(1, 9 - bare.length) }, (_, k) => "0".repeat(k) + bare)]);
   return [...variants].flatMap((v) => store.findStopsByCode(v));
+}
+
+/**
+ * A query that names one of the region's cities at either end ("Sol, Madrid"): the city and the rest, normalized; the
+ * rest is "" when it is only the city. Null when it names none, or a street called like it ("Avenida de Madrid").
+ */
+export function cityInQuery(region: RegionConfig, query: string): { city: string; rest: string } | null {
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const q = normalizeName(query, vocab);
+  for (const name of region.cityNames ?? []) {
+    const city = normalizeName(name, vocab);
+    if (q === city) return { city, rest: "" };
+    const rest = q.endsWith(` ${city}`) ? q.slice(0, -city.length - 1) : q.startsWith(`${city} `) ? q.slice(city.length + 1) : "";
+    if (rest.split(" ").some((t) => t !== "" && !isGenericToken(t, vocab))) return { city, rest };
+  }
+  return null;
+}
+
+/** The query with the names riders use replaced by the signed ones (RegionConfig.placeAliases), else unchanged. */
+function signedName(region: RegionConfig, query: string): string {
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const words = (s: string) => ` ${normalizeName(s, vocab)} `;
+  const alias = Object.entries(region.placeAliases ?? {}).find(([called]) => words(query).includes(words(called)));
+  return alias ? words(query).replace(words(alias[0]), words(alias[1])).trim() : query;
+}
+
+/**
+ * Name search. When the query names the city and no stop is called just that ("Madrid-Nuevos Ministerios" is), the city
+ * says where the stop is, not what it is called: stops found without it are added, after those named "<city> …" or with
+ * the whole query in their name ("Universitat de Barcelona"). A street that is merely called like the city ("Av. Madrid -
+ * del Sol", in another town) is dropped.
+ */
+function searchByName({ store, region }: StopsDeps, asked: string): { found: StopRow[]; searched: string } {
+  const query = signedName(region, asked);
+  const found = store.searchStopsByName(query, NAME_SEARCH_LIMIT);
+  const named = cityInQuery(region, query);
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const q = nameTokens(query, vocab);
+  const same = (s: StopRow) => {
+    const n = nameTokens(s.name, vocab);
+    return n.every((t) => q.includes(t)) && q.every((t) => n.includes(t) || isGenericToken(t, vocab));
+  };
+  if (!named?.rest || found.some(same)) return { found, searched: query };
+  const without = store.searchStopsByName(named.rest, NAME_SEARCH_LIMIT);
+  if (without.length === 0) return { found, searched: query };
+  const kept = found.filter((s) => {
+    const n = ` ${normalizeName(s.name, vocab)} `;
+    return n.startsWith(` ${named.city} `) || n.includes(` ${q.join(" ")} `);
+  });
+  return { found: [...new Map([...kept, ...without].map((s) => [s.stopId, s])).values()].slice(0, NAME_SEARCH_LIMIT), searched: named.rest };
 }
 
 export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?: string; near?: NearPoint }): ResolveStopResult {
@@ -225,7 +286,7 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   const looksLikeCode = /^\d{1,8}$/.test(query);
 
   // 3. Name search.
-  const found = store.searchStopsByName(query, NAME_SEARCH_LIMIT);
+  const { found, searched } = searchByName(deps, query);
   const byName = found.filter(ofOp);
   // Letters + digits (e.g. "n000276") is neither an id nor a code: its digits are offered, never assumed.
   const digits = !looksLikeCode && byName.length === 0 ? /^\p{L}{1,3}[\s.\-_#:]*(\d{1,8})$/u.exec(query)?.[1] : undefined;
@@ -254,8 +315,15 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   const all = toCandidates(deps, byName, "name");
   // The search returns at most NAME_SEARCH_LIMIT stops, so a full page means "at least".
   const total = `${found.length >= NAME_SEARCH_LIMIT ? "at least " : ""}${all.length}`;
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const qTokens = nameTokens(searched, vocab);
+  const sig = qTokens.some((t) => !isGenericToken(t, vocab)) ? qTokens.filter((t) => !isGenericToken(t, vocab)) : qTokens;
+  const hasWords = (c: StopCandidate) => sig.every((t) => nameTokens(c.name, vocab).includes(t));
   if (!args.near || all.length < 2) {
-    const cands = all.slice(0, 10);
+    // Ten best that are one place (a journey accepts them as such) stay those ten.
+    const top = all.slice(0, 10);
+    const onePlace = top.every((c) => haversineM(c.lat, c.lon, top[0]!.lat, top[0]!.lon) <= CO_LOCATED_M);
+    const cands = mixOperators(onePlace ? top : all, hasWords).slice(0, 10);
     if (cands.length === 1) return result("resolved", cands, `Name match for '${query}'.`);
     const shown = cands.length < all.length ? `the ${cands.length} best are listed, best first` : "all are listed, best first";
     return result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${shown}; not picking one.`, [], !!op);
@@ -263,13 +331,7 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   // A known point reorders ALL name matches (not just the 10 best by name), so the plausible ones come
   // first; the 3 best by name always stay listed (a distant main station must not drop out). The rider chooses.
   // "Exact": the name has every significant query word and no other (the store's own strongest match).
-  const vocab = compileVocabulary(region.stopNameVocabulary);
-  const qTokens = nameTokens(query, vocab);
-  const sig = qTokens.some((t) => !isGenericToken(t, vocab)) ? qTokens.filter((t) => !isGenericToken(t, vocab)) : qTokens;
-  const exact = (c: StopCandidate) => {
-    const n = nameTokens(c.name, vocab);
-    return sig.every((t) => n.includes(t)) && n.every((t) => isGenericToken(t, vocab) || sig.includes(t));
-  };
+  const exact = (c: StopCandidate) => hasWords(c) && nameTokens(c.name, vocab).every((t) => isGenericToken(t, vocab) || sig.includes(t));
   const ranked = rankNear(all, args.near, exact);
   const keep = all.slice(0, 3).filter((c) => !ranked.cands.slice(0, 10).includes(c));
   const cands = [...ranked.cands.slice(0, 10 - keep.length), ...keep];

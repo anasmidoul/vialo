@@ -8,11 +8,12 @@
  *      at build by src/store/region-ids.ts);
  *   3. the points it names (the region whose bbox contains the point);
  *   4. an operator id that only one region has;
- *   5. a journey's place names (from_query/to_query): the region where every name is found, exact names first.
+ *   5. a journey's place names (from_query/to_query): the region every name points to (regionsNamed), else the one
+ *      where every name is found.
  *
  * A call naming two regions gets an honest error (no cross-region answers yet). A call naming none goes to
- * the default region (the first one listed), except resolve_stop, which asks every region: one region with
- * matches, or with the only exact match, answers exactly as on its own; otherwise one answer lists each
+ * the default region (the first one listed), except resolve_stop, which asks every region: when the name points
+ * to one of them (regionsNamed), that region answers exactly as on its own; otherwise one answer lists each
  * region's candidates (or, when nothing matches, their suggestions).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -22,9 +23,9 @@ import type { AppContext, LeaseOptions, Services, ToolContext } from "./context.
 import { UserFacingError } from "../core/types.js";
 import { resolveStop } from "../stops/index.js";
 import { boardPhrases } from "../stops/phrases.js";
-import { listCandidates } from "../stops/resolve.js";
+import { cityInQuery, listCandidates } from "../stops/resolve.js";
 import type { StopCandidate } from "../stops/types.js";
-import { compileVocabulary, normalizeName } from "../store/text.js";
+import { compileVocabulary, isGenericToken, nameTokens, normalizeName } from "../store/text.js";
 import { failure, textOf } from "./respond.js";
 import { stopsDeps } from "./tools/stops.js";
 
@@ -165,7 +166,7 @@ export class RegionRouter implements ToolContext {
 
   /**
    * A journey given by place names only (from_query/to_query): the region where the names are, by the lookup the
-   * journey resolver itself does (resolveStop; never a planner run). Exact matches are preferred, as in resolve_stop.
+   * journey resolver itself does (resolveStop; never a planner run), chosen as in resolve_stop (regionsNamed).
    * Null when no name is found anywhere (the default region answers, as on its own).
    */
   selectByNames(args: unknown): { ctx: AppContext } | { error: CallToolResult } | null {
@@ -177,17 +178,20 @@ export class RegionRouter implements ToolContext {
     for (const q of queries) {
       const hits = this.contexts.flatMap((ctx) => {
         const r = this.lookup(ctx, q);
-        return r && r.status !== "not-found" ? [{ ctx, exact: hasExactMatch(ctx.region, q, r.candidates) }] : [];
+        return r && r.status !== "not-found" ? [{ ctx, candidates: r.candidates }] : [];
       });
       if (hits.length === 0) continue; // found nowhere: no evidence for any region
-      const all = hits.map((h) => h.ctx);
-      const exact = hits.filter((h) => h.exact).map((h) => h.ctx);
+      // "Barcelona" to "Madrid" are the two cities, whatever stops elsewhere are called so.
+      const cities = hits.filter((h) => cityInQuery(h.ctx.region, q)?.rest === "");
+      const pointed = (cities.length ? cities : regionsNamed(q, hits)).map((h) => h.ctx);
+      // A city the rider gives is not outvoted by the other name; an exact name is.
+      const all = pointed.some((c) => cityInQuery(c.region, q)) ? pointed : hits.map((h) => h.ctx);
       found.set(q, all);
-      best = (best ?? all).filter((c) => (exact.length ? exact : all).includes(c));
+      best = (best ?? pointed).filter((c) => pointed.includes(c));
       any = (any ?? all).filter((c) => all.includes(c));
     }
     if (!best || !any) return null;
-    // Exact names pick the region unless that splits the journey; then any region where every name matches.
+    // The regions the names point to, unless that splits the journey; then any region where every name matches.
     const pick = best.length ? best : any;
     if (pick.length === 1) return { ctx: pick[0]! };
     if (pick.length === 0) return { error: severalRegions(this.contexts.filter((c) => [...found.values()].some((rs) => rs.includes(c)))) };
@@ -220,9 +224,13 @@ export class RegionRouter implements ToolContext {
     if (byName && "error" in byName) return byName.error;
     const ctx = byName?.ctx ?? this.contexts[0]!;
     const r = await this.within(ctx, call);
-    if (tool !== "coverage_report") return r;
     const others = this.contexts.filter((c) => c !== ctx);
-    return withNote(r, `This server also covers ${others.map((c) => `${c.region.name} (region '${c.region.id}')`).join(" and ")}: call coverage_report with region for ${others.length > 1 ? "their coverage" : "its coverage"}.`);
+    const named = others.map((c) => `${c.region.name} (region '${c.region.id}')`).join(" and ");
+    if (tool === "coverage_report") return withNote(r, `This server also covers ${named}: call coverage_report with region for ${others.length > 1 ? "their coverage" : "its coverage"}.`);
+    // Zones alone name no place, and every region has its own zones and titles: say whose these are.
+    if (tool === "recommend_fare_title" && stopIdsIn(args).length === 0)
+      return withNote(r, `This answer is for ${ctx.region.name}: the call named no region. For ${named}, call again with region.`);
+    return r;
   }
 
   /** resolve_stop with only a name: ask every region (see the file header). */
@@ -235,9 +243,7 @@ export class RegionRouter implements ToolContext {
     let answer: CallToolResult;
     if (found.length > 0) {
       const query = isObj(args) && typeof args.query === "string" ? args.query : "";
-      const exact = found.filter(({ ctx, r }) => hasExactMatch(ctx.region, query, sc(r).candidates));
-      // An exact match in one region beats partial matches elsewhere ("Sagrada Família"); exact in several stays ambiguous.
-      const best = exact.length > 0 ? exact : found;
+      const best = regionsNamed(query, found.map(({ ctx, r }) => ({ ctx, r, candidates: sc(r).candidates })));
       answer = best.length === 1 ? best[0]!.r : mergeRegions(best, "ambiguous", full);
     } else {
       // Nothing found: one region's suggestions as on its own, several regions' merged, else the default region's answer.
@@ -261,14 +267,36 @@ function severalRegions(regions: AppContext[]): CallToolResult {
 }
 
 /**
- * Whether a region's resolve_stop candidates include one that IS the query: matched by stop id or code (the query
- * equals it), or named exactly the query after the region's own stop-name normalization (accents, case,
- * punctuation, spacing and the region's vocabulary folds, as its name search uses).
+ * The regions a place name points to, among those where resolve_stop matched it:
+ *   - the name gives a region's city ("Plaza España, Barcelona"): that region;
+ *   - else a stop has exactly that name, id or code ("Sagrada Família"): the regions with a stop so named, leaving out
+ *     generic words ("Plaza España" is also "Plaza de España"). When the exact name is a translation ("Aeropuerto" =
+ *     Aeroport), also the regions with the rider's own words in a longer name ("Aeropuerto T4");
+ *   - else all of them: the rider is asked.
  */
-function hasExactMatch(region: RegionConfig, query: string, candidates: unknown): boolean {
+function regionsNamed<T extends { ctx: AppContext; candidates: unknown }>(query: string, hits: T[]): T[] {
+  const rated = hits.map((h) => ({ h, city: cityInQuery(h.ctx.region, query) !== null, ...nameMatch(h.ctx.region, query, h.candidates) }));
+  const city = rated.some((r) => r.city);
+  if (!city && !rated.some((r) => r.exact)) return hits;
+  const translated = !rated.some((r) => r.literal);
+  return rated.filter((r) => r.exact || (city ? r.city : r.sameWords || (translated && r.contains))).map((r) => r.h);
+}
+
+/** How a region's candidates match a name, after its own stop-name normalization (accents, case, vocabulary folds). */
+function nameMatch(region: RegionConfig, query: string, candidates: unknown) {
   const vocab = compileVocabulary(region.stopNameVocabulary);
-  const q = normalizeName(query, vocab);
-  return Array.isArray(candidates) && candidates.some((c: Obj) => c.matchedBy !== "name" || (q !== "" && normalizeName(String(c.name), vocab) === q));
+  const words = (s: string) => [...new Set(nameTokens(s, vocab).filter((t) => !isGenericToken(t, vocab)))].sort().join(" ");
+  const cs = Array.isArray(candidates) ? (candidates as Obj[]) : [];
+  const byId = cs.some((c) => c.matchedBy !== "name");
+  const some = (f: (name: string) => boolean) => cs.some((c) => f(String(c.name)));
+  const [q, plain, qWords] = [normalizeName(query, vocab), normalizeName(query), words(query)];
+  return {
+    exact: byId || (q !== "" && some((n) => normalizeName(n, vocab) === q)),
+    /** Exact without the folds: the rider's own words. */
+    literal: byId || some((n) => normalizeName(n) === plain),
+    sameWords: qWords !== "" && some((n) => words(n) === qWords),
+    contains: some((n) => ` ${normalizeName(n)} `.includes(` ${plain} `)),
+  };
 }
 
 /** The answer with a line added to its summary (and to the text, right after the summary). */
