@@ -2,11 +2,11 @@
 
 Vialo is heading towards one MCP endpoint for all of Spain: regional networks (Catalonia, Madrid, later others)
 and national Renfe rail, from one process and one Vercel deployment. This page describes what exists (a region
-router, off by default) and how national rail and cross-region journeys fit into it.
+router) and how national rail and cross-region journeys fit into it.
 
-**Status (2026-12-16):**
-- The router is merged behind `TRANSIT_MCP_REGIONS`. Production does not set it, so production still serves
-  Catalonia alone, exactly as before.
+**Status (2026-12-25):**
+- Production serves Catalonia and Madrid (`TRANSIT_MCP_REGIONS=catalonia,madrid`). Without the variable a deployment
+  serves one region, as before.
 - National rail (`feat/spain-rail`) is not integrated yet: see [National rail](#national-rail-feat-spain-rail).
 
 ## Design
@@ -36,16 +36,33 @@ mcp.vialoo.es/mcp
 | Stop ids (`stop_id`, `from_stop_id`, itinerary legs…) | The region whose store has the stop. The default region is checked first, so another region's store opens only when needed. |
 | A point (`lat`/`lon`, `from_lat`/`from_lon`, walk-leg coordinates) | The region whose `bbox` contains it |
 | An `operator_id` that only one region has | That region |
-| A journey's place names only (`from_query`/`to_query`) | The region where every name is found, by the same lookup `resolve_stop` does (never a planner run). Exact names first, unless that splits the journey. Names matching several regions: error `region-ambiguous`, which asks for `region`. Names in different regions: `several-regions`. Names found nowhere: the default region. |
+| A journey's place names only (`from_query`/`to_query`) | The region every name [points to](#the-region-a-place-name-points-to), by the same lookup `resolve_stop` does (never a planner run); if that splits the journey, the region where every name is found. Names pointing to several regions: error `region-ambiguous`, which asks for `region`. Names in different regions, or just two cities ("Barcelona" to "Madrid"): `several-regions`. Names found nowhere: the default region. |
 | Places in two regions | Error `several-regions`: no cross-region answers yet (see [Journeys across regions](#journeys-across-regions)) |
-| Nothing region-specific | The default region (the first listed), as a one-region server would. Exception: `resolve_stop` asks every region. If one region has matches, or only one region has an exact match (the query is a candidate's stop id or code, or its name after the region's stop-name normalization: accents, case, punctuation), that region's own answer is returned unchanged. Otherwise one `ambiguous` answer lists each region's candidates (a region that alone would have resolved is listed as a candidate too), with one `attribution` and one Sources line. When nothing matches, one region's suggestions are returned as on its own, several regions' are merged and tagged by region. A region that could not be searched (no store) is named in the summary. It never picks. |
+| Nothing region-specific | The default region (the first listed), as a one-region server would; `recommend_fare_title` by zones then says which region it answered for. Exception: `resolve_stop` asks every region. If one region has matches, or the name [points to](#the-region-a-place-name-points-to) one, that region's own answer is returned unchanged. Otherwise one `ambiguous` answer lists each region's candidates (a region that alone would have resolved is listed as a candidate too), with one `attribution` and one Sources line. When nothing matches, one region's suggestions are returned as on its own, several regions' are merged and tagged by region. A region that could not be searched (no store) is named in the summary. It never picks. |
+
+The assistant knows more than one call shows (the conversation, the town the rider lives in), so the server's instructions
+ask it to work out the region and pass `region`. The rules above are for the calls that come without it.
+
+### The region a place name points to
+
+Among the regions where the name matches a stop, in this order:
+
+1. **The region whose city the name gives** (`cityNames` in the region's config), at either end: "Plaza España,
+   Barcelona", "Madrid Atocha". Also a region with a stop of exactly that whole name.
+2. **The regions with a stop of exactly that name, id or code**, after the region's own normalization (accents, case,
+   abbreviations, Spanish and Catalan forms), leaving out generic words: "Plaza España" is also Madrid's "Plaza de
+   España", so it asks. When the name is only exact as a translation ("Aeropuerto" is Catalonia's "Aeroport"), a region
+   that has the rider's own words in a longer name ("Aeropuerto T4") stays too.
+3. **Every region that matched.**
+
+One region left: it answers. Several: the rider is asked.
 
 Ids must be unique across regions for stop-id routing to be exact. The build checks this after ingesting
 (`src/store/region-ids.ts`): a stop, route or trip id present in two stores fails the build. Today Catalonia and
 Madrid share none (40,161 and 14,612 stops).
 
-**Behaviour change for name searches only.** 30 of Catalonia's 27,341 stop names also exist in Madrid (Sol, Zoo,
-Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare name search for one of them answers
+**Behaviour change for name searches only.** At least 30 of Catalonia's 27,341 stop names also exist in Madrid (Sol,
+Zoo, Bilbao, Sevilla, Velázquez, La Rambla…). With both regions served, a bare name search for one of them answers
 "ambiguous" across regions instead of resolving. A name that is exact in one region and only part of a name in the
 other (Sagrada Família: the TMB station, and Madrid's EMT stop "Camarena - Sagrada Familia") answers from the exact
 region alone. Stop ids, points and `region` are unaffected.
@@ -291,7 +308,7 @@ Until step 2 exists, a request naming two regions gets the `several-regions` ans
    - rerun its tests;
    - the map page and its JSON paths are not ported (out of scope).
 4. **Composed cross-region journeys** (national workstream).
-5. **Production:** set `TRANSIT_MCP_REGIONS` for Production (approval). To undo, remove the variable, or use an
-   instant rollback.
+5. **Production, Catalonia and Madrid:** done on 2026-12-25 ([madrid-readiness.md](madrid-readiness.md)). To undo,
+   remove the variable and redeploy, or use an instant rollback.
 6. **When stores outgrow the bundle** (5 GB, or the 45-minute build): move them to object storage, downloaded per
    region on first use. This is not needed for these three.

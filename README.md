@@ -7,7 +7,7 @@ The goal is all of Spain in one server. It is being built region by region: **Ca
 | Area | State | How to use it |
 |---|---|---|
 | **Catalonia** | In service | The public endpoint, `https://mcp.vialoo.es/mcp`, or your own server (the default region) |
-| **Community of Madrid** | Supported in this repository, **not on the public endpoint yet**; Metro de Madrid has no usable timetable | Your own server: `TRANSIT_MCP_REGION=madrid`, or both regions with `TRANSIT_MCP_REGIONS=catalonia,madrid` ([below](#madrid)) |
+| **Community of Madrid** | In service; Metro de Madrid has no usable timetable | The same public endpoint, or your own server: `TRANSIT_MCP_REGION=madrid`, or both regions with `TRANSIT_MCP_REGIONS=catalonia,madrid` ([below](#madrid)) |
 | **Rest of Spain** | **In development**, on the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain): Renfe's trains in the whole country first. Not in `main`, not on the public endpoint | To try or help with it, see [All of Spain](#all-of-spain) |
 
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
@@ -103,7 +103,7 @@ This is not "complete coverage of Catalonia": it is timetable data (at least one
 
 ## Madrid
 
-The Community of Madrid is Vialo's second region. The code is in `main`; the public endpoint does not serve it yet. On your own server, `TRANSIT_MCP_REGION=madrid` serves it alone and `TRANSIT_MCP_REGIONS=catalonia,madrid` serves both, each question answered by the region it names ([docs/multi-region.md](docs/multi-region.md)).
+The Community of Madrid is Vialo's second region. The public endpoint serves it together with Catalonia: one MCP, which works out from the question which of the two the rider means and asks only when a name exists in both ("Plaza de España"). On your own server, `TRANSIT_MCP_REGION=madrid` serves it alone and `TRANSIT_MCP_REGIONS=catalonia,madrid` serves both ([docs/multi-region.md](docs/multi-region.md)).
 
 It is built from CRTM, EMT Madrid and Renfe open data. What each network gives is in [the table above](#community-of-madrid). Also:
 
@@ -112,7 +112,7 @@ It is built from CRTM, EMT Madrid and Renfe open data. What each network gives i
 - **No disruption source** exists for CRTM buses, Metro Ligero and Metro de Madrid: answers say unknown, never "no disruption".
 - **Not available:** fares, Metro de Madrid departures and journeys, EMT live arrivals, EMT Fuenlabrada (licence unresolved), BiciMAD.
 
-The ingest needs one extra step for Madrid, the Metro stations file (`TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`, [Configuration](#configuration)). Sources, licences and limitations: [docs/madrid.md](docs/madrid.md). What is left before it goes on the public endpoint: [docs/madrid-readiness.md](docs/madrid-readiness.md).
+The ingest needs one extra step for Madrid, the Metro stations file (`TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`, [Configuration](#configuration)). Sources, licences and limitations: [docs/madrid.md](docs/madrid.md). What was checked before it went on the public endpoint, and what is missing: [docs/madrid-readiness.md](docs/madrid-readiness.md).
 
 ## All of Spain
 
@@ -177,7 +177,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 ## Known limitations
 
-- **Not all of Spain yet:** Catalonia, and Madrid on your own server. For the rest of the country, use `feat/spain` or wait for it.
+- **Not all of Spain yet:** Catalonia and the Community of Madrid, and no journeys between them. For the rest of the country, use `feat/spain` or wait for it.
 - **Metro de Madrid has no timetable**, so Madrid journeys never use it, and say so; the real best journey may be by Metro.
 - **Live coverage is partial** (see the tables above). Most intercity and urban bus operators outside the Barcelona area publish no open real-time data, so their answers are scheduled-only, and a disruption check on them returns `cannot-assess` or `partially-unknown`.
 - **TRAM live data is not integrated.** TMB has no trip-level real-time; its bus alerts are not used as live.

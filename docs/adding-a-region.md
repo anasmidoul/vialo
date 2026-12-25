@@ -71,11 +71,18 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
    TRANSIT_MCP_REGION=<id> npm start
    ```
 
-   Without it, the server serves `DEFAULT_REGION_ID`.
+   Without it, the server serves `DEFAULT_REGION_ID`. `TRANSIT_MCP_REGIONS=catalonia,madrid,<id>` serves it together
+   with the others, as the public server does ([multi-region.md](multi-region.md)).
 
 ## What the config covers
 
-- **`timezone`, `bbox`.**
+- **`timezone`, `bbox`.** With several regions, `bbox` also sends a location to its region, so it must not overlap
+  another region's cities.
+- **How riders write places:**
+  - `stopNameVocabulary`: abbreviations and spellings folded to one form at ingest and in a search ("Pza." = "Plaza"),
+    and generic words that may be missing. Changing it needs a re-ingest;
+  - `cityNames`: cities riders add to say where a stop is ("Sol, Madrid"), used to choose the region too;
+  - `placeAliases`: what riders call a place whose stops are signed with another name ("Puerta del Sol" → "Sol").
 - **`languages`:** preferred BCP-47 languages for operator free text (alert headers and
   descriptions), best first. Text in none of them falls back to any available language. Absent =
   the alert's own order. No language is hard-coded in generic code.
@@ -159,7 +166,7 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
 
 ## V1 limits
 
-- **One region per server process.** `TRANSIT_MCP_REGION` selects it. Run one process per region.
+- **No answer combines regions.** One server can serve several, each with its own store; a journey stays inside one.
 - **Only GTFS-Fares v2 is evaluated.** A feed with GTFS-Fares v1 (`fare_attributes.txt` /
   `fare_rules.txt`) gets an ingest warning (`fares-v1-unsupported`), and the fare tools name it
   when explaining why a fare is unknown. Its fares are never converted or guessed.

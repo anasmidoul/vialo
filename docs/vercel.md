@@ -8,7 +8,7 @@ This guide covers running the remote MCP endpoint (`/mcp`) on Vercel without a s
 |---|---|
 | `api/mcp.js` | The Vercel Function. It is a two-line shim over `src/vercel.ts`, which builds the same HTTP server as `transit-mcp-http` and hands it each request. |
 | `vercel.json` | Holds the build command, the region (`cdg1`, Paris, close to the Catalan feed servers), the routes for `/mcp` and `/health`, and the rule that puts `data/store/**` in the function. |
-| Data snapshot | The build command, `scripts/vercel-build.sh`, runs `node dist/src/ingest.js --region <TRANSIT_MCP_REGION, default catalonia>`, the same ingest as everywhere else (for Madrid it first generates the Metro stations feed). The resulting SQLite store (Catalonia about 420 MB, Madrid about 383 MB) ships **inside** the function. |
+| Data snapshot | The build command, `scripts/vercel-build.sh`, runs `node dist/src/ingest.js --region <id>` for each region in `TRANSIT_MCP_REGIONS` (without it, for `TRANSIT_MCP_REGION`, default catalonia), the same ingest as everywhere else (for Madrid it first generates the Metro stations feed). The resulting SQLite store (Catalonia about 420 MB, Madrid about 383 MB) ships **inside** the function, one per region. |
 | Refresh | Data is refreshed by redeploying. `.github/workflows/refresh-data.yml` calls a Vercel Deploy Hook once a day. |
 | Live data | Fetched on demand and cached in each running instance, as in the Docker deployment. |
 
@@ -84,9 +84,9 @@ default region). The build ingests each region and checks that no stop, route or
 function routes each tool call to the region it names. Unset, the project serves `TRANSIT_MCP_REGION` (Catalonia) alone.
 Design, routing rules, measurements and the national rail plan: [multi-region.md](multi-region.md).
 
-Production does not set it yet. Enable it for the Preview environment first, then for Production, each with the
-maintainer's approval. The deploy hook, monitor and firewall rule stay as they are: one of each covers every region,
-and `/health` keeps `region` as the default region and lists each region under `regions`.
+Production sets `catalonia,madrid` since 2026-12-25. Try a new region on a Preview first, then add it to Production,
+each with the maintainer's approval. The deploy hook, monitor and firewall rule stay as they are: one of each covers
+every region, and `/health` keeps `region` as the default region and lists each region under `regions`.
 
 ### Start-up time and memory with two regions
 
