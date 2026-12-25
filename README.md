@@ -1,8 +1,15 @@
 # Vialo
 
-**Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions. Every answer says how much of it is live, scheduled or unknown, and where it came from.
+**Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport **in Spain**: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions. Every answer says how much of it is live, scheduled or unknown, and where it came from.
 
-- **Where it works today: Catalonia.** A second region, the Community of Madrid, can be self-hosted (`TRANSIT_MCP_REGION=madrid`, [below](#madrid-self-hosted)), alone or next to Catalonia in the same server (`TRANSIT_MCP_REGIONS=catalonia,madrid`, [docs/multi-region.md](docs/multi-region.md)); it is not on the public endpoint. The rest of Spain is **not** available.
+The goal is all of Spain in one server. It is being built region by region: **Catalonia and the Community of Madrid are the first two**, and national rail comes next. What works today:
+
+| Area | State | How to use it |
+|---|---|---|
+| **Catalonia** | In service | The public endpoint, `https://mcp.vialoo.es/mcp`, or your own server (the default region) |
+| **Community of Madrid** | Supported in this repository, **not on the public endpoint yet**; Metro de Madrid has no usable timetable | Your own server: `TRANSIT_MCP_REGION=madrid`, or both regions with `TRANSIT_MCP_REGIONS=catalonia,madrid` ([below](#madrid)) |
+| **Rest of Spain** | **In development**, on the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain): Renfe's trains in the whole country first. Not in `main`, not on the public endpoint | To try or help with it, see [All of Spain](#all-of-spain) |
+
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
 - **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB or any other transport provider. None of them endorses it.
 
@@ -12,12 +19,16 @@ The npm package, the command and the MCP server name are `transit-mcp`, and its 
 
 An assistant asked "how do I get there, how much is it, and is it running?" usually has to guess. Vialo gives it ten tools over the official open timetables, the public live feeds and the official fare tables, and makes it say plainly what the data does not cover:
 
-- **Journeys** across the operators in the timetable (rail, metro, tram, buses), compared on time, transfers and fare.
-- **Fares** from the official GTFS-Fares v2 tables of the Barcelona integrated fare system, and the cheapest travel title for a monthly pattern.
+- **Journeys** across the operators in a region's timetable (rail, metro, tram, buses), compared on time, transfers and, where official fares exist, price.
+- **Fares** from official open fare tables, and the cheapest travel title for a monthly pattern. So far that means the Barcelona integrated fare system.
 - **Disruptions, on demand**: a planned journey checked against live trip updates and alerts, with a re-plan when it is affected.
 - **Stops**: departure boards labelled live or scheduled, lines at a stop, nearby transport, alerts.
 
 ## In two minutes: what is live, what is not
+
+What your own server gets. In every region the rule is the same: a time is called live only when an official open feed says so and passes the freshness and matching checks.
+
+### Catalonia
 
 | Operator | What you get | Without credentials |
 |---|---|---|
@@ -30,9 +41,24 @@ An assistant asked "how do I get there, how much is it, and is it running?" usua
 
 "Verified" means checked against real responses on 2026-12-11 (Renfe, FGC) and 2026-12-12 (AMB, TMB). Publishers can change their feeds after that; each answer reports what it actually received.
 
+The public endpoint has less: FGC's live feed is switched off there until its reuse terms are settled, and it has no TMB key, so FGC and TMB are scheduled-only.
+
+### Community of Madrid
+
+| Operator | What you get | Without credentials |
+|---|---|---|
+| **Cercanías Madrid (Renfe)** | Live trip updates (delays, cancellations) and alerts | Live |
+| **EMT Madrid buses** | Live service alerts. Times are nominal, because EMT runs by frequency. An adapter for stop arrivals exists but is unverified: it needs your own MobilityLabs credentials and is never shown as live | Alerts live, times scheduled |
+| **CRTM interurban and town buses, Metro Ligero, Tranvía de Parla** | Timetables only; no open real-time or alert source was found | Scheduled only |
+| **Metro de Madrid** | **No departures or journeys**: CRTM's Metro timetable expired on 2026-05-27 and has not been republished. Stations and entrances, with static step-free data, are listed | None |
+
+### Rest of Spain (in development)
+
+On the branch `feat/spain`, not in `main`: Renfe's long-distance, regional and Cercanías trains in the whole country, with live delays, cancellations and positions. See [All of Spain](#all-of-spain).
+
 Also important:
 
-- **Fares cover only the Barcelona integrated system (`STI_Barcelona`).** Anywhere else, including Girona, Lleida and Camp de Tarragona, the fare is reported as unknown, never guessed.
+- **Fares cover only the Barcelona integrated system (`STI_Barcelona`).** Anywhere else, including Girona, Lleida, Camp de Tarragona and Madrid, the fare is reported as unknown, never guessed.
 - **Disruption re-planning uses live trip updates only.** It does not route around alerts: an alternative can use a line an alert names, and the answer then says so.
 - **Journeys that combine several operators are experimental**, and every such answer says so.
 - **Walking times are straight-line estimates** (distance × 1.3 at 1.2 m/s) unless the operator publishes a transfer time. They are not street-routed.
@@ -75,9 +101,35 @@ So: timetables reach almost every municipality, but **live data reaches about on
 
 This is not "complete coverage of Catalonia": it is timetable data (at least one stop with service in the window) in 919 of 947 municipalities, with live data and fares in a much smaller part.
 
-## Madrid (self-hosted)
+## Madrid
 
-`TRANSIT_MCP_REGION=madrid` serves the Community of Madrid from CRTM, EMT Madrid and Renfe open data. **Live:** Cercanías Madrid (Renfe trip updates, cancellations, vehicle positions, alerts) and EMT service alerts. **Timetable only:** EMT buses (nominal times: EMT runs by frequency), CRTM interurban and urban buses, Metro Ligero. **No disruption source** for CRTM buses, Metro Ligero and Metro de Madrid: answers say unknown, never "no disruption". **Not available:** Metro de Madrid departures and journeys (CRTM's Metro timetable expired on 2026-05-27; stations and entrances with static step-free data are listed), fares, EMT live arrivals (adapter built but unverified; needs your own MobilityLabs credentials), EMT Fuenlabrada (licence unresolved), BiciMAD. Details, sources, licences and limitations: [docs/madrid.md](docs/madrid.md).
+The Community of Madrid is Vialo's second region. The code is in `main`; the public endpoint does not serve it yet. On your own server, `TRANSIT_MCP_REGION=madrid` serves it alone and `TRANSIT_MCP_REGIONS=catalonia,madrid` serves both, each question answered by the region it names ([docs/multi-region.md](docs/multi-region.md)).
+
+It is built from CRTM, EMT Madrid and Renfe open data. What each network gives is in [the table above](#community-of-madrid). Also:
+
+- 174 of the 179 municipalities have at least one stop with a timetable (measured on 2026-12-17).
+- Planned journeys list the published alerts that affect them. Alerts dated for other days and lift or escalator notices are listed apart, never dropped.
+- **No disruption source** exists for CRTM buses, Metro Ligero and Metro de Madrid: answers say unknown, never "no disruption".
+- **Not available:** fares, Metro de Madrid departures and journeys, EMT live arrivals, EMT Fuenlabrada (licence unresolved), BiciMAD.
+
+The ingest needs one extra step for Madrid, the Metro stations file (`TRANSIT_MCP_MADRID_METRO_STATIONS_PATH`, [Configuration](#configuration)). Sources, licences and limitations: [docs/madrid.md](docs/madrid.md). What is left before it goes on the public endpoint: [docs/madrid-readiness.md](docs/madrid-readiness.md).
+
+## All of Spain
+
+The plan is one server for the whole country, not one per city. On the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain), a region called `spain` joins Catalonia, Madrid and Renfe's national network in one store. It is under test and changes often. State on 2026-12-25:
+
+| What | Timetable | Live |
+|---|---|---|
+| **Renfe long distance and regional** (AVE, Avlo, Avant, Alvia, Euromed, Intercity, MD, Regional) | Yes | Delays, cancellations and train positions |
+| **Renfe Cercanías**, every network (Asturias, Bilbao, Cádiz, Málaga, Murcia/Alicante, San Sebastián, Santander, Sevilla, València, Zaragoza…) | Yes | Delays, cancellations, positions, and alerts where Renfe publishes them |
+| **ALSA** coaches | Yes, with a free key of the National Access Point (NAP) | No open source |
+| **OUIGO** | Not at the moment: the file in the NAP expired on 2026-12-12 | No open source |
+| **iryo** | No official open data | No |
+| **Prices and seats** | No official open data; Vialo says so and gives no price | No |
+
+It also adds an eleventh tool, `train_status`: where a Renfe train is, how late it is running, and which trains are delayed or cancelled now. Design, stages and measurements: [docs/spain.md](https://github.com/anasmidoul/vialo/blob/feat/spain/docs/spain.md) and the [operator by operator matrix](https://github.com/anasmidoul/vialo/blob/feat/spain/docs/coverage-matrix.md), both on that branch.
+
+City and regional networks outside Catalonia and Madrid (València, Sevilla, Bilbao, Zaragoza and the rest) are **not** started. What decides the order is open data: a region needs an official timetable whose licence allows reuse. A region is configuration, not a fork: [docs/adding-a-region.md](docs/adding-a-region.md) explains how to add one, and [contributions](CONTRIBUTING.md) are welcome.
 
 ## The ten tools
 
@@ -98,7 +150,7 @@ Arguments, result format and disruption statuses: [Tool reference](#tool-referen
 
 ## Example prompts
 
-Each of these was run against the ingested data on 2026-12-13. Place names are often ambiguous ("Sants", "Girona" and "Lleida" each match several stops): the assistant then gets the candidates and should ask you which one you mean.
+These use Catalonia; each was run against the ingested data on 2026-12-13. Place names are often ambiguous ("Sants", "Girona" and "Lleida" each match several stops): the assistant then gets the candidates and should ask you which one you mean.
 
 - "Find the next train from Sants to Girona." — Rodalies R11 (on 2026-12-15, 09:16 → 10:47, direct). Fare unknown: Girona is outside the Barcelona fare system.
 - "Find public transport options from Girona to Figueres." — a direct Rodalies train (29 min). Fare unknown.
@@ -113,22 +165,25 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 ## Credentials
 
-**None are required.** After `npm run ingest` (public mirrors, no key), static data works for every operator and live data for Rodalies, FGC and AMB. Optional credentials are set by whoever runs the server, never by its users:
+**None are required.** After `npm run ingest` (public mirrors, no key), static data works for every operator and live data for Rodalies, FGC and AMB (in Madrid: Cercanías and EMT alerts). Optional credentials are set by whoever runs the server, never by its users:
 
 | Operator or source | Credential | What it changes |
 |---|---|---|
 | TMB | `TMB_APP_ID`, `TMB_APP_KEY` (free; register your own app at https://developer.tmb.cat) | Live TMB bus and metro arrivals at stops and live metro alerts. Bus alerts stay scheduled-only while their match rate is below 90% (re-checked on every fetch). Journey legs on TMB stay scheduled-only. TMB licenses reuse per registered application, so each deployment needs its own key ([docs/tmb-credentials.md](docs/tmb-credentials.md)). |
 | TRAM | `TRAM_CLIENT_ID`, `TRAM_CLIENT_SECRET` (free; register yourself) | Only `npm run verify:tram` uses them. The server does not, and TRAM answers stay scheduled-only. |
+| EMT Madrid | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY` | Asks EMT for stop arrivals. Unverified, so never shown as live ([docs/emt-credentials.md](docs/emt-credentials.md)). |
 | Spanish NAP | a free NAP key, only to download a GTFS zip yourself | Nothing by default. Point `TRANSIT_MCP_ATM_GTFS_PATH` / `TRANSIT_MCP_RENFE_GTFS_PATH` at a NAP download only if you prefer it to the public mirrors. |
 | ATM real-time | `ATM_OPEN_DATA_TOKEN` | Nothing (reserved). The endpoint is undocumented, so it is reported as unverified. |
 
 ## Known limitations
 
+- **Not all of Spain yet:** Catalonia, and Madrid on your own server. For the rest of the country, use `feat/spain` or wait for it.
+- **Metro de Madrid has no timetable**, so Madrid journeys never use it, and say so; the real best journey may be by Metro.
 - **Live coverage is partial** (see the tables above). Most intercity and urban bus operators outside the Barcelona area publish no open real-time data, so their answers are scheduled-only, and a disruption check on them returns `cannot-assess` or `partially-unknown`.
 - **TRAM live data is not integrated.** TMB has no trip-level real-time; its bus alerts are not used as live.
 - **Fares:** Barcelona integrated system only, 2026 prices. Also out of scope: non-integrated Renfe medium- and long-distance fares, FGC special lines (Montserrat), tourist passes, and the prices of the L9 Sud airport-station ticket (Bitllet Aeroport) and of the Aerobús, which are not in the official fare data. At the L9 Sud stations Aeroport T1/T2 the answer drops the titles not valid there (single ticket, T-Casual, T-Familiar, T-Grup) and warns that a Bitllet Aeroport is needed; Aerobús legs are reported as not integrated, never priced with integrated titles. For stops outside the priced zones the fare tables list only the T-Jove youth pass, which the server does not treat as evidence that any title is valid there.
 - **Re-planning** does not avoid alerted lines or stops; it says when the alternative uses one.
-- **Renfe publishes every Rodalies notice without a usable effect**, so journeys on a line with works notices are `partially-unknown` rather than `at-risk`.
+- **Renfe publishes every Rodalies and Cercanías notice without a usable effect**, so journeys on a line with works notices are `partially-unknown` rather than `at-risk`.
 - **Multi-operator journeys are experimental.** Walking is straight-line unless a transfer time is published.
 - **Cancellations** have been observed for Renfe only; none were seen for FGC, and AMB cancellations have not been checked.
 - **Timetables age.** Re-run `npm run ingest` regularly; answers carry the feed version so stale data is visible.
@@ -149,7 +204,7 @@ git clone <this repository's URL> vialo
 cd vialo
 nvm use               # optional: picks Node 22 from .nvmrc
 npm ci                # installs exactly what package-lock.json pins
-npm run ingest        # downloads the public ATM GTFS mirror + Renfe Cercanías GTFS and builds data/store
+npm run ingest        # Catalonia: downloads the public ATM GTFS mirror + Renfe Cercanías GTFS and builds data/store
 npm run build
 npm start             # MCP server on stdio
 ```
@@ -207,7 +262,7 @@ docker compose up --build          # same, in a container with a persistent volu
 docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build   # public: Vialo + Caddy (automatic HTTPS)
 ```
 
-To make it reachable from Claude you need your own public HTTPS host on port 443: Claude connects from Anthropic's cloud, not from your computer. This project does not run a public server, and `https://mcp.vialo.dev/mcp` is only an example URL. Deployment, configuration (`TRANSIT_MCP_HTTP_*`), security, data refresh, health checks and the Claude connector steps are in [docs/remote-mcp.md](docs/remote-mcp.md). Access is anonymous, with limits per session, per address and server-wide that are sized for Claude's shared infrastructure, or uses an optional static bearer token. OAuth is not implemented.
+The project runs one at `https://mcp.vialoo.es/mcp`, with Catalonia only and no guarantee of availability: a small free deployment with a request limit per address. To run your own and reach it from Claude you need a public HTTPS host on port 443: Claude connects from Anthropic's cloud, not from your computer. Deployment, configuration (`TRANSIT_MCP_HTTP_*`), security, data refresh, health checks and the Claude connector steps are in [docs/remote-mcp.md](docs/remote-mcp.md). Access is anonymous, with limits per session, per address and server-wide that are sized for Claude's shared infrastructure, or uses an optional static bearer token. OAuth is not implemented.
 
 ## Configuration
 
@@ -239,9 +294,9 @@ Taken from the tools' zod schemas (`src/mcp/tools/*.ts`). Arguments not marked "
 | Tool | Arguments |
 |---|---|
 | `coverage_report` | none |
-| `resolve_stop` | `query` (required; string, 1–120 chars: stop code, name or id), `operator_id` (one of the region's operator ids, e.g. `tmb`, `amb`, `fgc`) |
+| `resolve_stop` | `query` (required; string, 1–120 chars: stop code, name or id), `operator_id` (one of the region's operator ids, e.g. `tmb`, `amb`, `fgc`), `detail` (`brief` or `full`) |
 | `lines_at_stop` | `stop_id` (required) |
-| `stop_board` | `stop_id` (required), `window_minutes` (integer 5–240, default 60), `limit` (integer 1–50, default 20) |
+| `stop_board` | `stop_id` (required), `window_minutes` (integer 5–240, default 60), `limit` (integer 1–50, default 20), `line` (that line and its lettered variants: `L9` also takes L9N and L9S; never another number), `towards` (only trips that stop later at that stop id or name), `prefer` (`next`, or `live` when the rider asks for the next one in real time), `language` (summary in `en`, `es` or `ca`), `detail` (`brief` or `full`) |
 | `nearby` | `lat`, `lon`, `location_consent` (all required), `radius_m` (integer 50–2000, default 500), `limit` (integer 1–20, default 10) |
 | `service_alerts` | either `stop_id`, or `lat` + `lon` + `location_consent`; `radius_m` (integer 50–2000, default 800, area queries only) |
 | `plan_journey` | for each of `from` and `to`, one of `*_stop_id`, `*_query` (place or stop name) or `*_lat` + `*_lon`; `location_consent`; `date` (YYYY-MM-DD, a real calendar date, default today); `time` (HH:MM departure, minutes 00–59, default now; 24:00–47:59 means after midnight on the same service day, as in timetables); `apply_realtime` (boolean, default true); `rider_categories` (string array); `max_alternatives` (integer 1–5, default 3) |
@@ -249,6 +304,7 @@ Taken from the tools' zod schemas (`src/mcp/tools/*.ts`). Arguments not marked "
 | `fare_quote` | `from_stop_id`, `to_stop_id` (both required), `route_id`, `rider_categories` |
 | `recommend_fare_title` | `trips_per_month` (required; integer 1–400), `zones` (integer ≥ 1) or `from_stop_id` + `to_stop_id`, `travel_days_per_month` (integer 1–31), `rider_categories` |
 
+- **Region.** A server with several regions adds an optional `region` to every tool. Without it, the stop id, the point or the place names say which region answers.
 - **Location.** Coordinates are used only with `location_consent: true`, meaning the user explicitly shared that location for this request. This applies to `nearby`, `service_alerts`, `plan_journey` and `check_journey_disruptions` (for an `itinerary`, its coordinates are reused only with consent). A location is used once and never stored or logged. Coordinates are never sent to any operator. When TMB keys are configured, `nearby` asks TMB's API for arrivals at the TMB stops it found, so TMB receives those stop codes (which reveal roughly where the user is).
 - **Dates, times and itineraries are validated, never normalized.** An impossible date (2026-02-30, month 13), a time with minutes ≥ 60 or hours ≥ 48, or a date not in YYYY-MM-DD form is rejected with `bad-date` or `bad-time`; it is never moved to another day or time. A supplied `itinerary` is checked too: each leg's service date must be a real date, its scheduled times must be the timetable's for that trip and stops, and its times must agree with each other (`bad-itinerary`). `date` or `time` sent beside an `itinerary` is rejected (`bad-input`), because the itinerary carries its own. Other conflicting arguments are rejected with `bad-input` too, never resolved silently: more than one of `*_stop_id`, `*_query` and `*_lat`/`*_lon` for the same side, `zones` together with stop ids in `recommend_fare_title`, and `stop_id` together with coordinates in `service_alerts`.
 - **Rider categories.** Pass `rider_categories` only after the user has confirmed them. Omit it if you have not asked, since categories are never inferred. `[]` means none apply.
@@ -301,7 +357,7 @@ src/mcp                   MCP tools (thin) over the modules above
 src/remote                Streamable HTTP server (src/http.ts): sessions, limits, health, scheduled refresh
 ```
 
-Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md), [remote MCP](docs/remote-mcp.md).
+Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [several regions in one server](docs/multi-region.md), [Madrid](docs/madrid.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md), [remote MCP](docs/remote-mcp.md).
 
 ## Data provenance and freshness
 
@@ -329,6 +385,7 @@ The suite is deterministic. Its only real data is a byte-for-byte subset of the 
 npm run test:perf        # performance guards on your store (skipped without one)
 npm run release:check    # evidence + typecheck + lint + tests + build + perf on the real store (fails without one)
 npm run smoke:live       # LIVE health check of the public Renfe/FGC/AMB feeds (network; not part of the suite)
+npm run check:madrid-sources                # has CRTM republished Metro de Madrid's timetable? (network, no store needed)
 npx tsx scripts/mcp-transcripts.ts replay   # every tool through a real MCP client, over recorded feeds
 npm run coverage:geo -- --fetch             # regenerate docs/coverage/ for your store
 ```
@@ -356,6 +413,8 @@ The full terms, required wording and download dates are in [NOTICE](NOTICE). No 
 - **FGC** real-time data from [dadesobertes.fgc.cat](https://dadesobertes.fgc.cat), CC BY 4.0 according to the portal's dataset metadata. Font: FGC.
 - **AMB** real-time bus data (GTFS-RT, [dataset page](https://www.amb.cat/en/web/area-metropolitana/dades-obertes/cataleg/detall/-/dataset/gtfs-real-time-bus-service/6332347/11692)), stated on the dataset page as "Autorització segons Llei 37/2007", with the [AMB open-data conditions](https://www.amb.cat/web/area-metropolitana/dades-obertes/condicions-d-us). Font: Àrea Metropolitana de Barcelona (AMB).
 - **TMB** bus and metro arrivals and service alerts (only with your own key), under the [TMB developer terms](https://developer.tmb.cat/docs/terms-conditions). Font: TMB, cited with TMB's response time.
+- **CRTM** (Madrid) timetables of interurban and town buses and Metro Ligero, and Metro stations, under CRTM's [open-data licence](https://www.crtm.es/licencia-de-uso/). Powered by CRTM (www.crtm.es) — datos explotados (procesados).
+- **EMT Madrid** timetable and service alerts, under the [EMT terms of use](https://mobilitylabs.emtmadrid.es/sip/terms-of-use). Powered by EMT de Madrid (www.emtmadrid.es).
 - **Municipal boundaries** (coverage report only) — Font: Institut Cartogràfic i Geològic de Catalunya (ICGC), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Update dates are kept: every answer's provenance carries the feed version or timestamp.

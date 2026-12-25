@@ -2,7 +2,7 @@
   "name": "transit-mcp",
   "version": "0.2.0",
   "private": true,
-  "description": "Vialo: an open-source Model Context Protocol server for public transport in Catalonia (stops, journeys, fares, live disruptions), honest about coverage.",
+  "description": "Vialo: an open-source Model Context Protocol server for public transport in Spain, starting with Catalonia and Madrid (stops, journeys, fares, live disruptions), honest about coverage.",
   "keywords": [
     "mcp",
     "model-context-protocol",
