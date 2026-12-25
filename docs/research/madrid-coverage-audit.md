@@ -765,3 +765,14 @@ It is not complete:
 - two Level 1 items wait on open PRs (#47) and a Preview rebuild (B11).
 
 Production does not serve Madrid.
+
+### Update, 2026-12-25
+
+Merged since the status above: #41 (Metro republication watch), #42 (timetable-horizon warnings), #43 (external steps), #44 (line
+families, T8, now also metro L9 and L10 in Barcelona), #46 (alerts in journeys, T9), #47 (board wording, T7 and T10), #58 (weekday
+gaps and route variants), #60 (alerts dated for other days) and #61 (lift notices apart). #48 (town names, T6) was closed unmerged:
+nothing uses it until the INE licence check; its branch is kept.
+
+Level 1 is then complete in code, and Renfe's file reaches 2027-01-21. Level 2 still waits on M1–M3, the INE licence and CRTM's Metro
+timetable, which was still not published on 2026-12-25. Production does not serve Madrid; the steps are in
+[../madrid-readiness.md](../madrid-readiness.md).
