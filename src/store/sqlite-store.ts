@@ -22,7 +22,7 @@ import type {
   StopTimeRow,
   TripRow,
 } from "./types.js";
-import { lapsedWeekdays, type LineWithoutTrips, type WeekdayLapse } from "./gaps.js";
+import { LAPSE_MARGIN_DAYS, lapsedWeekdays, type LineWithoutTrips, type WeekdayLapse } from "./gaps.js";
 
 /** Max FTS candidates per match pass in searchStopsByName. */
 const SEARCH_CANDIDATES = 200;
@@ -445,14 +445,15 @@ export class SqliteStore implements StaticStore {
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'route_service_days'").get()) {
       const rows = this.db
         .prepare(
-          `SELECT r.route_id, r.short_name, r.long_name, r.feed_id, g.has_trips, g.regular_days, g.last_by_weekday, g.last_date
+          `SELECT g.route_idx, r.route_id, r.short_name, r.long_name, r.feed_id, g.has_trips, g.regular_days, g.last_by_weekday, g.last_date
            FROM route_service_days g JOIN routes r ON r.route_idx = g.route_idx ORDER BY r.feed_id, r.short_name, r.route_id`,
         )
         .all() as Array<{
-          route_id: string; short_name: string | null; long_name: string | null; feed_id: string; has_trips: number; regular_days: number; last_by_weekday: string | null; last_date: number | null;
+          route_idx: number; route_id: string; short_name: string | null; long_name: string | null; feed_id: string; has_trips: number; regular_days: number; last_by_weekday: string | null; last_date: number | null;
         }>;
       // A route without trips whose short name another route of the feed runs under (e.g. a variant) is not a missing line.
       const running = new Set(rows.filter((g) => g.has_trips && g.short_name).map((g) => `${g.feed_id}|${g.short_name}`));
+      const lapsed: Array<{ route: number; key: string | null; lapse: WeekdayLapse }> = [];
       for (const g of rows) {
         const line = { routeId: g.route_id, shortName: g.short_name, longName: g.long_name, feedId: g.feed_id };
         if (!g.has_trips) {
@@ -462,7 +463,37 @@ export class SqliteStore implements StaticStore {
         if (!g.last_by_weekday || !g.last_date) continue;
         const last = JSON.parse(g.last_by_weekday) as number[];
         const weekdays = lapsedWeekdays(g.regular_days, last, g.last_date);
-        if (weekdays.length) gaps.lapses.push({ ...line, weekdays, lastDates: weekdays.map((w) => last[w]!), lineLastDate: g.last_date });
+        if (weekdays.length) {
+          const key = g.short_name ? `${g.feed_id}|${g.short_name}` : null;
+          lapsed.push({ route: g.route_idx, key, lapse: { ...line, weekdays, lastDates: weekdays.map((w) => last[w]!), lineLastDate: g.last_date } });
+        }
+      }
+      // Nor is a weekday a lapse while other routes of the same line serve every stop of this one on that weekday until the
+      // same margin before its last date: a works variant (Renfe's C5 Atocha–Fuenlabrada, 19–20 Dec only) beside the line's
+      // regular routes. Every stop, so that a branch sharing one station with its trunk (C8a El Escorial–Santa María) or a
+      // variant with a stop of its own keeps its lapse, and unrelated lines with one short name (CRTM's town buses: a line
+      // "1" in many towns) never hide each other; the margin, so that one later date does not hide a lasting lapse.
+      const keys = new Set(lapsed.flatMap((x) => (x.key ? [x.key] : [])));
+      const siblings = rows.filter((g) => g.has_trips && g.last_by_weekday && g.short_name && keys.has(`${g.feed_id}|${g.short_name}`));
+      const stopsOf = new Map<number, Set<number>>();
+      if (siblings.length > 1) {
+        const wanted = new Set(siblings.map((g) => g.route_idx));
+        for (const { stop_idx, route_idx } of this.db.prepare("SELECT stop_idx, route_idx FROM stop_routes").all() as Array<{ stop_idx: number; route_idx: number }>) {
+          if (!wanted.has(route_idx)) continue;
+          let s = stopsOf.get(route_idx);
+          if (!s) stopsOf.set(route_idx, (s = new Set()));
+          s.add(stop_idx);
+        }
+      }
+      for (const x of lapsed) {
+        const own = stopsOf.get(x.route) ?? new Set<number>();
+        const until = Number(addDays(String(x.lapse.lineLastDate), -LAPSE_MARGIN_DAYS));
+        const served = (w: number) => {
+          const runs = siblings.filter((g) => g.route_idx !== x.route && `${g.feed_id}|${g.short_name}` === x.key && (JSON.parse(g.last_by_weekday!) as number[])[w]! >= until);
+          return own.size > 0 && [...own].every((s) => runs.some((g) => stopsOf.get(g.route_idx)?.has(s)));
+        };
+        const keep = x.key ? x.lapse.weekdays.map((_, i) => i).filter((i) => !served(x.lapse.weekdays[i]!)) : x.lapse.weekdays.map((_, i) => i);
+        if (keep.length) gaps.lapses.push({ ...x.lapse, weekdays: keep.map((i) => x.lapse.weekdays[i]!), lastDates: keep.map((i) => x.lapse.lastDates[i]!) });
       }
     }
     return (this.gaps = gaps);
