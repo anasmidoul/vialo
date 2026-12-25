@@ -179,40 +179,40 @@ only ≈50 MB.
 
 ## Journey planner — Madrid
 
-Measured by `scripts/planner-bench-madrid.ts` on **2026-12-16** — darwin arm64 (27.0.0), Apple M1 × 8, 8192 MB RAM, Node v24.21.0.
-Store `6255b4ffe9e9` (CRTM interurban, urban, light rail + Renfe Cercanías Madrid + EMT; Metro stations without a timetable), query date 20261217,
+Measured by `scripts/planner-bench-madrid.ts` on **2026-12-17** — darwin arm64 (27.0.0), Apple M1 × 8, 8192 MB RAM, Node v24.21.0.
+Store `e6dc1afff485` (CRTM interurban, urban, light rail + Renfe Cercanías Madrid + EMT; Metro stations without a timetable), query date 20261217,
 same planner and method as the Catalonia section above. 10 O/D pairs × 2 departures = 20 queries, 3 timed runs each after one warm-up.
 CPU is the process user + system time per query (one thread does the work, so it is close to the latency).
 
 | metric | value |
 |---|---|
 | queries with ≥ 1 itinerary | 20 / 20 |
-| **median latency** | **179 ms** |
-| **p95 latency** | **220 ms** |
-| max latency | 411 ms |
-| median CPU per query | 181 ms |
-| median connections scanned (all rounds and re-runs) | 1705093 |
-| **peak RSS** (process maxRSS) | **364 MB** |
+| **median latency** | **164 ms** |
+| **p95 latency** | **179 ms** |
+| max latency | 223 ms |
+| median CPU per query | 165 ms |
+| median connections scanned (all rounds and re-runs) | 1449242 |
+| **peak RSS** (process maxRSS) | **353 MB** |
 
 | O/D | depart | median ms | connections fetched | scanned | itineraries | best |
 |---|---|---|---|---|---|---|
-| Getafe-Centro → Sol | 08:00 | 184 | 344330 | 804433 | 3 | 23 min, 0 tr (C4b) |
-| Getafe-Centro → Sol | 18:30 | 148 | 324781 | 794125 | 3 | 23 min, 0 tr (C4b) |
-| Alcalá de Henares → Estación De Atocha | 08:00 | 171 | 344330 | 1339491 | 3 | 40 min, 0 tr (C7) |
-| Alcalá de Henares → Estación De Atocha | 18:30 | 194 | 324781 | 1275173 | 3 | 40 min, 0 tr (C7) |
-| Móstoles → Intercambiador de Príncipe Pío | 08:00 | 182 | 344330 | 1452512 | 3 | 43 min, 2 tr (C5 → 118 → C10) |
-| Móstoles → Intercambiador de Príncipe Pío | 18:30 | 179 | 324781 | 2083123 | 3 | 44 min, 1 tr (C5 → 39) |
-| ESTACIÓN-EST.ARANJUEZ → CHAMARTIN | 08:00 | 191 | 344330 | 2317365 | 3 | 62 min, 0 tr (C3) |
-| ESTACIÓN-EST.ARANJUEZ → CHAMARTIN | 18:30 | 175 | 324781 | 2197600 | 3 | 62 min, 0 tr (C3) |
-| Villalba de Guadarrama → Nuevos Ministerios | 08:00 | 191 | 344330 | 2062085 | 3 | 64 min, 3 tr (1 → 671 → F → C1) |
-| Villalba de Guadarrama → Nuevos Ministerios | 18:30 | 185 | 324781 | 2492779 | 3 | 52 min, 3 tr (2 → 671 → F → C1) |
-| Fuenlabrada → Intercambiador de Plaza de Castilla | 08:00 | 191 | 344330 | 1705093 | 3 | 51 min, 2 tr (C5 → C4a → 171) |
-| Fuenlabrada → Intercambiador de Plaza de Castilla | 18:30 | 184 | 324781 | 1598888 | 3 | 49 min, 2 tr (C5 → C4b → 171) |
-| Pozuelo → Intercambiador de Moncloa | 08:00 | 165 | 344330 | 1703898 | 3 | 28 min, 1 tr (C10 → C1) |
-| Pozuelo → Intercambiador de Moncloa | 18:30 | 165 | 324781 | 1054482 | 3 | 17 min, 2 tr (C7 → 161 → 662) |
-| AV.ESPAÑA-EST.ALCOBENDAS-S.S.REYES → Intercambiador de Avenida de América | 08:00 | 187 | 344330 | 2143521 | 3 | 41 min, 1 tr (C4a → C1) |
-| AV.ESPAÑA-EST.ALCOBENDAS-S.S.REYES → Intercambiador de Avenida de América | 18:30 | 167 | 324781 | 1393205 | 3 | 46 min, 1 tr (827 → 261) |
-| Parla → Aluche | 08:00 | 172 | 344330 | 1480195 | 3 | 47 min, 1 tr (C4a → C5) |
-| Parla → Aluche | 18:30 | 171 | 324781 | 2148751 | 3 | 47 min, 1 tr (C4b → C5) |
-| Torrejón de Ardoz → Méndez Álvaro | 08:00 | 169 | 344330 | 1895254 | 3 | 38 min, 1 tr (C2 → 331) |
-| Torrejón de Ardoz → Méndez Álvaro | 18:30 | 171 | 324781 | 2000984 | 3 | 36 min, 1 tr (C7 → 351) |
+| Getafe-Centro → Sol | 08:00 | 162 | 315698 | 742253 | 3 | 23 min, 0 tr (C4b) |
+| Getafe-Centro → Sol | 18:30 | 157 | 294348 | 721236 | 3 | 23 min, 0 tr (C4b) |
+| Alcalá de Henares → Estación De Atocha | 08:00 | 159 | 315698 | 1234719 | 3 | 40 min, 0 tr (C7) |
+| Alcalá de Henares → Estación De Atocha | 18:30 | 150 | 294348 | 1156957 | 3 | 40 min, 0 tr (C7) |
+| Móstoles → Intercambiador de Príncipe Pío | 08:00 | 170 | 315698 | 1335158 | 3 | 43 min, 2 tr (C5 → 118 → C10) |
+| Móstoles → Intercambiador de Príncipe Pío | 18:30 | 168 | 294348 | 1888602 | 3 | 44 min, 1 tr (C5 → 39) |
+| ESTACIÓN-EST.ARANJUEZ → CHAMARTIN | 08:00 | 165 | 315698 | 2131975 | 3 | 62 min, 0 tr (C3) |
+| ESTACIÓN-EST.ARANJUEZ → CHAMARTIN | 18:30 | 163 | 294348 | 1993255 | 3 | 62 min, 0 tr (C3) |
+| Villalba de Guadarrama → Nuevos Ministerios | 08:00 | 167 | 315698 | 1291196 | 3 | 64 min, 4 tr (1 → 671 → 44 → F → C1) |
+| Villalba de Guadarrama → Nuevos Ministerios | 18:30 | 156 | 294348 | 1203682 | 3 | 61 min, 0 tr (C10) |
+| Fuenlabrada → Intercambiador de Plaza de Castilla | 08:00 | 179 | 315698 | 1568834 | 3 | 51 min, 2 tr (C5 → C4a → 171) |
+| Fuenlabrada → Intercambiador de Plaza de Castilla | 18:30 | 176 | 294348 | 1449242 | 3 | 49 min, 2 tr (C5 → C4b → 171) |
+| Pozuelo → Intercambiador de Moncloa | 08:00 | 155 | 315698 | 1566696 | 3 | 28 min, 1 tr (C10 → C1) |
+| Pozuelo → Intercambiador de Moncloa | 18:30 | 146 | 294348 | 978764 | 3 | 24 min, 2 tr (C7 → 161 → 625) |
+| AV.ESPAÑA-EST.ALCOBENDAS-S.S.REYES → Intercambiador de Avenida de América | 08:00 | 165 | 315698 | 1971611 | 3 | 41 min, 1 tr (C4a → C1) |
+| AV.ESPAÑA-EST.ALCOBENDAS-S.S.REYES → Intercambiador de Avenida de América | 18:30 | 178 | 294348 | 1262581 | 3 | 46 min, 1 tr (827 → 261) |
+| Parla → Aluche | 08:00 | 169 | 315698 | 1360816 | 3 | 47 min, 1 tr (C4a → C5) |
+| Parla → Aluche | 18:30 | 164 | 294348 | 1947935 | 3 | 47 min, 1 tr (C4b → C5) |
+| Torrejón de Ardoz → Méndez Álvaro | 08:00 | 164 | 315698 | 1741774 | 3 | 38 min, 1 tr (C2 → 331) |
+| Torrejón de Ardoz → Méndez Álvaro | 18:30 | 162 | 294348 | 1814154 | 3 | 36 min, 1 tr (C7 → 351) |
