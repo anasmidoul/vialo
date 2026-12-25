@@ -329,6 +329,9 @@ describe("/health with several regions", () => {
     expect(h.region).toBe("catalonia");
     expect(h.problems).toContain("madrid: no static store has been ingested yet");
     for (const p of h.problems) expect(p).toMatch(/^(catalonia|madrid): /);
+    // Timetable warnings: per region, and prefixed at the top level like the problems.
+    expect(h.regions!.map((r) => Array.isArray(r.warnings))).toEqual([true, true]);
+    expect(h.warnings).toEqual(h.regions!.flatMap((r) => r.warnings.map((w) => `${r.region}: ${w}`)));
   });
 
   it("an old store in a non-default region degrades the server, named with its region", () => {

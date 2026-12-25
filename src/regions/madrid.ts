@@ -261,6 +261,8 @@ export const madrid: RegionConfig = {
     {
       id: "renfe-cercanias-madrid",
       name: "Cercanías Madrid (Renfe)",
+      // Audit T7 (F9): Renfe publishes C9 Cercedilla–Cotos as a bus (works; a seat reservation is needed, per its alert).
+      labelBusRoutes: true,
       staticIdPrefixes: ["REN_"],
       realtimeFeedIds: ["renfe-madrid-trip-updates", "renfe-madrid-alerts", "renfe-madrid-vehicle-positions"],
       resolution: {
@@ -324,7 +326,8 @@ export const madrid: RegionConfig = {
     },
     {
       id: "metro-ligero",
-      name: "Metro Ligero / Tranvía de Parla (ML1–ML4)",
+      // "(Metro Ligero: …)" gives answers the short label "Metro Ligero", never "Metro" (audit F26: not Metro de Madrid).
+      name: "Metro ligero y tranvía de Parla (Metro Ligero: ML1–ML4)",
       staticIdPrefixes: ["10__", "par_10_", "est_10_", "acc_10_"],
       realtimeFeedIds: [],
       resolution: null,
@@ -346,6 +349,8 @@ export const madrid: RegionConfig = {
 
   fares: null,
   realtimeCoverageBaseline: coverageBaseline as RealtimeCoverageBaseline,
+  // Audit T9: journeys warn about alerts on their legs (Madrid first; other regions unchanged).
+  alertsInJourneys: true,
   coverageNotes: [
     "Metro de Madrid: no valid timetable (CRTM's Metro GTFS expired on 2026-05-27) and no open live data, so there are no Metro departures or journey legs; stations and entrances (static step-free data) only.",
     "EMT Madrid timetable times are nominal: EMT runs its lines by frequency.",

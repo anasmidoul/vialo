@@ -86,6 +86,13 @@ export interface StaticFeedConfig {
    */
   scheduleKind?: "exact" | "headway-band";
   /**
+   * true: this feed publishes one bus run as several trips that take different routes (e.g. the normal route and a
+   * provisional diversion, on the same service days). A board then lists trips of this feed as one departure when
+   * they match on line, minute, direction and destination there and share the first stop, first departure and last
+   * stop. Default: only trips with identical stops and times are one departure. Read when answering; no re-ingest.
+   */
+  runsPublishedPerRoute?: boolean;
+  /**
    * "expose": resolve_stop lists the entrances (location_type 2) this feed publishes under a station, and this feed's
    * wheelchair_boarding values, as static data. Default: not shown (a feed's accessibility codes are shown only when
    * the region has checked what they mean). Read when answering; no re-ingest.
@@ -243,6 +250,11 @@ export interface OperatorConfig {
   purchaseChannel: { label: string; url: string } | null;
   /** Statement shown when the operator has no live data at all. */
   noRealtimeReason: string | null;
+  /**
+   * (optional) A rail operator whose timetable also has bus routes (route_type 3, e.g. Renfe's C9 replacement bus):
+   * board rows of those routes say "(bus)" after the line. Absent = rows show the line only.
+   */
+  labelBusRoutes?: boolean;
 }
 
 /** Usage semantics of a fare product — NOT part of GTFS-Fares v2, so it is region configuration. */
@@ -451,6 +463,12 @@ export interface RegionConfig {
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
   /** (optional) Plain-language lines coverage_report adds after the operators (e.g. a network with no valid timetable, data not in this region). */
   coverageNotes?: string[];
+  /**
+   * (optional) plan_journey lists published alerts that name a leg of an alternative while that leg runs
+   * (src/journey/alerts.ts): warnings only. Absent = no alert is fetched when planning (alerts stay in
+   * check_journey_disruptions, stop_board and service_alerts).
+   */
+  alertsInJourneys?: boolean;
   /**
    * Source credits the publishers' terms ask for (see NOTICE). Each tool answer lists the entries
    * whose static feed answered or whose operator's real-time data was fetched. Absent = none.

@@ -14,6 +14,11 @@ export interface BoardPhrases {
   late: (min: number) => string;
   early: (min: number) => string;
   atEarlierStop: (delay: string) => string;
+  /** A row whose last live update is outdated (carried-update-outdated): said on the row itself. */
+  outdatedUpdate: string;
+  /** Such a row kept after its timetable time (it may still be running late): "scheduled HH:MM (passed)". */
+  scheduledPassed: (hhmm: string) => string;
+  outdatedMayBeLate: string;
   via: (name: string, hhmm: string) => string;
   there: (hhmm: string) => string;
   platformChanged: (stopId: string) => string;
@@ -37,6 +42,10 @@ export interface BoardPhrases {
   lineWithoutTrips: (line: string) => string;
   /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
   walkTo: (list: string) => string;
+  /** After a rail operator's bus line (operators with labelBusRoutes). */
+  busRoute: string;
+  /** A station id with no line of its own whose board points to stops nearby (Madrid: Metro Ligero stations not linked to their platforms). */
+  noOwnLines: string;
   canceledLater: (list: string) => string;
   notLive: (list: string) => string;
   liveFeed: (list: string) => string;
@@ -76,6 +85,9 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   late: (m) => `${m} min late`,
   early: (m) => `${m} min early`,
   atEarlierStop: (d) => `${d} at an earlier stop`,
+  outdatedUpdate: "last live update is outdated",
+  scheduledPassed: (t) => `scheduled ${t} (passed)`,
+  outdatedMayBeLate: "last live update is outdated; it may still be running late",
   via: (n, t) => ` (via ${n} ${t})`,
   there: (t) => ` (there ${t})`,
   platformChanged: (id) => ` — platform changed (now ${id})`,
@@ -95,6 +107,8 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   callExcluded: (line) => `Line ${line}: the published time or position of this stop does not fit the rest of the run, so journeys are not planned from or to it here; the time shown is as published.`,
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).`,
   walkTo: (list) => `Departures from stops a short walk away: ${list}.`,
+  busRoute: " (bus)",
+  noOwnLines: "No timetabled line is listed under this id itself: ask for one of the stops above.",
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
   notLive: (list) => `Not live: ${list}.`,
   liveFeed: (list) => `Live feed: ${list}.`,
@@ -109,6 +123,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     "live-listed-separately": "timetable rows; live predictions listed separately",
     "no-update-for-trip": "trip not in the live feed",
     "trip-update-stale": "the feed's update for the trip is too old",
+    "carried-update-outdated": "the feed's update for the trip names a stop it passed long ago",
     "stale-feed": "live feed too old",
     "fetch-failed": "live feed unavailable",
     "clock-skew": "live feed timestamped ahead of this server's clock",
@@ -180,6 +195,9 @@ const SPANISH: BoardPhrases = {
   late: (m) => `${m} min de retraso`,
   early: (m) => `${m} min de adelanto`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "la última actualización en tiempo real está desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ya pasó)`,
+  outdatedMayBeLate: "la última actualización en tiempo real está desfasada; puede que aún pase con retraso",
   via: (n, t) => ` (pasa por ${n} a las ${t})`,
   there: (t) => ` (allí a las ${t})`,
   platformChanged: (id) => ` — cambio de andén (ahora ${id})`,
@@ -199,6 +217,8 @@ const SPANISH: BoardPhrases = {
   callExcluded: (line) => `Línea ${line}: la hora o la ubicación publicada de esta parada no encaja con el resto del recorrido, así que no se planifican viajes desde ni hasta ella aquí; la hora mostrada es la publicada.`,
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que no se pueden mostrar sus salidas (solo información de la estación y sus accesos).`,
   walkTo: (list) => `Salidas desde paradas a poca distancia a pie: ${list}.`,
+  busRoute: " (autobús)",
+  noOwnLines: "Ninguna línea con horario figura bajo este identificador: consulte una de las paradas de arriba.",
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
   notLive: (list) => `Sin tiempo real: ${list}.`,
   liveFeed: (list) => `Datos en tiempo real: ${list}.`,
@@ -213,6 +233,7 @@ const SPANISH: BoardPhrases = {
     "live-listed-separately": "horario; las predicciones en tiempo real van aparte",
     "no-update-for-trip": "el viaje no figura en los datos en tiempo real",
     "trip-update-stale": "la actualización del viaje es demasiado antigua",
+    "carried-update-outdated": "la actualización del viaje se refiere a una parada que pasó hace rato",
     "stale-feed": "datos en tiempo real demasiado antiguos",
     "fetch-failed": "datos en tiempo real no disponibles",
     "clock-skew": "datos en tiempo real con hora posterior a la del servidor",
@@ -274,6 +295,9 @@ const CATALAN: BoardPhrases = {
   late: (m) => `${m} min de retard`,
   early: (m) => `${m} min d'avançament`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "l'última actualització en temps real està desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ja ha passat)`,
+  outdatedMayBeLate: "l'última actualització en temps real està desfasada; potser encara arriba tard",
   via: (n, t) => ` (passa per ${n} a les ${t})`,
   there: (t) => ` (allà a les ${t})`,
   platformChanged: (id) => ` — canvi d'andana (ara ${id})`,
@@ -293,6 +317,8 @@ const CATALAN: BoardPhrases = {
   callExcluded: (line) => `Línia ${line}: l'hora o la ubicació publicada d'aquesta parada no correspon a la resta del recorregut, així que no es planifiquen viatges des d'ella ni fins a ella aquí; l'hora mostrada és la publicada.`,
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que no es poden mostrar les seves sortides (només informació de l'estació i els seus accessos).`,
   walkTo: (list) => `Sortides des de parades a poca distància a peu: ${list}.`,
+  busRoute: " (autobús)",
+  noOwnLines: "Sota aquest identificador no hi ha cap línia programada: consulteu una de les parades de dalt.",
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,
   notLive: (list) => `Sense temps real: ${list}.`,
   liveFeed: (list) => `Dades en temps real: ${list}.`,
@@ -307,6 +333,7 @@ const CATALAN: BoardPhrases = {
     "live-listed-separately": "horari; les prediccions en temps real van a part",
     "no-update-for-trip": "el viatge no consta a les dades en temps real",
     "trip-update-stale": "l'actualització del viatge és massa antiga",
+    "carried-update-outdated": "l'actualització del viatge es refereix a una parada que va passar fa estona",
     "stale-feed": "dades en temps real massa antigues",
     "fetch-failed": "dades en temps real no disponibles",
     "clock-skew": "dades en temps real datades després de l'hora del servidor",

@@ -384,14 +384,57 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
 
 ### When CRTM republishes a valid Metro GTFS
 
-1. Add a static feed for it, with no `idPrefix`. Its source is the republished item's `/data` URL. The expired item
-   (`5c7f2951962540d69ffe8f640d94c246`) has answered 403 and been missing from CRTM's public items since 2026-12-17, so
-   a republished file will probably have a new id. Look for a Metro GTFS item in the ArcGIS search
-   `owner:ConsorcioRegional`, new validity dates on NAP dataset 933, or MobilityData catalogs issue #1776.
-2. Remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`. If CRTM's own `wheelchair_boarding`
-   values prove meaningful, set `stopAccess: "expose"` on the new feed instead.
-3. Keep the operator `metro-madrid` and its prefixes, and replace its `noRealtimeReason`.
-4. Re-check the 90% join and the calendar before enabling it.
+Watch: `npm run check:madrid-sources` (exit 2 = a GTFS item names Metro, or the expired item
+`5c7f2951962540d69ffe8f640d94c246` is public again). It reads public metadata only, never a feed. NAP dataset 933 and
+MobilityData catalogs issue #1776 are checked by hand (the NAP API needs an account). The watch runs by hand; a weekly
+CI schedule needs the maintainer's approval.
+
+Integration, in one PR, Madrid only:
+
+1. **Inspect, outside the repository.** `curl -s 'https://www.arcgis.com/sharing/rest/content/items/<id>?f=json'`
+   (title, owner `ConsorcioRegional`, modified, size). Download `…/items/<id>/data` into a private folder, never under
+   `test/` or `data/`, and unzip it there.
+2. **Validate the file** before any code change, and record the counts (not the rows) in the PR:
+   - `feed_info.txt` / `calendar.txt` cover today and at least 60 days ahead; no service id ends before today;
+   - route ids start with `4__`, stops use `par_4_`/`est_4_`/`acc_4_` (the prefixes `metro-madrid` already has), and
+     at least 90% of `est_4_`/`est_90_` station ids of the current `crtm-metro-stations` feed exist in the new
+     `stops.txt` (so stations, entrances and step-free data keep their ids);
+   - every trip has times at every stop (no frequency-only trips: Vialo never generates Metro trips from
+     `frequencies.txt` or station order); `scheduleKind` and `frequencies: "ignore"` as for EMT if both are present.
+3. **Configure** in `src/regions/madrid.ts`: a static feed `crtm-metro` built like `crtm-metro-ligero` (sources: a
+   `local-env` override `TRANSIT_MCP_MADRID_METRO_GTFS_PATH`, then `arcgisItem("<id>")`; `idPrefix: null`,
+   `trimFields: true`, `reportTimetableGaps: true`; `timetableRepair` only if the hop and repeated-run checks of
+   "Timetable repairs" find defects). Then:
+   - remove `crtm-metro-stations` and its step in `scripts/vercel-build.sh`, unless the new file lacks entrances or
+     `wheelchair_boarding`; in that case keep it and set `stopAccess: "expose"` only on the feed that carries them;
+   - keep the operator `metro-madrid` and its prefixes; replace its `noRealtimeReason` with the timetable-only text
+     (no open live data, B2) and the matching `coverageNotes` line.
+   The journey note "Metro de Madrid is not included" disappears by itself: it is computed from the store
+   (`operatorsWithoutTimetable`).
+4. **Tests.** Extend the synthetic Metro fixture with a few invented trips (never CRTM rows); update the tests that
+   assert Metro has no departures or journey legs (`madrid-metro.test.ts`, `madrid-journeys.test.ts`), and run the
+   full suite, the Catalonia maintainer comparison and `npm run release:check`.
+5. **Real data, locally.** Ingest with the private file, then check boards at Sol and Nuevos Ministerios, a journey
+   that should use Metro (audit F5's pair), `coverage_report`, and `npx tsx scripts/planner-bench-madrid.ts` against
+   the "Journey planner — Madrid" baseline.
+6. **Preview, then Production** only with the maintainer's approval, as for any data source.
+
+## Board wording (audit T7, T10; checked on the real store 2026-12-17)
+
+- **C9 Cercedilla–Cotos is a bus.** Renfe's timetable publishes it as a bus route (`route_type 3`): the train service
+  is suspended for works and Renfe runs a bus that needs a seat reservation (Renfe's alert text). Boards show
+  `C9 (autobús) → Los Cotos` (`labelBusRoutes` on the Madrid Renfe operator only; Catalonia's Rodalies replacement
+  buses keep their current wording until that is decided separately). The reservation requirement is only in Renfe's
+  alert, which the board quotes (shortened, with the full text in `alerts`); Vialo does not read conditions out of
+  free text. Renfe publishes live predictions for these buses (one ran 25 min late at 13:08 on 2026-12-17), so their
+  times keep the usual live labels.
+- **Metro Ligero is never called "Metro".** Its short label in answers is "Metro Ligero" (it was "Metro", which reads
+  as Metro de Madrid, a different operator: F26).
+- **Metro Ligero stations without lines.** CRTM links few Metro Ligero stations (`est_10_…`) to their platforms
+  (`par_10_…`). Such a station's board used to say "no departure in the next 60 min" while ML1 ran every 6 min from
+  its platform. It now says that no timetabled line is listed under that id and points to the stops a short walk away
+  (the platform first). Catalonia has no station of this kind (0 stations with entrances and no platform), so its
+  boards are unchanged.
 
 ## Live data and freshness: checks of 2026-12-16
 
@@ -413,6 +456,28 @@ Totals: 211 entrances are listed as step-free, 587 as not, and 4 without informa
   120 s, failures cached briefly, fetch timeout 10 s. A first EMT `stop_board` on a fresh instance waits for that
   fetch (and for the first reads of the store), which is the wall time seen on the preview with little CPU. No other
   network call is made for EMT: the arrivals source needs credentials and is not called without them.
+- **Alerts in journeys (audit T9, F24):** `plan_journey` lists the published alerts that name a leg of an
+  alternative while that leg runs. A leg matches on its trip (on that service date), its line, its boarding or alighting
+  stop or that stop's station, or the line at that stop. An alert matches if one of its active periods overlaps the leg:
+  the boarding time for the boarding stop, the arrival time for the alighting stop, the whole ride for the line or the
+  trip. The answer says "warnings: the plan is not changed by them". No leg is removed, because Renfe and EMT alerts
+  carry no effect code. Operators without an open alert source are named ("Alerts could not be checked for
+  crtm-interurbanos"). Notices that name no line or stop stay in `check_journey_disruptions`. Checked on the real store
+  on 2026-12-17:
+  - Aranjuez → Sol on 18 December at 18:00 warns about the Sol closure (17:00–20:30);
+  - Móstoles → Atocha on 19 December warns about the C5 works.
+
+  **Limit:** Renfe publishes these notices open-ended from the day it posts them and names whole lines (C3, C4a, C4b),
+  not Sol. So the Sol notice also appears on today's C4 journeys, and only its text gives the real hours.
+  When an open-ended notice's Spanish text gives its dates unambiguously ("durante los días 19 y 20 de diciembre",
+  "del 15 al 21 de diciembre", "el lunes 21 de diciembre"), a journey on another date still lists it, on a line of its
+  own: "Alerts on these lines whose text gives other dates than this journey's (still listed…) … [dates in its text:
+  …]", with `textDates` and `onTravelDate: false` in `alerts[]`. Nothing is dropped. The text is not read (the notice
+  stays with the journey's alerts) when it says the notice runs on ("a partir de", "desde el", "hasta el", "en vigor",
+  "nuevos horarios"), has a numeric date, names a month outside a date it reads, or names a weekday that disagrees
+  with its date; nor when the notice has a published end. A leg's next day counts as its date (trains past midnight).
+  The hours in the text (17:00–20:30) are not read. Only regions with `alertsInJourneys` fetch alerts when planning.
+  Catalonia does not set it.
 - **Coverage baseline:** `coverage_report` shows the store the Renfe baseline was measured on (`70aedd2c10ff`) next
   to the store in use; each operator summary adds that the rates describe that earlier store, while every live
   snapshot is checked against the open timetable when it is fetched. Catalonia works the same way.
