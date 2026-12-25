@@ -8,6 +8,7 @@ import type { RouteRow } from "../store/types.js";
 import type { RealtimeFeedConfig, RegionConfig } from "../config/types.js";
 import { namesNoLineStopOrTrain, operatorAlertFeeds, relevantAlertFeeds } from "../realtime/alert-feeds.js";
 import { quoteAlert } from "../realtime/alert-text.js";
+import { reasonText } from "./phrases.js";
 
 const MAX_ALERTS_PER_OPERATOR = 20;
 
@@ -221,7 +222,7 @@ export const trainsOn = (dates: string[]) =>
 
 export function alertsSummary(region: RegionConfig, prefix: string, ops: OperatorAlerts[], now: number): string {
   const parts = ops.map((o) => {
-    if (o.coverage === "no-data") return `${o.name}: no alert feed available (${o.reason}) — unknown, not "no disruption".`;
+    if (o.coverage === "no-data") return `${o.name}: no alert feed available (${reasonText(o.reason)}) — unknown, not "no disruption".`;
     const stale = `${o.coverage === "scheduled-only" ? " (snapshot not reliable as current)" : ""}${isReplay(region, o.operatorId) ? ` ${REPLAY_LABEL}` : ""}`;
     const located = o.unlocatedAlerts.filter((a) => !namesNothing(a));
     const unnamed = o.unlocatedAlerts.filter(namesNothing);

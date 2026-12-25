@@ -101,7 +101,7 @@ describe("checkJourney (real slice + recorded real-time)", () => {
       ["trip-updates", "scheduled-only", "low-resolution-rate"],
       ["alerts", "scheduled-only", "low-resolution-rate"],
     ]);
-    expect(r.explanation).toContain("Alerts could not be checked for renfe-rodalies: low-resolution-rate");
+    expect(r.explanation).toContain("Alerts could not be checked for renfe-rodalies: live feed matches too few timetable trips to trust");
   });
 
   describe("REAL recorded Renfe alerts (UNKNOWN_EFFECT, text only in the description), floor 20 %", () => {

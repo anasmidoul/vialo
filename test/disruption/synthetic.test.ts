@@ -138,7 +138,7 @@ describe("checkJourney (synthetic)", () => {
     // Review cycle 2 (#5): stricter — unchecked alerts mean the journey is not fully verified (was: no-disruption-found).
     expect(r.status).toBe("partially-unknown");
     expect(r.explanation).toContain("Alerts could not be checked for synthetic-rail, so the journey as a whole is NOT verified.");
-    expect(r.explanation).toContain("Alerts could not be checked for synthetic-rail: fetch-failed — Synthetic feed unavailable.");
+    expect(r.explanation).toContain("Alerts could not be checked for synthetic-rail: live feed unavailable — Synthetic feed unavailable.");
   });
 
   it("coordinate endpoints of a supplied itinerary are reused only with location consent", async () => {

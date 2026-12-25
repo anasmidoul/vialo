@@ -135,6 +135,13 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     "update-for-later-stops-only": "no live prediction for this stop",
     "no-matching-live-predictions": "no live prediction for this line here",
     "live-not-requested": "not checked live",
+    "offline": "live data not fetched (offline)",
+    "static-feed-expired": "timetable expired, so live data cannot be matched",
+    "no-feed-for-scope": "no feed covers these stops or lines",
+    "operator-has-no-resolution": "live data cannot be matched to the timetable",
+    "trips-not-resolvable": "live data cannot be matched to the timetable",
+    "http-status": "live feed answered with an error",
+    "operator-excluded": "operator left out of this answer",
   },
   whyOther: (code) => `no reliable live data: ${code}`,
   noLiveData: "no live data",
@@ -238,6 +245,13 @@ const SPANISH: BoardPhrases = {
     "update-for-later-stops-only": "sin predicción en tiempo real para esta parada",
     "no-matching-live-predictions": "sin predicción en tiempo real para esta línea aquí",
     "live-not-requested": "no consultado en tiempo real",
+    "offline": "tiempo real no consultado (sin conexión)",
+    "static-feed-expired": "horario caducado, así que no se pueden cruzar los datos en tiempo real",
+    "no-feed-for-scope": "ninguna fuente cubre estas paradas o líneas",
+    "operator-has-no-resolution": "los datos en tiempo real no se pueden cruzar con el horario",
+    "trips-not-resolvable": "los datos en tiempo real no se pueden cruzar con el horario",
+    "http-status": "la fuente en tiempo real respondió con un error",
+    "operator-excluded": "operador excluido de esta respuesta",
   },
   whyOther: (code) => `sin datos fiables en tiempo real: ${code}`,
   noLiveData: "sin datos en tiempo real",
@@ -331,6 +345,13 @@ const CATALAN: BoardPhrases = {
     "update-for-later-stops-only": "sense predicció en temps real per a aquesta parada",
     "no-matching-live-predictions": "sense predicció en temps real per a aquesta línia aquí",
     "live-not-requested": "no consultat en temps real",
+    "offline": "temps real no consultat (sense connexió)",
+    "static-feed-expired": "horari caducat, així que no es poden encreuar les dades en temps real",
+    "no-feed-for-scope": "cap font no cobreix aquestes parades o línies",
+    "operator-has-no-resolution": "les dades en temps real no corresponen a l'horari",
+    "trips-not-resolvable": "les dades en temps real no corresponen a l'horari",
+    "http-status": "la font en temps real ha retornat un error",
+    "operator-excluded": "operador exclòs d'aquesta resposta",
   },
   whyOther: (code) => `sense dades fiables en temps real: ${code}`,
   noLiveData: "sense dades en temps real",
@@ -371,6 +392,12 @@ function weekdayRanges(days: number[], names: readonly string[], join: (a: strin
 const EN_DAYS = Object.freeze(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
 const ES_DAYS = Object.freeze(["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]);
 const CA_DAYS = Object.freeze(["dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge"]);
+
+/** A reason code worded as the board words it, for answer text; the code itself stays in structuredContent. */
+export function reasonText(code: string | null | undefined, language?: string): string {
+  const P = boardPhrases(language);
+  return code && Object.hasOwn(P.why, code) ? P.why[code]! : P.noLiveData;
+}
 
 export function boardPhrases(language: string | undefined): BoardPhrases {
   const primary = (language ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";
