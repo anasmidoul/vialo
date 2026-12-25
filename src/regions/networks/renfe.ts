@@ -326,15 +326,20 @@ export const renfeNetwork: NetworkModule = {
     },
     // Cercanías by network: each núcleo keeps its own live-data gates (a Madrid outage never marks
     // Rodalies unreliable) on the one national feed, scoped by the núcleo code that starts trip ids.
-    cercaniasOperator({
-      id: "renfe-rodalies",
-      name: "Rodalies de Catalunya (Renfe)",
-      feedIdPrefix: "renfe",
-      tripIdPattern: "^51",
-      routeIdPattern: "^51T",
-      staticIdPrefixes: ["ROD_51"],
-      purchaseChannel: { label: "T-mobilitat / Rodalies ticket machines", url: "https://t-mobilitat.cat" },
-    }),
+    {
+      ...cercaniasOperator({
+        id: "renfe-rodalies",
+        name: "Rodalies de Catalunya (Renfe)",
+        feedIdPrefix: "renfe",
+        tripIdPattern: "^51",
+        routeIdPattern: "^51T",
+        staticIdPrefixes: ["ROD_51"],
+        purchaseChannel: { label: "T-mobilitat / Rodalies ticket machines", url: "https://t-mobilitat.cat" },
+      }),
+      // Renfe's file has a route per service pattern of a line (8 "R2" at Barcelona Sants): lines_at_stop lists one R2
+      // with every destination. Only in this national region: the catalonia region's Rodalies (rodalies.ts) is unchanged.
+      groupLinesByShortName: true,
+    },
     cercaniasOperator({
       id: "renfe-cercanias-madrid",
       name: "Cercanías Madrid (Renfe)",
