@@ -1,6 +1,6 @@
 # Madrid: next tasks and what each one needs (prepared 2026-12-17)
 
-Three separate tasks, and the external steps they depend on (section D), follow the timetable work (PRs #36–#42). None of them is started. Each needs a decision or an
+Three separate tasks, and the external steps they depend on (section D), follow the timetable work (PRs #36–#42). None of them is started (still so on 2026-12-25). Each needs a decision or an
 action that only the maintainer can take. Decision codes (M1–M4) and findings (F…, B…, U…) refer to
 [research/madrid-coverage-audit.md](research/madrid-coverage-audit.md).
 
@@ -71,7 +71,7 @@ Metro's station-count rule was not found and Renfe singles would stay unknown.
 | Metro de Madrid live, incidents, lifts | Only on Metro's web and app (B2) | M4: permission or an open feed. Metro's legal notice is unread (U2). The app backend is never used. | Unknown | Unknown |
 | CRTM live interurban and town buses, CRTM alerts | Exist, not open (F17, B3) | M4: CRTM data agreement, or open publication | Unknown | CRTM licence covers static data only |
 | EMT Fuenlabrada (timetable + live) | Feeds respond; no licence stated (F22, B5) | M2: written licence from EMTF, or the NAP copy (needs a NAP login), or leave out | NAP login for option (b) | Unstated |
-| Town names on stops, search by town | Measured privately (U4, #40) | Decision: use INE's municipality list | None | INE: reuse incl. commercial, attribution "Elaboración propia con datos extraídos del sitio web del INE"; licence name unclear (CC BY vs BY-SA) |
+| Town names on stops, search by town | Measured privately (U4, #40); the join was prepared in #48, closed until the licence is settled | Decision: use INE's municipality list | None | INE: reuse incl. commercial, attribution "Elaboración propia con datos extraídos del sitio web del INE"; licence name unclear (CC BY vs BY-SA) |
 | Renfe long distance, OUIGO, iryo, ALSA | National Spain workstream, not Madrid's | Handled there | NAP key (OUIGO, ALSA) | Per operator, in that workstream |
 
 ## D. External dependencies: exact steps (read 2026-12-17)
