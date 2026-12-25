@@ -6,11 +6,16 @@
  *
  * status: "ok"; "degraded" (store older than the max age, a timetable past its last service date, or
  * the last refresh failed); "unavailable" (no store ingested yet: HTTP 503).
+ * warnings: timetables ending within TIMETABLE_WARNING_DAYS. They change neither the status nor the HTTP code: the
+ * monitor workflow reads them in a step of its own.
  */
 import type { ToolContext } from "../mcp/context.js";
 import { RegionRouter } from "../mcp/router.js";
 import { PACKAGE_VERSION } from "../mcp/server.js";
 import type { RefreshStatus } from "./refresh.js";
+
+/** A feed whose last service date is this many days away or fewer is a warning (one week to publish a new file). */
+export const TIMETABLE_WARNING_DAYS = 7;
 
 export interface HealthInputs {
   ctx: ToolContext;
@@ -34,13 +39,15 @@ export interface Health {
         version: string;
         ingestedAt: string;
         ageHours: number;
-        feeds: Array<{ feedId: string; sourceLastModified: string | null; lastServiceDate: string | null; expired: boolean }>;
+        feeds: Array<{ feedId: string; sourceLastModified: string | null; lastServiceDate: string | null; expired: boolean; daysLeft: number | null }>;
       };
   refresh: RefreshStatus | null;
   sessions: { active: number; max: number };
   problems: string[];
+  /** Timetables ending within TIMETABLE_WARNING_DAYS (status unchanged). */
+  warnings: string[];
   /** Several regions in one process: each region's own status (the top level is the default region's, worst status overall). */
-  regions?: Array<Pick<Health, "region" | "status" | "store" | "problems">>;
+  regions?: Array<Pick<Health, "region" | "status" | "store" | "problems" | "warnings">>;
 }
 
 /** YYYYMMDD of `ms` in `timeZone`. */
@@ -58,7 +65,8 @@ export function health(inp: HealthInputs): Health {
     ...first,
     status,
     problems: per.flatMap((h) => h.problems.map((p) => `${h.region}: ${p}`)),
-    regions: per.map(({ region, status, store, problems }) => ({ region, status, store, problems })),
+    warnings: per.flatMap((h) => h.warnings.map((w) => `${h.region}: ${w}`)),
+    regions: per.map(({ region, status, store, problems, warnings }) => ({ region, status, store, problems, warnings })),
   };
 }
 
@@ -78,7 +86,7 @@ function regionHealth(inp: HealthInputs): Health {
   try {
     services = ctx.get();
   } catch {
-    return { ...base, status: "unavailable", store: { available: false }, problems: ["no static store has been ingested yet"] };
+    return { ...base, status: "unavailable", store: { available: false }, problems: ["no static store has been ingested yet"], warnings: [] };
   }
   const prov = services.store.provenance();
   let ranges: Array<{ feedId: string; lastServiceDate: string | null }> = [];
@@ -90,12 +98,15 @@ function regionHealth(inp: HealthInputs): Health {
   const today = localDate(now, ctx.region.timezone);
   const feeds = prov.feeds.map((f) => {
     const last = ranges.find((r) => r.feedId === f.feedId)?.lastServiceDate ?? null;
-    return { feedId: f.feedId, sourceLastModified: f.sourceLastModified, lastServiceDate: last, expired: last !== null && last < today };
+    return { feedId: f.feedId, sourceLastModified: f.sourceLastModified, lastServiceDate: last, expired: last !== null && last < today, daysLeft: last === null ? null : daysBetween(today, last) };
   });
   const ageHours = Math.max(0, Math.round(((now - Date.parse(prov.ingestedAt)) / 3_600_000) * 10) / 10);
   const problems: string[] = [];
   if (ageHours > inp.storeMaxAgeHours) problems.push(`static store is ${ageHours} h old (limit ${inp.storeMaxAgeHours} h)`);
   for (const f of feeds) if (f.expired) problems.push(`timetable of feed '${f.feedId}' ended on ${f.lastServiceDate}`);
+  const warnings = feeds
+    .filter((f) => f.daysLeft !== null && f.daysLeft >= 0 && f.daysLeft <= TIMETABLE_WARNING_DAYS)
+    .map((f) => `timetable of feed '${f.feedId}' ends on ${f.lastServiceDate} (${f.daysLeft} day(s) left)`);
   const last = inp.refresh?.lastRun;
   if (last && last.outcome !== "ok" && last.outcome !== "busy") problems.push(`last scheduled refresh: ${last.outcome}`);
   return {
@@ -103,5 +114,12 @@ function regionHealth(inp: HealthInputs): Health {
     status: problems.length ? "degraded" : "ok",
     store: { available: true, version: prov.storeVersion, ingestedAt: prov.ingestedAt, ageHours, feeds },
     problems,
+    warnings,
   };
+}
+
+/** Whole days from YYYYMMDD `from` to `to` (negative when `to` is earlier). */
+function daysBetween(from: string, to: string): number {
+  const utc = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(4, 6)) - 1, Number(d.slice(6, 8)));
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
