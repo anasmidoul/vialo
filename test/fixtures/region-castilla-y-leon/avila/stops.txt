@@ -1,0 +1,3 @@
+stop_id,stop_code,stop_name,stop_lat,stop_lon
+901,901,RENFE,40.6570,-4.6830
+902,902,Hospital Nuestra Señora de Sonsoles,40.6390,-4.6900

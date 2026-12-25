@@ -1,0 +1,2 @@
+service_id,date,exception_type
+LAB9,20270111,1

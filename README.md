@@ -8,6 +8,7 @@ The goal is all of Spain in one server. It is being built region by region: **Ca
 |---|---|---|
 | **Catalonia** | In service | The public endpoint, `https://mcp.vialoo.es/mcp`, or your own server (the default region) |
 | **Community of Madrid** | In service; Metro de Madrid has no usable timetable | The same public endpoint, or your own server: `TRANSIT_MCP_REGION=madrid`, or both regions with `TRANSIT_MCP_REGIONS=catalonia,madrid` ([below](#madrid)) |
+| **Castilla y León** | City buses of Salamanca, Valladolid, Ávila and Soria, three regional bus companies and Cercanías León. Live data for Valladolid and Cercanías León only. Not on the public endpoint | Your own server: `TRANSIT_MCP_REGION=castilla-y-leon` ([docs/castilla-y-leon.md](docs/castilla-y-leon.md)) |
 | **Rest of Spain** | **In development**, on the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain): Renfe's trains in the whole country first. Not in `main`, not on the public endpoint | To try or help with it, see [All of Spain](#all-of-spain) |
 
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
@@ -271,10 +272,11 @@ See [.env.example](.env.example) (`cp -n .env.example .env` to start one; `.env`
 | Variable | Default | Read by | Purpose |
 |---|---|---|---|
 | `TRANSIT_MCP_DATA_DIR` | `./data` (relative to the current directory) | server, ingest | Where downloads and store versions live. Give an absolute path when an MCP client starts the server. |
-| `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration: `catalonia` or `madrid` ([docs/madrid.md](docs/madrid.md)). |
+| `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration: `catalonia`, `madrid` ([docs/madrid.md](docs/madrid.md)) or `castilla-y-leon` ([docs/castilla-y-leon.md](docs/castilla-y-leon.md)). |
 | `TRANSIT_MCP_REGIONS` | unset: `TRANSIT_MCP_REGION` alone | server, Vercel build | Several regions in one server, comma-separated, default first (e.g. `catalonia,madrid`): each tool call is answered by the region it names ([docs/multi-region.md](docs/multi-region.md)). Not set on the public endpoint. |
 | `TRANSIT_MCP_MADRID_INTERURBANOS_GTFS_PATH`, `…_URBANOS_GTFS_PATH`, `…_METRO_LIGERO_GTFS_PATH`, `…_EMT_GTFS_PATH` | unset: CRTM and EMT downloads | ingest (Madrid) | Use local copies of the Madrid feeds. |
 | `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH` | unset | ingest (Madrid, required) | Folder of the Metro stations feed, generated with `npx tsx src/regions/madrid-metro-stations.ts <dir>` (the Vercel build does it itself). |
+| `TRANSIT_MCP_{SALAMANCA,VALLADOLID,AVILA,SORIA,VIAGON,AUTOS_ALVAREZ,ANCEBUS}_GTFS_PATH` | unset: official download or its mirror | ingest (Castilla y León) | Use a local copy of that GTFS. |
 | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY`; optional `EMT_API_KEY` | unset: no EMT arrival calls | server (Madrid), `verify:emt` | **Secret.** EMT MobilityLabs credentials for stop arrivals; unverified, never shown as live ([docs/emt-credentials.md](docs/emt-credentials.md)). |
 | `TMB_APP_ID`, `TMB_APP_KEY` | unset: TMB scheduled-only | server, `verify:tmb` | TMB live bus and metro arrivals and TMB service alerts. Register yourself (free) at https://developer.tmb.cat. |
 | `TRANSIT_MCP_OFFLINE=1` | `0` | server, ingest | Never use the network. Real-time answers become `no-data` (reason `offline`) and show scheduled times; the ingest needs local feeds (`--offline --feed …`). |
@@ -415,6 +417,8 @@ The full terms, required wording and download dates are in [NOTICE](NOTICE). No 
 - **TMB** bus and metro arrivals and service alerts (only with your own key), under the [TMB developer terms](https://developer.tmb.cat/docs/terms-conditions). Font: TMB, cited with TMB's response time.
 - **CRTM** (Madrid) timetables of interurban and town buses and Metro Ligero, and Metro stations, under CRTM's [open-data licence](https://www.crtm.es/licencia-de-uso/). Powered by CRTM (www.crtm.es) — datos explotados (procesados).
 - **EMT Madrid** timetable and service alerts, under the [EMT terms of use](https://mobilitylabs.emtmadrid.es/sip/terms-of-use). Powered by EMT de Madrid (www.emtmadrid.es).
+- **AUVASA** (Valladolid) timetable and live data, [CC BY 3.0 ES](https://creativecommons.org/licenses/by/3.0/es/). [Fuente: AUVASA](https://www.auvasa.es/empresa/datos-abiertos/).
+- **Salamanca de Transportes, AvilaBus, Avanza Soria, Autocares Viagón, Autos Álvarez and Ancebus** (Castilla y León) timetables, via the Spanish National Access Point, under the [NAP licence](https://nap.transportes.gob.es/licencia-datos). Fuente de los datos: MITRAMS (Punto de Acceso Nacional de transporte multimodal), datos explotados (procesados). [Powered by MITRAMS](https://www.transportes.gob.es/).
 - **Municipal boundaries** (coverage report only) — Font: Institut Cartogràfic i Geològic de Catalunya (ICGC), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Update dates are kept: every answer's provenance carries the feed version or timestamp.
