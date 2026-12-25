@@ -5,9 +5,9 @@ Vialo runs in two ways from the same code:
 - **stdio** (`npm start`, `dist/src/index.js`): the MCP client starts the server on your machine. This is unchanged from V1.
 - **Streamable HTTP** (`npm run start:http`, `dist/src/http.js`): a long-running server that answers MCP at **`/mcp`**. People can then add Vialo to Claude, or to any MCP client that speaks Streamable HTTP, by pasting a URL.
 
-Both modes expose the same 10 tools, with the same schemas, answers and attribution. Coverage is **Catalonia only**, not the rest of Spain.
+Both modes expose the same 10 tools, with the same schemas, answers and attribution. They serve Catalonia by default; Madrid, alone or beside it, is a setting ([multi-region.md](multi-region.md)). The rest of Spain is in development.
 
-This repository does not run a public Vialo server. Every URL below, such as `https://mcp.vialo.dev/mcp` or `mcp.example.org`, is a placeholder for your own deployment.
+The project runs a public server at `https://mcp.vialoo.es/mcp`, with Catalonia only. Every other URL below, such as `https://mcp.vialo.dev/mcp` or `mcp.example.org`, is a placeholder for your own deployment.
 
 ## Contents
 
@@ -278,7 +278,7 @@ Clients that only speak stdio keep using `dist/src/index.js` locally.
 
 ## Limitations
 
-- Coverage is Catalonia only; there is no other Spanish region.
+- Two regions exist, Catalonia and the Community of Madrid; the rest of Spain is in development (see the [README](../README.md#all-of-spain)).
 - Live data depends on each operator's feed. TMB live data needs the operator's own TMB registration.
 - Throughput is bounded by one process and one CPU core (about 5 journey plans per second measured on a laptop). The concurrency cap makes overload fail fast rather than slow.
 - One process, one volume. Rate limits and sessions live in memory, so they are per instance and reset on restart. Several replicas need sticky sessions, since a session lives on the instance that created it, and their limits add up. The ingest lock does protect a shared volume.
