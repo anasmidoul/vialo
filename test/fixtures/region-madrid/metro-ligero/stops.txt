@@ -4,3 +4,5 @@ par_10_991,,Prueba Norte,,40.44005,-3.66005,,,0,est_10_991,,1
 acc_10_991_1,,Prueba Norte - Ascensor,,40.44010,-3.66010,,,2,est_10_991,,1
 acc_10_991_2,,Prueba Norte - Escalera,,40.43990,-3.65990,,,2,est_10_991,,2
 par_10_992,,Prueba Final,,40.45000,-3.65000,,,0,,,1
+est_10_993,,Prueba Final,,40.45003,-3.65003,,,1,,,1
+acc_10_993_1,,Prueba Final - Escalera,,40.45006,-3.65006,,,2,est_10_993,,1

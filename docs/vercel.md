@@ -58,7 +58,7 @@ Do not set TMB keys or other secrets in a public deployment unless you intend to
    - A CAA record, if present, must allow Let's Encrypt.
    - Set the project environment variable `TRANSIT_MCP_HTTP_ALLOWED_HOSTS` to the custom host (for example `mcp.example.org`) for Production. Otherwise the server answers 403 on that host, because the host names Vercel provides are fixed when each deployment is built.
 6. **Monitoring.** Set the repository variable `VIALO_HEALTH_URL` to `https://<host>/health` (the monitor also checks that `/health` names Catalonia as the default region). Two workflows use it, and each fails on its own, so GitHub's failure email names which one broke. Without the variable both do nothing. Watch Active CPU under the team's Usage tab: Hobby pauses the whole team when an allowance runs out.
-   - **`Monitor deployment`: is the server up?** Every 3 hours it reads `/health`. It fails when the endpoint is down, not `ok`, or its data is older than 48 hours.
+   - **`Monitor deployment`: is the server up?** Every 3 hours it reads `/health`. It fails when the endpoint is down, not `ok`, or its data is older than 48 hours. Timetable horizons are reported, not alarmed, until they are close: from 7 days before a feed's last service date `/health` lists a warning (with `daysLeft` per feed; status still `ok`), and every run shows it as an annotation and in the job summary, which sends no email. A daily run at 07:11 UTC (and a manual run) fails only when a timetable ends within 3 days, so a publisher that is late costs at most one email a day for the last few days. After the last date the first step fails as for any expired timetable.
    - **`Monitor AMB live data`: are AMB live arrivals flowing?** Five times a day (06:41 to 18:41 UTC, every 3 hours) it runs `scripts/amb-live-check.ts`. The script calls `stop_board` on `https://<host>/mcp`, the MCP endpoint next to `/health`, the way a client does. It reads the answer's own provenance and checks two signals:
      1. **Feed:** the `amb-trip-updates` feed is `live` and at most 180 s old. 180 s is the server's own limit for that feed (`staleAfterSeconds`), past which answers stop calling AMB data live. AMB publishes every 30 s and the server caches it for 30 s, so a normal answer is 30 to 90 s old.
      2. **Live rows:** at least one live AMB departure in the next 60 minutes at one of three hubs: Hospital de Bellvitge (`AMB_001789`), Badalona Pompeu Fabra (`AMB_100800`) and Plaça de la Vila, Santa Coloma (`AMB_001101`). Each has at least 10 scheduled AMB departures an hour between 07:00 and 21:00, Sundays and holidays included.
@@ -88,13 +88,41 @@ Production does not set it yet. Enable it for the Preview environment first, the
 maintainer's approval. The deploy hook, monitor and firewall rule stay as they are: one of each covers every region,
 and `/health` keeps `region` as the default region and lists each region under `regions`.
 
+### Start-up time and memory with two regions
+
+Measured on a Vercel preview serving `catalonia,madrid` (cdg1, 19 December 2026, commit bff9d19, 40 tool calls in
+two passes about 4.6 s apart). The function's own log line (`http call`, `ms`, `cpuMs`, `rssMb`) is the source; the
+same day's Production calls (Catalonia only) are the comparison.
+
+| | Two regions (preview) | Catalonia only (Production) |
+|---|---|---|
+| New instance ready (stores open, no data read yet) | 332 ms, 164 MB | not measured |
+| First `plan_journey` on a new instance | 2.8 s (1.56 s CPU) | not measured |
+| Later Madrid `plan_journey` | 0.37–0.66 s (0.36–0.65 s CPU); one at 1.7 s | n/a |
+| Catalonia `plan_journey` | 1.7–1.9 s (1.48–1.52 s CPU) | 1.9–2.0 s (1.59–1.66 s CPU) |
+| First `stop_board` for a region on an instance | 0.16–0.91 s (64–611 ms CPU) | 1.0 s (0.77 s CPU) |
+| Later `stop_board` | 4–18 ms | not measured |
+| Memory in use (RSS) | 392–645 MB; Madrid alone 426–545 MB | 318–415 MB |
+
+- **A region's data is read on its first use, not at start-up.** Each new instance pays it once per region: about
+  2 s more for the first journey plan and up to 0.9 s for the first board. Vercel ran at least two instances during
+  this sequential test, and each paid its own first calls.
+- **Memory grows with use and stays well under the limit.** Two regions peaked at 645 MB against 415 MB for Catalonia
+  alone. Instances run with 2 GB, so the margin is about 3×. Provisioned memory is billed on the 2 GB instance size,
+  so two regions do not change that line of the bill; CPU per call is the cost that matters.
+- **The wall time a client sees is not tool time.** From one laptop, calls took 0.1–6.2 s end to end while the function
+  logged 4–18 ms for boards; Production showed 1.0–4.2 s for calls of 10 ms–2.0 s. The difference is outside the function
+  (network, TLS, the client's MCP handshake and, on previews, Deployment Protection). It was not broken down further.
+- **Nothing here is tuned.** Reading both regions at start-up would remove the first-call delay but bill that CPU on
+  every new instance, including instances that only ever serve one region. Decide with traffic data.
+
 ## Limits and cost (Hobby plan)
 
 | | Hobby includes (per month) | Vialo's use |
 |---|---|---|
 | Active CPU | 4 CPU-hours | The binding limit. Billed Active CPU per call, measured on a Vercel preview (cdg1, December 2026, 8 calls per tool, on a new and on a warm instance): `plan_journey` 0.8–1.1 s on average (up to 1.4 s); `check_journey_disruptions` 0.03–0.3 s on average (up to 1.2 s); `lines_at_stop` 0.03–0.14 s (up to 0.9 s at a large station on a new instance); `stop_board`, `nearby`, `resolve_stop`, `fare_quote` 25–60 ms; `coverage_report`, `service_alerts`, `recommend_fare_title` 10–16 ms; `initialize` plus `tools/list` about 40 ms. A new instance's first request was billed 50 ms. That is about 13,000 journey plans a month, or about 11,000 mixed conversations. Vercel ran about 2.5× slower per call than a recent laptop, so do not size from local measurements. |
 | Invocations | 1,000,000 | Each tool call costs 1–4 HTTP requests (initialize, list, call). |
-| Provisioned memory | 360 GB-hours | Instances run with 2 GB; measured peak use was 384 MB. |
+| Provisioned memory | 360 GB-hours | Instances run with 2 GB; measured peak use was 415 MB for Catalonia alone and 645 MB with two regions. |
 | Fast Origin Transfer | 10 GB | Answers are a few KB each. |
 | Builds | No byte limit; 45 min per build | About 2–4 minutes a day. |
 

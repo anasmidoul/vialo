@@ -250,6 +250,11 @@ export interface OperatorConfig {
   purchaseChannel: { label: string; url: string } | null;
   /** Statement shown when the operator has no live data at all. */
   noRealtimeReason: string | null;
+  /**
+   * (optional) A rail operator whose timetable also has bus routes (route_type 3, e.g. Renfe's C9 replacement bus):
+   * board rows of those routes say "(bus)" after the line. Absent = rows show the line only.
+   */
+  labelBusRoutes?: boolean;
 }
 
 /** Usage semantics of a fare product — NOT part of GTFS-Fares v2, so it is region configuration. */
@@ -458,6 +463,12 @@ export interface RegionConfig {
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
   /** (optional) Plain-language lines coverage_report adds after the operators (e.g. a network with no valid timetable, data not in this region). */
   coverageNotes?: string[];
+  /**
+   * (optional) plan_journey lists published alerts that name a leg of an alternative while that leg runs
+   * (src/journey/alerts.ts): warnings only. Absent = no alert is fetched when planning (alerts stay in
+   * check_journey_disruptions, stop_board and service_alerts).
+   */
+  alertsInJourneys?: boolean;
   /**
    * Source credits the publishers' terms ask for (see NOTICE). Each tool answer lists the entries
    * whose static feed answered or whose operator's real-time data was fetched. Absent = none.
