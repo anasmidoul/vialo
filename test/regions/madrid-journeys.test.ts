@@ -39,11 +39,11 @@ const emtAlert = T.FeedMessage.encode(
   }),
 ).finish();
 
-function fetchWithEmt(): typeof fetch {
+function fetchWithEmt(emtDown = false): typeof fetch {
   const base = fakeFetch().fetch;
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (url === EMT_ALERTS) return new Response(emtAlert, { status: 200 });
+    if (url === EMT_ALERTS) return emtDown ? new Response("", { status: 503 }) : new Response(emtAlert, { status: 200 });
     return base(input, init);
   }) as typeof fetch;
 }
@@ -53,8 +53,8 @@ type Leg = { mode: string; operatorId?: string; routeId?: string; routeShortName
 type Structured = Record<string, any>;
 type Alt = { itinerary: { legs: Leg[] } };
 let fx: MadridFixture;
-async function client(env: Record<string, string> = {}) {
-  const ctx = new AppContext({ region: madrid, dataDir: fx.dir, now: () => NOW_S * 1000, realtime: { env, fetch: fetchWithEmt() } });
+async function client(env: Record<string, string> = {}, emtDown = false) {
+  const ctx = new AppContext({ region: madrid, dataDir: fx.dir, now: () => NOW_S * 1000, realtime: { env, fetch: fetchWithEmt(emtDown) } });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createServer(ctx).connect(a);
   const c = new Client({ name: "madrid-journeys", version: "0" });
@@ -151,6 +151,12 @@ describe("Madrid journey alerts (T9)", () => {
     // The recorded Renfe snapshot's works notice on C5, active during the C5 leg, is listed too.
     expect((r.s.alerts as Array<{ operatorId: string; matches: string[] }>).find((a) => a.operatorId === "renfe-cercanias-madrid")!.matches).toEqual(["line C5"]);
     expect(r.s.plan.alternatives[0].itinerary.legs.length).toBeGreaterThan(0); // nothing removed
+  });
+
+  it("an alert feed that is down is not called a missing source", async () => {
+    const { text } = await (await client({}, true))("plan_journey", TRIP);
+    expect(text).toMatch(/Alerts could not be checked for [^\n]*crtm-interurbanos[^\n]* \(no live alert source here\)/);
+    expect(text).toContain("Alerts could not be checked for emt-madrid (the alert feed gave no current data).");
   });
 });
 
