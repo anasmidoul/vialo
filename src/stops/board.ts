@@ -481,9 +481,13 @@ export async function boardCore(
     if (p === undefined) {
       const st = store.tripStopTimes(tripId);
       const feedId = store.getTrip(tripId)?.feedId;
+      // The start as a time of day and the other times from it: with the same absolute time here (repeatKey), a run a
+      // timetable lists on two service days (24:35 and 00:35 the next day) is one departure. The start must agree too:
+      // two buses of a loop line can be here at once, one on each call, with the same times after their own start.
+      const t0 = st[0]?.departureSeconds ?? 0;
       p = region.staticFeeds.find((f) => f.id === feedId)?.runsPublishedPerRoute === true
-        ? `run ${feedId} ${st[0]?.stopId}@${st[0]?.departureSeconds}>${st.at(-1)?.stopId}`
-        : st.map((t) => `${t.stopId}@${t.arrivalSeconds}/${t.departureSeconds}`).join(" ");
+        ? `run ${feedId} ${st[0]?.stopId}@${t0 % 86400}>${st.at(-1)?.stopId}`
+        : `${t0 % 86400} ${st.map((t) => `${t.stopId}@${t.arrivalSeconds - t0}/${t.departureSeconds - t0}`).join(" ")}`;
       patterns.set(tripId, p);
     }
     return p;
@@ -491,12 +495,14 @@ export async function boardCore(
   const copyOf = (a: string, b: string) => a !== b && pattern(a) === pattern(b);
   const kept: typeof rows = [];
   const twins = new Map<string, number>();
-  const repeats = new Map<string, number>();
+  // Every kept row per departure key: copies are compared with each, not only with the last one kept.
+  const repeats = new Map<string, number[]>();
   for (const r of rows) {
     const left = gone.get(r.repeatKey);
     if (left !== undefined && copyOf(left, r.tripId)) continue;
-    const j = repeats.get(r.repeatKey);
-    if (j !== undefined && copyOf(kept[j]!.tripId, r.tripId)) {
+    const same = repeats.get(r.repeatKey) ?? [];
+    const j = same.find((x) => copyOf(kept[x]!.tripId, r.tripId));
+    if (j !== undefined) {
       if (rank(r) < rank(kept[j]!)) kept[j] = r;
       continue;
     }
@@ -504,10 +510,10 @@ export async function boardCore(
     const i = twins.get(k);
     if (i === undefined || kept[i]!.stopId === r.stopId) {
       twins.set(k, kept.length);
-      repeats.set(r.repeatKey, kept.length);
+      repeats.set(r.repeatKey, [...same, kept.length]);
       kept.push(r);
     } else {
-      repeats.set(r.repeatKey, i);
+      repeats.set(r.repeatKey, [...same, i]);
       if (rank(r) < rank(kept[i]!)) kept[i] = r;
     }
   }
@@ -644,7 +650,8 @@ export function boardSummary(
   const items: Item[] = [];
   for (const r of core.rows) {
     if (r.reasonCode === "live-listed-separately") continue; // its stop-level live prediction is listed instead
-    const line = `${lineName(tag(r.operatorId, r.routeId), r.routeShortName ?? r.routeId)}${r.destination ? ` → ${r.destination}` : ""}`.trim();
+    const bus = r.mode === "bus" && deps.region.operators.some((o) => o.id === r.operatorId && o.labelBusRoutes) ? P.busRoute : "";
+    const line = `${lineName(tag(r.operatorId, r.routeId), r.routeShortName ?? r.routeId)}${bus}${r.destination ? ` → ${r.destination}` : ""}`.trim();
     // The place asked for, with the time there; just the time when it is the destination itself.
     const via = r.via ? (r.via.name === r.destination ? P.there(r.via.scheduledLocal) : P.via(r.via.name, r.via.scheduledLocal)) : "";
     const canceled = r.status === "canceled" || r.status === "canceled-at-this-stop";
@@ -748,7 +755,10 @@ export function boardSummary(
   const head: string[] = [];
   const asked = opts.filter?.line?.trim();
   const takesLine = asked ? lineFilterOf(deps.store, asked) : null;
-  if (shown.length === 0 && !(opts.noTimetableOperators?.length && core.routes.size === 0)) {
+  if (shown.length === 0 && core.routes.size === 0 && opts.walkTo?.length && !opts.noTimetableOperators?.length) {
+    // Not "no departure": this id has no line at all, and the departures are under the stops listed above.
+    head.push(P.noOwnLines);
+  } else if (shown.length === 0 && !(opts.noTimetableOperators?.length && core.routes.size === 0)) {
     const f = opts.filter ?? {};
     const linesHere = (): string => {
       const by = new Map<string, Set<string>>();

@@ -44,6 +44,10 @@ export interface BoardPhrases {
   lineWithoutTrips: (line: string) => string;
   /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
   walkTo: (list: string) => string;
+  /** After a rail operator's bus line (operators with labelBusRoutes). */
+  busRoute: string;
+  /** A station id with no line of its own whose board points to stops nearby (Madrid: Metro Ligero stations not linked to their platforms). */
+  noOwnLines: string;
   canceledLater: (list: string) => string;
   notLive: (list: string) => string;
   liveFeed: (list: string) => string;
@@ -106,6 +110,8 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   callExcluded: (line) => `Line ${line}: the published time or position of this stop does not fit the rest of the run, so journeys are not planned from or to it here; the time shown is as published.`,
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).`,
   walkTo: (list) => `Departures from stops a short walk away: ${list}.`,
+  busRoute: " (bus)",
+  noOwnLines: "No timetabled line is listed under this id itself: ask for one of the stops above.",
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
   notLive: (list) => `Not live: ${list}.`,
   liveFeed: (list) => `Live feed: ${list}.`,
@@ -208,6 +214,8 @@ const SPANISH: BoardPhrases = {
   callExcluded: (line) => `Línea ${line}: la hora o la ubicación publicada de esta parada no encaja con el resto del recorrido, así que no se planifican viajes desde ni hasta ella aquí; la hora mostrada es la publicada.`,
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que no se pueden mostrar sus salidas (solo información de la estación y sus accesos).`,
   walkTo: (list) => `Salidas desde paradas a poca distancia a pie: ${list}.`,
+  busRoute: " (autobús)",
+  noOwnLines: "Ninguna línea con horario figura bajo este identificador: consulte una de las paradas de arriba.",
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
   notLive: (list) => `Sin tiempo real: ${list}.`,
   liveFeed: (list) => `Datos en tiempo real: ${list}.`,
@@ -300,6 +308,8 @@ const CATALAN: BoardPhrases = {
   callExcluded: (line) => `Línia ${line}: l'hora o la ubicació publicada d'aquesta parada no correspon a la resta del recorregut, així que no es planifiquen viatges des d'ella ni fins a ella aquí; l'hora mostrada és la publicada.`,
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que no es poden mostrar les seves sortides (només informació de l'estació i els seus accessos).`,
   walkTo: (list) => `Sortides des de parades a poca distància a peu: ${list}.`,
+  busRoute: " (autobús)",
+  noOwnLines: "Sota aquest identificador no hi ha cap línia programada: consulteu una de les parades de dalt.",
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,
   notLive: (list) => `Sense temps real: ${list}.`,
   liveFeed: (list) => `Dades en temps real: ${list}.`,
