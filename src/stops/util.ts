@@ -21,6 +21,37 @@ export function entranceOperator(region: RegionConfig, store: StaticStore, stati
   return e ? operatorOf(region, e.stopId, store) : null;
 }
 
+/**
+ * A board line filter's match: the line itself, and for a name ending in a digit its lettered variants (C4: C4a,
+ * C4b; R2: R2N, R2S). Never another number: 24 is not N24 or 240.
+ */
+export function lineMatches(want: string, shortName: string | null): boolean {
+  const w = want.trim().toUpperCase();
+  const s = (shortName ?? "").trim().toUpperCase();
+  return s === w || (/\d$/.test(w) && s.startsWith(w) && /^[A-Z]+$/.test(s.slice(w.length)));
+}
+
+/**
+ * The routes a board line filter takes: the line itself, and its lettered variants (lineMatches) of an agency that runs
+ * the line or runs it only as two or more variants (TMB's metro L9 is L9N and L9S, while another company has an L9), so
+ * another company's lone "L4E" is not taken for "L4". When no route anywhere has the asked name (Madrid has C8a and
+ * C8b, no C8), every variant is taken.
+ */
+export function lineFilterOf(store: Pick<StaticStore, "routesByNameStart">, want: string): (r: Pick<RouteRow, "shortName" | "agencyId"> | undefined) => boolean {
+  const w = want.trim().toUpperCase();
+  const nameOf = (r: Pick<RouteRow, "shortName">) => (r.shortName ?? "").trim().toUpperCase();
+  const names = new Map<string, Set<string>>();
+  for (const r of store.routesByNameStart?.(w) ?? []) {
+    if (lineMatches(w, r.shortName)) names.set(r.agencyId, (names.get(r.agencyId) ?? new Set()).add(nameOf(r)));
+  }
+  const named = [...names.values()].some((n) => n.has(w));
+  return (r) => {
+    if (!r || !lineMatches(w, r.shortName)) return false;
+    const own = names.get(r.agencyId);
+    return nameOf(r) === w || !named || (own !== undefined && (own.has(w) || own.size > 1));
+  };
+}
+
 /** GTFS route_type (basic + extended) → mode. */
 export function modeOf(routeType: number): TransitMode {
   const basic: Record<number, TransitMode> = {

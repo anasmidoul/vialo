@@ -71,12 +71,12 @@ export function registerStopTools(server: McpServer, ctx: ToolContext): void {
         "pass language to get the summary in English (LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA), Spanish or Catalan (EN TEMPS REAL, ESTIMACIÓ EN DIRECTE, SEGONS HORARI, SENSE DADES EN TEMPS REAL). " +
         "Alerts are quoted briefly (long ones shortened, marked so); their full text is in structuredContent alerts. " +
         "When the rider asks for the next one in real time / live, pass prefer \"live\": the next live prediction leads and earlier timetable-only departures are named after it. " +
-        "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one exact line, `towards` keeps trips that stop later at a place.",
+        "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one line (and its lettered variants), `towards` keeps trips that stop later at a place.",
       inputSchema: {
         stop_id: z.string().min(1).max(200),
         window_minutes: z.number().int().min(5).max(240).optional(),
         limit: z.number().int().min(1).max(50).optional().describe("Departures to return (each operator here keeps at least its next one); the summary shows 3 unless set"),
-        line: z.string().min(1).max(20).optional().describe("Only this line, matched exactly (24 is not N24)"),
+        line: z.string().min(1).max(20).optional().describe("Only this line and its lettered variants (C4 also matches C4a, C4b); never another number (24 is not N24 or 240)"),
         towards: z.string().min(1).max(120).optional().describe("Only trips that stop later at this place: a stop id, or part of a stop name (e.g. 'Cornellà')"),
         prefer: z
           .enum(["next", "live"])

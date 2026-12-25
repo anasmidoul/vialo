@@ -141,6 +141,7 @@ export class SqliteStore implements StaticStore {
   private fareCache: FareTables | null = null;
   private rangeCache: FeedServiceRange[] | null = null;
   private routesByShortNameStmt: Database.Statement | undefined;
+  private routesByNameStartStmt: Database.Statement | undefined;
   private routeEnds: Array<{ routeId: string; shortName: string | null; lastServiceDate: string }> | null = null;
   private readonly prefixRangeCache = new Map<string, { firstServiceDate: string | null; lastServiceDate: string | null } | null>();
   /** Largest window seen so far: initial column capacity for the next one (avoids regrowth). */
@@ -302,6 +303,12 @@ export class SqliteStore implements StaticStore {
   routesByShortName(shortName: string): RouteRow[] {
     this.routesByShortNameStmt ??= this.db.prepare(`${ROUTE_SELECT} WHERE r.short_name = ? ORDER BY r.route_id`);
     return (this.routesByShortNameStmt.all(shortName) as RouteDbRow[]).map(toRoute);
+  }
+
+  /** Once per board with a line filter: scans the small routes table. */
+  routesByNameStart(start: string): RouteRow[] {
+    this.routesByNameStartStmt ??= this.db.prepare(`${ROUTE_SELECT} WHERE upper(substr(trim(r.short_name), 1, length(@start))) = upper(@start) ORDER BY r.route_id`);
+    return (this.routesByNameStartStmt.all({ start }) as RouteDbRow[]).map(toRoute);
   }
 
   routesServingStops(stopIds: string[]): RouteRow[] {

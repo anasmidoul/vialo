@@ -29,6 +29,8 @@ export interface BoardPhrases {
   noLive: (line: string | undefined, window: number) => string;
   noDeparture: (line: string | undefined, towards: string | undefined, window: number, timetableNote: boolean) => string;
   lineNotHere: (line: string, linesHere: string) => string;
+  /** A line filter that also lists the line's lettered variants (C4 → C4a, C4b). */
+  lineVariants: (line: string, variants: string) => string;
   noLinesInTimetable: string;
   /** A station listed for its access data only: the operator has no usable timetable here. */
   noTimetable: (operators: string) => string;
@@ -99,6 +101,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   noDeparture: (line, towards, w, note) =>
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
+  lineVariants: (line, v) => `Line ${line} includes its variants here: ${v}.`,
   noLinesInTimetable: "none in the timetable",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Lines" : "Line"} ${lines.join(", ")}: the published timetable has no ${weekdayRanges(days, EN_DAYS, (a, b) => `${a}–${b}`)} service after ${last}, while other days continue. This is a gap in the published data, not evidence that there is no service.`,
@@ -209,6 +212,7 @@ const SPANISH: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
+  lineVariants: (line, v) => `La línea ${line} incluye aquí sus variantes: ${v}.`,
   noLinesInTimetable: "ninguna en el horario",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Líneas" : "Línea"} ${lines.join(", ")}: el horario publicado no tiene servicio ${days.length > 1 ? "los días" : "el"} ${weekdayRanges(days, ES_DAYS, (a, b) => `de ${a} a ${b}`)} después del ${last}, aunque los demás días sigue. Es un hueco en los datos publicados, no prueba de que no haya servicio.`,
@@ -309,6 +313,7 @@ const CATALAN: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
+  lineVariants: (line, v) => `La línia ${line} inclou aquí les seves variants: ${v}.`,
   noLinesInTimetable: "cap a l'horari",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Línies" : "Línia"} ${lines.join(", ")}: l'horari publicat no té servei ${days.length > 1 ? "els dies" : "el"} ${weekdayRanges(days, CA_DAYS, (a, b) => `de ${a} a ${b}`)} després del ${last}, tot i que la resta de dies continua. És un buit en les dades publicades, no prova que no hi hagi servei.`,
