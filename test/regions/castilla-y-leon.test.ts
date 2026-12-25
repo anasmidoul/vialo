@@ -193,6 +193,12 @@ describe("Castilla y León answers (fixture)", () => {
     for (const l of legs) expect(l.realtime).toMatchObject({ status: "scheduled-only" });
   });
 
+  it("finds a regional bus that arrives more than three hours after the time asked", async () => {
+    const r = await call("plan_journey", { from_stop_id: "ALV_Aldea Inventada", to_stop_id: "ALV_Zamora", date: "2027-01-11", time: "06:00" });
+    const legs = r.s.plan!.alternatives[0]!.itinerary.legs.filter((l) => l.mode === "transit");
+    expect(legs.map((l) => l.routeShortName)).toEqual(["ALDEA-ZAMORA"]);
+  });
+
   it("no fares: says so instead of a price", async () => {
     const r = await call("fare_quote", { from_stop_id: "SAL_901", to_stop_id: "SAL_907" });
     expect(r.text).toMatch(/no fare data/i);

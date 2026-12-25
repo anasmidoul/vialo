@@ -341,7 +341,9 @@ export const castillaYLeon: RegionConfig = {
     minTransferSeconds: 120,
     accessRadiusM: 800,
     maxTransfers: 4,
-    searchWindowSeconds: 3 * 3600,
+    // The whole journey must fit. Regional lines run a few times a day and take up to 3 h: with Madrid's 3 h window,
+    // the 09:44 Cistierna–León train was not found from 08:00.
+    searchWindowSeconds: 12 * 3600,
   },
 
   // Wording from NOTICE (entries 9 and 10).

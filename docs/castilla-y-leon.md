@@ -15,7 +15,7 @@ the national network (`feat/spain`), not here. It is not on the public endpoint.
 | Autocares Viagón (Salamanca province: Béjar, La Alberca, Ciudad Rodrigo, Vitigudino) | Official GTFS | None | **2026-12-31** |
 | Autos Álvarez (Calabor–Zamora, Sanabria) | Official GTFS | None | **2026-12-31** |
 | Ancebus (Villarino–Salamanca, Villar de Ciervo–Ciudad Rodrigo) | Official GTFS | None | **2026-12-31** |
-| Cercanías León (Renfe, former FEVE: León–Cistierna–Guardo and the León shuttle bus) | Official GTFS | **Yes**, with limits (below) | see Renfe's file |
+| Cercanías León (Renfe, former FEVE: León–Cistierna–Guardo and the León shuttle bus) | Official GTFS | **Yes**, with limits (below) | 2027-01-21 |
 
 No network has fares: no source publishes them, and none is guessed. After a timetable ends, answers say that it has ended and
 that this is not evidence of no service (checked with real data and the clock set to 2027-01-11).
@@ -122,6 +122,8 @@ these aliases need the city ("Plaza Mayor, Salamanca", "hospital de Ávila"). Wi
 
 ## Known limitations
 
+- **Journeys are searched over 12 hours** (3 in Madrid), because regional lines run a few times a day. A journey that ends later than
+  12 hours after the time asked is not found.
 - **A city in a query does not filter the stops.** The right city comes first, but "hospital, Salamanca" also lists Paseo San
   Vicente in Valladolid and San Vicente in Ávila. `operator_id` narrows it. A bare stop number that two cities use ("222") asks which one.
 - **An alias names one street.** Vialo asks which stop, but it cannot put the nearest one first or join two streets:
