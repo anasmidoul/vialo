@@ -71,7 +71,7 @@ export function registerStopTools(server: McpServer, ctx: ToolContext): void {
         "pass language to get the summary in English (LIVE, LIVE ESTIMATE, SCHEDULED, NO LIVE DATA), Spanish or Catalan (EN TEMPS REAL, ESTIMACIÓ EN DIRECTE, SEGONS HORARI, SENSE DADES EN TEMPS REAL). " +
         "Alerts are quoted briefly (long ones shortened, marked so); their full text is in structuredContent alerts. " +
         "When the rider asks for the next one in real time / live, pass prefer \"live\": the next live prediction leads and earlier timetable-only departures are named after it. " +
-        "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one exact line, `towards` keeps trips that stop later at a place.",
+        "Every row's detail (status, reason, delay, feed age) is in structuredContent, or in the text with detail \"full\"; `line` filters one line (and its lettered variants), `towards` keeps trips that stop later at a place.",
       inputSchema: {
         stop_id: z.string().min(1).max(200),
         window_minutes: z.number().int().min(5).max(240).optional(),
