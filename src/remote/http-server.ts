@@ -372,12 +372,12 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
   };
 }
 
-/** Process CPU time since `c0`, in ms: the call's own cost when calls do not overlap, an upper bound when they do. */
-/** Resident memory of this process after the call (MB): the only memory figure a Hobby plan can read (its logs). */
-function rssMb(): number {
-  return Math.round(process.memoryUsage.rss() / 1_048_576);
+/** Resident memory of the process, in MB (the instance's real memory use, e.g. with several regions' stores open). */
+export function rssMb(): number {
+  return Math.round(process.memoryUsage.rss() / 1048576);
 }
 
+/** Process CPU time since `c0`, in ms: the call's own cost when calls do not overlap, an upper bound when they do. */
 function cpuMsSince(c0: NodeJS.CpuUsage): number {
   const d = process.cpuUsage(c0);
   return Math.round((d.user + d.system) / 1000);
