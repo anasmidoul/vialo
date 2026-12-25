@@ -476,12 +476,13 @@ export async function boardCore(
     if (p === undefined) {
       const st = store.tripStopTimes(tripId);
       const feedId = store.getTrip(tripId)?.feedId;
-      // Times relative to the trip's start (and its start as a time of day): with the same absolute time here
-      // (repeatKey), a run a timetable lists on two service days (24:35 and 00:35 the next day) is one departure.
+      // The start as a time of day and the other times from it: with the same absolute time here (repeatKey), a run a
+      // timetable lists on two service days (24:35 and 00:35 the next day) is one departure. The start must agree too:
+      // two buses of a loop line can be here at once, one on each call, with the same times after their own start.
       const t0 = st[0]?.departureSeconds ?? 0;
       p = region.staticFeeds.find((f) => f.id === feedId)?.runsPublishedPerRoute === true
         ? `run ${feedId} ${st[0]?.stopId}@${t0 % 86400}>${st.at(-1)?.stopId}`
-        : st.map((t) => `${t.stopId}@${t.arrivalSeconds - t0}/${t.departureSeconds - t0}`).join(" ");
+        : `${t0 % 86400} ${st.map((t) => `${t.stopId}@${t.arrivalSeconds - t0}/${t.departureSeconds - t0}`).join(" ")}`;
       patterns.set(tripId, p);
     }
     return p;

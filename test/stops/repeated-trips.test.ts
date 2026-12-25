@@ -44,6 +44,10 @@ const OTHER_START = "5144V25464R2F";
 // variant of it two minutes later at its last stop (a copy of no other trip).
 const DAY_BEFORE = "5144V25464R2Y";
 const DAY_BEFORE_VARIANT = "5144V25464R2Z";
+// Two trains of a loop that calls at ROD_71802 twice, 30 min apart, and runs every 30 min: at 22:05 one is on its
+// first call and the other on its second. Same stops and same times after their own start, but two trains.
+const LOOP = "5144V25464R2L";
+const LOOP_EARLIER = "5144V25464R2M";
 
 /** One exact stop update at ROD_71802 (scheduled 22:05) for each named trip. */
 function feed(trips: Array<{ trip: string; delay: number }>, header: number): Uint8Array {
@@ -82,6 +86,15 @@ beforeAll(async () => {
     times.map((l, i) => shift(l, DAY_BEFORE_VARIANT, i === times.length - 1 ? 120 : 0)).join("\n") + "\n");
   appendFileSync(join(src, "stop_times.txt"), times.map((l) => l.replace(ORIGINAL, COPY)).join("\n") + "\n" + times.slice(0, 6).map((l) => l.replace(ORIGINAL, SHORT)).join("\n") + "\n" +
     times.map((l, i) => (i === times.length - 1 ? l.replace(/,(\d\d):(\d\d):00,(\d\d):(\d\d):00,/, (_m, h, m) => `,${h}:${String(+m + 1).padStart(2, "0")}:00,${h}:${String(+m + 1).padStart(2, "0")}:00,`) : l).replace(ORIGINAL, VARIANT)).join("\n") + "\n");
+  const [turn, here] = [times[0]!, times[at71802]!].map((l) => l.split(",")[3]!) as [string, string];
+  const loop = (trip: string, start: number) => [[here, 0], [turn, 10], [here, 30], [turn, 40]].map(([stop, min], i) => {
+    const m = start + (min as number);
+    const t = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:00`;
+    const f = times[0]!.split(",");
+    return [trip, t, t, stop, String(i + 1), ...f.slice(5)].join(",");
+  }).join("\n") + "\n";
+  appendFileSync(join(src, "trips.txt"), [LOOP, LOOP_EARLIER].map((t) => `51T0095R2,5144V,${t},,1,5144V25464,51_R2\n`).join(""));
+  appendFileSync(join(src, "stop_times.txt"), loop(LOOP, 22 * 60 + 5) + loop(LOOP_EARLIER, 21 * 60 + 35));
   const dir = mkdtempSync(join(tmpdir(), "repeated-trips-store-"));
   await ingestRegion({
     region: { ...catalonia, staticFeeds: catalonia.staticFeeds.filter((f) => f.id === "renfe-cercanias") },
@@ -146,6 +159,13 @@ describe("repeated timetable copies of one trip are one board row", () => {
     const short = rows.filter((r) => r.tripId.endsWith(SHORT));
     expect(short).toHaveLength(1);
     expect(short[0]!.destination).not.toBe(copies(rows)[0]!.destination);
+  });
+});
+
+describe("a loop line that calls at the stop twice", () => {
+  it("two trains there at the same minute, one on each call, are two rows", async () => {
+    const { rows } = await rowsAt2205([{ trip: "5144V28558R2", delay: 0 }]);
+    expect(rows.filter((r) => [LOOP, LOOP_EARLIER].some((t) => r.tripId.endsWith(t)))).toHaveLength(2);
   });
 });
 
