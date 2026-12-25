@@ -122,7 +122,7 @@ same day's Production calls (Catalonia only) are the comparison.
 |---|---|---|
 | Active CPU | 4 CPU-hours | The binding limit. Billed Active CPU per call, measured on a Vercel preview (cdg1, December 2026, 8 calls per tool, on a new and on a warm instance): `plan_journey` 0.8–1.1 s on average (up to 1.4 s); `check_journey_disruptions` 0.03–0.3 s on average (up to 1.2 s); `lines_at_stop` 0.03–0.14 s (up to 0.9 s at a large station on a new instance); `stop_board`, `nearby`, `resolve_stop`, `fare_quote` 25–60 ms; `coverage_report`, `service_alerts`, `recommend_fare_title` 10–16 ms; `initialize` plus `tools/list` about 40 ms. A new instance's first request was billed 50 ms. That is about 13,000 journey plans a month, or about 11,000 mixed conversations. Vercel ran about 2.5× slower per call than a recent laptop, so do not size from local measurements. |
 | Invocations | 1,000,000 | Each tool call costs 1–4 HTTP requests (initialize, list, call). |
-| Provisioned memory | 360 GB-hours | Instances run with 2 GB; measured peak use was 384 MB for Catalonia alone and 645 MB with two regions. |
+| Provisioned memory | 360 GB-hours | Instances run with 2 GB; measured peak use was 415 MB for Catalonia alone and 645 MB with two regions. |
 | Fast Origin Transfer | 10 GB | Answers are a few KB each. |
 | Builds | No byte limit; 45 min per build | About 2–4 minutes a day. |
 
