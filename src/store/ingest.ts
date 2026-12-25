@@ -1473,6 +1473,28 @@ function computeStoreVersion(
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);
 }
 
+export type RouteServiceEnd = { routeId: string; shortName: string | null; lastServiceDate: string };
+
+/** Last service date of every route (YYYYMMDD), from its trips' calendars: one scan of trips. */
+export function routeServiceEnds(db: Database.Database): RouteServiceEnd[] {
+  return (
+    db
+      .prepare(
+        `WITH rs AS (SELECT DISTINCT route_idx, service_idx FROM trips),
+              se AS (SELECT service_idx, max(d) AS last FROM (
+                       SELECT service_idx, end_date AS d FROM calendar
+                       UNION ALL SELECT service_idx, date FROM calendar_dates WHERE exception_type = 1)
+                     GROUP BY service_idx)
+         SELECT r.route_id AS routeId, r.short_name AS shortName, max(se.last) AS last
+         FROM rs JOIN se ON se.service_idx = rs.service_idx JOIN routes r ON r.route_idx = rs.route_idx
+         GROUP BY rs.route_idx`,
+      )
+      .all() as Array<{ routeId: string; shortName: string | null; last: number | null }>
+  )
+    .filter((r) => r.last !== null)
+    .map((r) => ({ routeId: r.routeId, shortName: r.shortName, lastServiceDate: String(r.last) }));
+}
+
 /**
  * Resolve, stream and build a region's store; then atomically switch current.json to it. Holds the
  * region's ingest lock throughout: a second ingest of the same data dir fails with IngestBusyError.
@@ -1631,6 +1653,8 @@ async function ingestUnlocked(opts: IngestOptions): Promise<IngestResult> {
       const insMeta = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
       insMeta.run("store", JSON.stringify(meta));
       for (const r of reports) insMeta.run(`feed:${r.feedId}`, JSON.stringify(r));
+      // Read by the expired-timetable notes of every answer: computed here so a new server instance skips the trips scan.
+      insMeta.run("route-service-ends", JSON.stringify(routeServiceEnds(db)));
       log("ANALYZE");
       db.exec("ANALYZE");
       db.pragma("journal_mode = DELETE");
