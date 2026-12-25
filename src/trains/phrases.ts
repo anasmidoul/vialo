@@ -47,6 +47,8 @@ export interface TrainPhrases {
   alsoRunsAs: (names: string) => string;
   /** Said of the other number when this one is cancelled and that feed does not report it cancelled. */
   notCancelledThere: string;
+  /** In a list: the train's timetable times come from the previous daily file (TrainView.timetableFromPreviousFile). */
+  olderTimetable: string;
   notes: Record<TrainNoteCode, (n: number) => string>;
 }
 
@@ -79,6 +81,7 @@ const EN: Omit<TrainPhrases, "label"> = {
   sources: "Sources",
   alsoRunsAs: (s) => `also runs as ${s}`,
   notCancelledThere: "not reported cancelled in that feed",
+  olderTimetable: "timetable from the previous daily file, may have changed",
   notes: {
     "position-old": (n) => `The last reported position is ${n} s old: not a current position.`,
     "position-after-arrival": () => "A position is still reported after the scheduled arrival: not a current position.",
@@ -94,6 +97,7 @@ const EN: Omit<TrainPhrases, "label"> = {
     "position-behind": () => "The reported position is behind where the live delay places the train: not used as the current position.",
     "delay-conflict": (n) => `The feed's delay contradicts the train's reported position (a stop it should have left ${n} min ago): delay unknown; if the position is right, at least ${n} min late.`,
     "cancel-conflict": () => "The live feeds for this train disagree: one reports it cancelled, the other running. Whether it runs is unclear: times are scheduled, not known to be on time.",
+    "older-timetable": () => "Timetable times from the previous daily file: they may have changed.",
   },
 };
 
@@ -124,6 +128,7 @@ const ES: Omit<TrainPhrases, "label"> = {
   sources: "Fuentes",
   alsoRunsAs: (s) => `también circula como ${s}`,
   notCancelledThere: "sin cancelación en esos datos",
+  olderTimetable: "horario del archivo diario anterior, puede haber cambiado",
   notes: {
     "position-old": (n) => `La última posición comunicada tiene ${n} s: no es la posición actual.`,
     "position-after-arrival": () => "Se sigue comunicando una posición después de la llegada prevista: no es la posición actual.",
@@ -139,6 +144,7 @@ const ES: Omit<TrainPhrases, "label"> = {
     "position-behind": () => "La posición comunicada va por detrás de donde el retraso en vivo sitúa el tren: no se usa como posición actual.",
     "delay-conflict": (n) => `El retraso del feed no cuadra con la posición comunicada (una estación que debería haber dejado hace ${n} min): retraso desconocido; si la posición es correcta, al menos ${n} min de retraso.`,
     "cancel-conflict": () => "Los datos en tiempo real de este tren no coinciden: unos lo dan por cancelado y otros en circulación. No se sabe si circula: horario previsto, sin confirmar que vaya en hora.",
+    "older-timetable": () => "Horario del archivo diario anterior: puede haber cambiado.",
   },
 };
 
@@ -169,6 +175,7 @@ const CA: Omit<TrainPhrases, "label"> = {
   sources: "Fonts",
   alsoRunsAs: (s) => `també circula com ${s}`,
   notCancelledThere: "sense cancel·lació en aquelles dades",
+  olderTimetable: "horari del fitxer diari anterior, pot haver canviat",
   notes: {
     "position-old": (n) => `L'última posició comunicada té ${n} s: no és la posició actual.`,
     "position-after-arrival": () => "Encara es comunica una posició després de l'arribada prevista: no és la posició actual.",
@@ -184,6 +191,7 @@ const CA: Omit<TrainPhrases, "label"> = {
     "position-behind": () => "La posició comunicada va per darrere d'on el retard en directe situa el tren: no s'utilitza com a posició actual.",
     "delay-conflict": (n) => `El retard del feed contradiu la posició comunicada (una estació que hauria d'haver deixat fa ${n} min): retard desconegut; si la posició és correcta, almenys ${n} min de retard.`,
     "cancel-conflict": () => "Les dades en temps real d'aquest tren no coincideixen: unes el donen per cancel·lat i les altres en circulació. No se sap si circula: horari previst, sense confirmar que vagi a l'hora.",
+    "older-timetable": () => "Horari del fitxer diari anterior: pot haver canviat.",
   },
 };
 

@@ -246,6 +246,7 @@ export function compareItineraries(
     const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
     const nominal = rides.filter((l) => l.nominalTime && l.realtimeDepartureSeconds === null).length;
     const onRequest = rides.filter((l) => l.onRequest).length;
+    const older = rides.filter((l) => l.timetableFromPreviousFile).length;
     const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
     const via = rides.length ? rides.map((l) => legLabel?.(l) ?? l.routeShortName ?? l.routeId).join(" → ") : "walk";
     const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
@@ -274,6 +275,7 @@ export function compareItineraries(
         (interpolated ? `, ${interpolated} leg${interpolated === 1 ? "" : "s"} with estimated timetable times (interpolated, not published)` : "") +
         (nominal ? `, ${nominal} leg${nominal === 1 ? "" : "s"} with approximate times (service runs by frequency)` : "") +
         (onRequest ? `, ${onRequest} leg${onRequest === 1 ? "" : "s"} stopping only on request` : "") +
+        (older ? `, ${older} leg${older === 1 ? "" : "s"} with timetable times from the previous daily file (may have changed)` : "") +
         (experimental ? ", cross-operator (experimental)" : ""),
     };
   });
@@ -352,6 +354,8 @@ export function compareItineraries(
     }),
   );
   if (asks.length) lines.push(`Stops on request only: ${asks.join("; ")}.`);
+  const older = bestRides.filter((l) => l.timetableFromPreviousFile).map((l) => legLabel?.(l) ?? l.routeShortName ?? l.routeId);
+  if (older.length) lines.push(`Timetable times from the previous daily timetable file (the live feed matched the train by number), may have changed: ${older.join(", ")}.`);
   if (best.experimental) lines.push("This journey combines several operators: cross-operator stitching is experimental.");
   if (eligibilityNote) lines.push(eligibilityNote);
   return { alternatives: order, recommended: 0, referenceTitle, explanation: lines.join(" "), recommendationReason: reason, eligibilityNote };

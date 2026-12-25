@@ -204,6 +204,11 @@ export interface BoardRow {
    * (pickup_type 1, set-down only) are never listed.
    */
   boardingOnRequest?: "phone-agency" | "tell-driver";
+  /**
+   * (additive) Only when true: the live feed matched this train by number to a trip of the previous daily timetable
+   * file (Renfe AV/LD renames trip ids daily; the store is one file behind): its timetable times may have changed.
+   */
+  timetableFromPreviousFile?: true;
   /** (additive) Only with a `towards` filter: the later stop of this trip that matched it, with its scheduled time. */
   via?: { stopId: string; name: string; scheduledLocal: string };
 }

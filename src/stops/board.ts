@@ -8,7 +8,7 @@ import { addDays, serviceDayStartEpoch, serviceTimeToEpoch, toLocal } from "../c
 import type { RealtimeProvenance } from "../core/types.js";
 import { delayDetail } from "../journey/connections.js";
 import { REALTIME_LOOKBACK_SECONDS } from "../journey/csa.js";
-import { delayDoubtOf, noLiveSource, tripUpdateTooOld, type DelayDoubt } from "../realtime/overlay.js";
+import { delayDoubtOf, noLiveSource, olderTimetableOf, tripUpdateTooOld, type DelayDoubt } from "../realtime/overlay.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
 import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
@@ -500,6 +500,7 @@ export async function boardCore(
           ? "scheduled (estimated between timetable points)"
           : "scheduled",
       ...(nominal ? { nominalTime: true as const } : {}),
+      ...(tu?.matchedBy === "train-number" || olderTimetableOf(state) ? { timetableFromPreviousFile: true as const } : {}),
       ...(d.pickupType === 2 ? { boardingOnRequest: "phone-agency" as const } : d.pickupType === 3 ? { boardingOnRequest: "tell-driver" as const } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
@@ -759,6 +760,11 @@ export function boardSummary(
     if (!i.row?.nominalTime || i.row.liveTime !== null) continue;
     nominalLines.set(opLabel(i), (nominalLines.get(opLabel(i)) ?? new Set()).add(i.line));
   }
+  // Shown trains matched by number to the previous daily timetable file: their timetable times may have changed.
+  const olderLines = new Map<string, Set<string>>();
+  for (const i of shown) {
+    if (i.row?.timetableFromPreviousFile) olderLines.set(opLabel(i), (olderLines.get(opLabel(i)) ?? new Set()).add(i.line));
+  }
   // Shown departures that stop here only on request: how to board them.
   const askLines = new Map<string, Set<string>>();
   for (const i of shown) {
@@ -767,6 +773,7 @@ export function boardSummary(
   }
   const status = [
     ...[...askLines].map(([how, ls]) => P.onRequest(how as "phone-agency" | "tell-driver", cap([...ls]))),
+    ...(olderLines.size ? [P.olderTimetable([...olderLines].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; "))] : []),
     ...(nominalLines.size ? [P.nominal([...nominalLines].map(([op, ls]) => `${op} ${cap([...ls])}`).join("; "))] : []),
     ...(whyLines.length ? [P.notLive(whyLines.join("; "))] : []),
     ...(feedAges.length ? [P.liveFeed(feedAges.join("; "))] : []),

@@ -81,6 +81,8 @@ interface Acc {
   vps: RtVehiclePosition[];
   /** Static stops the feed marks SKIPPED (the train will not call there). */
   skipped: Set<string>;
+  /** An update matched this train by number to the previous daily timetable file (RtTripUpdate.matchedBy). */
+  byNumber?: true;
 }
 
 /**
@@ -155,6 +157,7 @@ export function collectLive(
         }
         const a = acc(live, trip.shortName, tu.startDate);
         a.tripIds.add(trip.tripId);
+        if (tu.matchedBy === "train-number") a.byNumber = true;
         if (tu.scheduleRelationship === "CANCELED") a.cancelled = true;
         else {
           a.scheduledTrip = true;
@@ -209,7 +212,7 @@ export function makeView(
   live: OperatorLive,
   number: string,
   date: string,
-  acc: (Pick<Acc, "delay" | "delayAtSeconds" | "cancelled" | "scheduledTrip" | "vps" | "tripIds"> & Partial<Pick<Acc, "skipped" | "delayStopId">>) | null,
+  acc: (Pick<Acc, "delay" | "delayAtSeconds" | "cancelled" | "scheduledTrip" | "vps" | "tripIds"> & Partial<Pick<Acc, "skipped" | "delayStopId" | "byNumber">>) | null,
   opts: ViewOptions,
   /** Every train's live entries: lets a train without its own take its twin's (same physical train, other number). */
   all?: { accs: Map<string, Acc>; inputs: OperatorLive[] },
@@ -412,6 +415,7 @@ export function makeView(
     const m = Math.round(conflict.dueSecondsAgo! / 60);
     note("delay-outdated", `The feed's delay (${Math.round(conflict.feedDelaySeconds / 60)} min) comes with a prediction for ${conflict.stopName} that is ${m} min in the past: it is out of date and not used.`, m);
   }
+  if (acc?.byNumber) note("older-timetable", "Timetable times from the previous daily timetable file (the live feed matched this train by number): they may have changed.");
   if (delay !== null) note("estimates", "Arrival estimates are the timetable plus the train's current delay (LIVE ESTIMATE), not operator predictions per station.");
   if ((delay !== null && delay !== ownDelay) || (twinVp && position && position.class !== "estimated")) {
     note("twin-live", "Live data from the same train under its other number (another timetable).");
@@ -438,6 +442,7 @@ export function makeView(
     nextStop,
     position,
     ...(conflict ? { delayConflict: conflict } : {}),
+    ...(acc?.byNumber ? { timetableFromPreviousFile: true as const } : {}),
     notes,
     noteCodes,
   };
