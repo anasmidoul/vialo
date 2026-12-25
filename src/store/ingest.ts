@@ -1471,10 +1471,6 @@ function computeStoreVersion(
   return createHash("sha256").update(basis).digest("hex").slice(0, 12);
 }
 
-/**
- * Resolve, stream and build a region's store; then atomically switch current.json to it. Holds the
- * region's ingest lock throughout: a second ingest of the same data dir fails with IngestBusyError.
- */
 export type RouteServiceEnd = { routeId: string; shortName: string | null; lastServiceDate: string };
 
 /** Last service date of every route (YYYYMMDD), from its trips' calendars: one scan of trips. */
@@ -1497,6 +1493,10 @@ export function routeServiceEnds(db: Database.Database): RouteServiceEnd[] {
     .map((r) => ({ routeId: r.routeId, shortName: r.shortName, lastServiceDate: String(r.last) }));
 }
 
+/**
+ * Resolve, stream and build a region's store; then atomically switch current.json to it. Holds the
+ * region's ingest lock throughout: a second ingest of the same data dir fails with IngestBusyError.
+ */
 export async function ingestRegion(opts: IngestOptions): Promise<IngestResult> {
   const release = acquireIngestLock(opts.dataDir, opts.region.id);
   try {
