@@ -56,6 +56,38 @@ describe("alertTextDates: when the text must not be read", () => {
     expect(alertTextDates("OBRAS LOS DÍAS 19 Y 20 DE DICIEMBRE. CERRADA LA ESTACIÓN DE DOCE DE OCTUBRE.", "20261215")).toBeNull();
   });
 
+  it.each([
+    "Obras entre el 19 y el 23 de diciembre.",
+    "Obras entre los días 19 al 23 de diciembre.",
+    "Obras los días 19 al 23 de diciembre.",
+    "Obras el 19 y el 20 de diciembre.",
+    "Obras el sábado 19 y domingo 20 de diciembre.",
+    "Obras el sábado 19 y el domingo 20 de diciembre.",
+    "Obras los días 19, 20 y también el 23 de diciembre.",
+    "Obras el día 19 y del 21 al 23 de diciembre.",
+    "Obras del 19 al 20 y el 23 de diciembre.",
+    "Obras del 19 a 23 de diciembre.",
+    "Obras 19-23 de diciembre.",
+    "Obras el 19 e igualmente el día 23 de diciembre.",
+    "Obras entre los días 19 y 23 de diciembre.",
+    "Obras entre 19 y 23 de diciembre.",
+    "Obras de 19 a 23 de diciembre.",
+    "Obras del 19 de diciembre a 23 de diciembre.",
+    "Obras desde 19 de diciembre a 23 de diciembre.",
+    "OBRAS LOS DÍAS 19 AL 23 DE DICIEMBRE.",
+    "Obras os días 3 e 4 de abril.",
+    "La estación permanecerá cerrada salvo el 25 de diciembre.",
+  ])("a day the text gives outside a date read here: no dates (%s)", (text) => {
+    expect(alertTextDates(text, "20261215")).toBeNull();
+  });
+
+  it("other numbers are not days: lines, times, train counts, tracks", () => {
+    const day = ["20261221"];
+    expect(alertTextDates("El lunes 21 de diciembre, de 17:00h a 20:30h, los trenes de la línea C-5 circulan por la vía 2.", "20261219")).toEqual(day);
+    expect(alertTextDates("El 21 de diciembre se suprimen 4 trenes de la C4, con retrasos de 10 minutos en el resto.", "20261219")).toEqual(day);
+    expect(alertTextDates("El 21 de diciembre el servicio termina a las 22 h y el tren de las 23.", "20261219")).toEqual(day);
+  });
+
   it("an end without a start, a weekday that disagrees, an impossible date: no dates", () => {
     expect(alertTextDates("Servicio por carretera hasta el 15 de enero.", "20261215")).toBeNull();
     expect(alertTextDates("El martes 21 de diciembre la estación estará cerrada.", "20261219")).toBeNull();
