@@ -54,7 +54,10 @@ requested for this work.
 ## Known limitations
 
 - **Metro:** no departures, no journey legs, and no alert source: disruptions are reported as unknown, never as "no
-  disruption". Stations, entrances and static step-free flags only, which say nothing about lifts working now.
+  disruption". Every `plan_journey` and `check_journey_disruptions` answer says that Metro de Madrid is not included
+  and that a Metro journey may be faster (note `operator-excluded`), and `realtimeOperators` reports it `no-data`
+  (`no-valid-timetable`), not scheduled-only. The check reads the store (an operator with stations but no trip), so the
+  note disappears by itself once a valid Metro timetable is ingested. Stations, entrances and static step-free flags only, which say nothing about lifts working now.
 - **CRTM interurban and urban buses, Metro Ligero / Tranvía de Parla:** timetable only (SEGÚN HORARIO), never live. No
   alert source, so disruptions are reported as unknown, never as "no disruption".
 - **EMT:** times are nominal. EMT publishes no open trip updates or vehicle positions. Without MobilityLabs credentials
@@ -67,8 +70,14 @@ requested for this work.
   records (`est_10_…`) have entrances but no line, and `resolve_stop` lists them next to their platform (`par_10_…`,
   same number and name). `stop_board` at such a station record names the platform and other stops with lines a short
   walk away (`walkTo`). The link is not inferred in the data.
-- **Repeated CRTM runs:** some runs are published twice under two trip ids (see Data quality); they are stored once,
-  so a real second bus published as an identical trip would also be listed once.
+- **Repeated CRTM runs:** some runs are published twice, under two trip ids or under two services that both run that
+  day (see Data quality, "Timetable repairs"); they are listed once, so a real second bus published with the same stops
+  and times (within 2 s) would also be listed once.
+- **Gaps in the published timetables:** lines published without any trip, and lines whose service on some weekdays
+  ends while other days continue, are named in `coverage_report` and in the boards and journeys they affect (see Data
+  quality, "Timetable gaps"). Whether those buses really run is not known; answers never say there is no service.
+- **Impossible CRTM times:** journeys are not planned across a hop whose published times are impossible; boards list
+  the published times and say so. A `towards` filter on such a run only sees the stops before the impossible hop.
 - **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
   (e.g. "Atocha") answers ambiguous and lists EMT stops before Renfe's station. Pass `operator_id` to narrow it.
 - **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
@@ -164,10 +173,91 @@ journey planning. Now ingest plans them as zero-duration hops (`SUBMINUTE_BACKWA
 `src/store/ingest.ts`).
 
 The larger cases (about −1 h, e.g. 14:05 → 13:05 mid-trip) look like a clock shift in the source and cannot be
-repaired without guessing. Those hops are left out of planning.
+repaired without guessing. Those hops are left out of planning; on the CRTM bus feeds the trip is also split there
+(see "Timetable repairs"), so the planner cannot stay aboard across them.
 
 Both kinds appear as counted per-feed warnings in the ingest report. Published times are never changed: departure
 boards show them as CRTM publishes them. Catalonia has 4 such hops, all 115 s or more back, so its planning is unchanged.
+
+### Timetable repairs (CRTM buses)
+
+Coverage audit F14–F16 ([research/madrid-coverage-audit.md](research/madrid-coverage-audit.md)). `timetableRepair` on
+`crtm-interurbanos` and `crtm-urbanos` (`src/store/repair.ts`); no other feed, and no Catalonia feed, sets it.
+Published times are never changed, and no time, stop or connection is invented.
+
+- **Repeated runs:** a trip with the same route, headsign, direction and stops as an earlier one, every time within
+  2 s, is listed only on the dates the earlier one does not run (explicit dates), or not stored when none remain.
+  Most repeats are one run published under two services that both run that day, so deleting either trip would lose
+  the days only one of them runs.
+- **Impossible hops:** a hop over 3 km (straight line) that takes no time or implies more than 150 km/h, or that goes
+  back a minute or more. The trip is split there: the planner neither rides across the hop nor stays aboard past it.
+  If the hops into and out of a stop are both impossible but the stops before and after fit together, only that stop's
+  call (its time or its position is wrong; which one is unknown) is left out of planning and the run past it is kept.
+  Every part keeps the run's headsign and last stop, so boards list each published departure; a board row carries
+  `timetableRepair` and the summary says why journeys are not planned across that stretch (es/ca/en).
+
+Measured on the audit's source files (CRTM 2026-12-11), counts only:
+
+| Feed | Repeated runs: not stored / kept on fewer dates | Impossible hops cut (trips) | Stop calls left out of planning |
+|---|---|---|---|
+| crtm-interurbanos | 1,740 / 545 | 2,420 (1,024 trips, with the calls) | 218 |
+| crtm-urbanos | 60 / 473 | 30 (30 trips, with the calls) | 3 |
+
+Repeated departures on 2026-12-17 (same route, stop, headsign and minute; the audit's query Q5): interurban 51,931 →
+15,231, town buses 5,295 → 3,165. The rest are not merged: runs whose times differ by more than 2 s somewhere, or that
+call at different stops. They may be different buses. `plan_journey` Cercedilla → Atocha (audit F15) no longer rides
+the 31 km hop. Rebuilding the store takes about 3 s more.
+
+### Timetable gaps (lines without trips, lapsed weekdays)
+
+Coverage audit F10–F13. `reportTimetableGaps` on Renfe Cercanías, CRTM interurban and town buses, Metro Ligero and EMT
+(not set for Catalonia, whose answers do not change). At ingest, each route records which weekdays its calendars run
+and the last date of each; a regular weekday whose last date is more than 14 days before the line's is a lapse. Days
+added only by `calendar_dates` (holidays) are not regular, so they are never reported. A route without trips is not
+reported when another route of its feed with the same short name has trips (Renfe's C8b variant).
+
+| Feed | Lines without trips | Lines with a lapsed weekday (by 2026-12-31) |
+|---|---|---|
+| crtm-interurbanos | 19 | 51 |
+| crtm-urbanos | 2 (5 routes; 3 share a name with a running line) | 13 |
+| emt | 1 | 0 |
+| renfe-cercanias-madrid | 0 (1 variant route) | 1 (Mondays after 2026-12-28) |
+| crtm-metro-ligero | 0 | 0 |
+
+How answers use it, without changing any time or trip:
+
+- `coverage_report` lists both kinds per operator, with each weekday's last date (lapses already started or starting
+  within 14 days), and the same in `timetableGaps`.
+- `stop_board` on a lapsed weekday names the lines at the stop that have no service that day after their last date
+  (F13's stop at Pozuelo now explains its empty Thursday board). A `line` filter for a line without trips says so.
+- `plan_journey` and `check_journey_disruptions` add a `timetable-gap` note for lines at the origin, destination or on
+  the legs, since the planner cannot use them on that date.
+
+The audit's 28 interurban and 5 town lines (F12) are the Monday–Thursday cases; the counts above also include lines
+whose Sunday or single weekday ends early. Line numbers are in the private evidence, not here. Rebuilding the store
+takes about 5 s more.
+
+### Town coverage (audit U4, measured 2026-12-17)
+
+Each CRTM bus stop's municipality code (CRTM's open ArcGIS layers `M8_Red` and `M9_Red`, stops; `M5_Red` and
+`M10_Red` for Cercanías and Metro Ligero stations), joined with the store and with INE's list of the Comunidad's 179
+municipalities (1 January 2026):
+
+| | Municipalities |
+|---|---|
+| With a timetabled stop (bus stop with trips, Cercanías or Metro Ligero station, or Madrid city) | 174 |
+| With stops but no timetabled stop | 5 |
+| With no CRTM stop at all | 0 |
+
+The five are Soto del Real, Bustarviejo, Miraflores de la Sierra, Manzanares el Real and Anchuelo: they are served
+only by interurban lines published without trips (F10, "Timetable gaps"), so no departure or journey can be given
+there, and `resolve_stop` finds no timetabled stop for "Soto del Real". Of 8,567 active CRTM bus stops in ArcGIS,
+7,736 have trips in the store and 516 are not in CRTM's GTFS at all; 134 municipalities outside the Comunidad also
+have CRTM stops.
+
+Not in the product yet: answers do not name a stop's town and a town name does not find its stops. That needs a
+source for municipality names (INE's list; reuse allowed with attribution), which is a decision still open. The
+measurement and its per-municipality detail are kept outside the repository.
 
 ### Zero-duration hops
 

@@ -54,6 +54,8 @@ export interface StopTimeRow {
   interpolated: boolean;
 }
 
+import type { LineWithoutTrips, WeekdayLapse } from "./gaps.js";
+
 /** A scheduled departure from a stop on a specific service date. */
 export interface ScheduledDeparture {
   tripId: string;
@@ -72,6 +74,23 @@ export interface ScheduledDeparture {
   isLastStop: boolean;
   /** True if the time is an estimate interpolated at ingest, not a published timetable time. */
   timeInterpolated: boolean;
+  /** Set when the feed's timetableRepair split this run (store/repair.ts): what the board should say about it. */
+  timetableRepairs?: TimetableRepair[];
+}
+
+/**
+ * A repair of one run (store/repair.ts). cut-after: the run's published times from fromStopId to toStopId are
+ * impossible (depSeconds → arrSeconds, km straight line) and journeys are not planned past them; cut-before: the
+ * same, seen from the part after the hop; call-excluded: fromStopId's call (arrSeconds/depSeconds as published)
+ * does not fit the run and is out of journey planning. Times are of the trip's service day, unshifted.
+ */
+export interface TimetableRepair {
+  kind: "cut-after" | "cut-before" | "call-excluded";
+  fromStopId: string;
+  toStopId: string | null;
+  depSeconds: number | null;
+  arrSeconds: number | null;
+  km: number | null;
 }
 
 /**
@@ -185,6 +204,8 @@ export interface StaticStore {
    * Optional so test fakes need not implement it; SqliteStore always does.
    */
   routesByShortName?(shortName: string): RouteRow[];
+  /** Routes whose short name starts with `start`, ignoring case (all feeds/operators). Optional as above. */
+  routesByNameStart?(start: string): RouteRow[];
   getTrip(tripId: string): TripRow | undefined;
   tripStopTimes(tripId: string): StopTimeRow[];
   isServiceActive(serviceId: string, serviceDate: string): boolean;
@@ -210,6 +231,12 @@ export interface StaticStore {
   tripIndexOf(tripId: string): number | undefined;
   /** Connections departing in [fromSeconds, toSeconds] (relative to `date` midnight) on active services. */
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch;
+  /** Lines of feeds with reportTimetableGaps published without any trip (store/gaps.ts). Optional: older stores and fakes. */
+  linesWithoutTrips?(): LineWithoutTrips[];
+  /** Lines of feeds with reportTimetableGaps whose service ends on some weekdays long before others (store/gaps.ts). */
+  weekdayLapses?(): WeekdayLapse[];
+  /** Whether any route whose id starts with `prefix` has a trip. Optional: older fakes. */
+  hasTripsForRouteIdPrefix?(prefix: string): boolean;
   /** Walking links from a stop index (precomputed at ingest). */
   footpathsFrom(stopIndex: number): Footpath[];
 

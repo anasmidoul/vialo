@@ -31,7 +31,7 @@ import { platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
 import type { ConnectionBatch, Footpath, StaticStore } from "../store/types.js";
-import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
+import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, OUTDATED_UPDATE_DETAIL, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
 import type {
   Itinerary,
   JourneyPlanner,
@@ -98,9 +98,9 @@ export function platformChangeDetail(state: TripRealtimeState, fromSeq: number, 
 export interface CsaRegion extends TripFeedRegion {
   timezone: string;
   planner: PlannerConfig;
-  operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[] }>;
+  operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[]; name?: string }>;
   /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
-  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind">>;
+  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "stopAccess">>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */
@@ -672,10 +672,13 @@ export class CsaPlanner implements JourneyPlanner {
       };
     } else if (live.canceled) {
       realtime = { status: "canceled", reason: "trip-canceled", detail: "The operator reports this trip as canceled.", feedId: live.feedId, feedTimestamp: live.feedTimestamp, departureEstimate: null, arrivalEstimate: null };
+    } else if (!depPred && !arrPred && [delayDetail(live, fromSeq, "dep"), delayDetail(live, toSeq, "arr")].some((d) => d?.basis === "carried-update-outdated")) {
+      // Not live and not on time: the trip's only update is outdated (src/realtime/carry.ts).
+      realtime = { status: "scheduled-only", reason: "carried-update-outdated", detail: OUTDATED_UPDATE_DETAIL, feedId: live.feedId, feedTimestamp: live.feedTimestamp, departureEstimate: null, arrivalEstimate: null };
     } else {
       const est = (pred: boolean, seq: number, side: "dep" | "arr") => {
-        const b = pred ? delayDetail(live, seq, side)?.basis : undefined;
-        return b && b !== "exact" ? ESTIMATE_REASON[b] : null;
+        const d = pred ? delayDetail(live, seq, side) : null;
+        return d && d.delay !== null && d.basis !== "exact" ? ESTIMATE_REASON[d.basis] : null;
       };
       const departureEstimate = est(depPred, fromSeq, "dep");
       const arrivalEstimate = est(arrPred, toSeq, "arr");

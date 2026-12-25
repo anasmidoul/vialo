@@ -9,14 +9,18 @@ import type { RealtimeProvenance } from "../core/types.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
 import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
+import { outdatedFor, predictedAt } from "../realtime/carry.js";
 import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
 import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
 import { boardPhrases } from "./phrases.js";
-import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName, lineFilterOf } from "./util.js";
+import { reportsTimetableGaps, timetableGapsAt, type TimetableGapNote } from "../store/gaps.js";
+import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, lineFilterOf, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
+
+export { CARRIED_UPDATE_MAX_AGE_SECONDS } from "../realtime/carry.js";
 const MAX_ARRIVAL_CODES = 3;
 /** Alerts briefed per group in the summary; every alert stays in alerts[] in full. */
 const ALERT_BRIEF_MAX = 2;
@@ -182,6 +186,8 @@ type Classified = Pick<BoardRow, "status" | "reasonCode" | "statusReason" | "del
   liveEpoch: number | null;
   /** Predicted platform stop id when the feed moved the departure to another platform of the station. */
   newPlatform?: string | null;
+  /** carried-update-outdated only: listed until this time (timetable + last reported delay); never a predicted time. */
+  listedUntil?: number;
 };
 
 const serves = (u: RtStopTimeUpdate) => u.scheduleRelationship === "SCHEDULED" || u.scheduleRelationship === "UNSCHEDULED";
@@ -262,6 +268,19 @@ function classify(ctx: RequestContext, ol: OperatorLive | undefined, d: Schedule
   const earlier = stus
     .filter((u) => u.stopSequence !== null && u.stopSequence < d.stopSequence && serves(u) && delayOf(u) !== null)
     .sort((a, b) => b.stopSequence! - a.stopSequence!)[0];
+  // An outdated stop update is not replaced by the trip-level delay: Renfe sends both in the same report.
+  const passedAgo = earlier ? outdatedFor(now, predictedAt(ctx.deps.store, ctx.deps.region.timezone, d.tripId, d.serviceDate, earlier), tu.timestamp) : 0;
+  if (passedAgo > 0) {
+    // The old delay only keeps a late train listed past its timetable time; it is never shown as a time or a delay.
+    const lastDelay = delayOf(earlier!)!;
+    return {
+      ...none,
+      status: "scheduled-only",
+      reasonCode: "carried-update-outdated",
+      statusReason: `${ol.op.name}'s feed still reports this trip at an earlier stop (sequence ${earlier!.stopSequence}) whose predicted time was ${Math.round(passedAgo / 60)} min ago: an outdated update, not carried forward as live.${lastDelay > 0 && schedEpoch < now ? " Its timetable time has passed; it stays listed while it may still be running late." : ""}`,
+      ...(lastDelay > 0 ? { listedUntil: schedEpoch + lastDelay } : {}),
+    };
+  }
   const carried = earlier ? delayOf(earlier)! : tu.tripDelay;
   if (carried !== null) {
     return {
@@ -384,7 +403,9 @@ export async function boardCore(
     const n = (name ?? "").trim().toUpperCase();
     return n === filter.line!.trim().toUpperCase() || [...routes.values()].some((r) => (r.shortName ?? "").trim().toUpperCase() === n && takesLine!(r));
   };
-  const rows: Array<BoardRow & { sortKey: number }> = [];
+  const rows: Array<BoardRow & { sortKey: number; repeatKey: string }> = [];
+  // A repeated timetable copy of a departure whose live copy has already left is not listed: trip id per key.
+  const gone = new Map<string, string>();
   for (const { d, epoch } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
     if (takesLine && !takesLine(route)) continue;
@@ -392,17 +413,20 @@ export async function boardCore(
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
     const c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
+    const dest = d.headsign ?? ctx.lastStopName(d.tripId);
+    const trip = store.getTrip(d.tripId);
+    const repeatKey = `${d.stopId}|${d.routeId}|${epoch}|${trip?.directionId ?? ""}|${dest ?? ""}`;
+    if (c.liveEpoch !== null && c.liveEpoch < now) gone.set(repeatKey, d.tripId);
     const effective = c.liveEpoch ?? epoch;
-    if (effective < now) continue;
+    if (effective < now && !(c.listedUntil !== undefined && c.listedUntil >= now)) continue;
     const via = wantPlace !== null ? viaOf(d) : undefined;
     if (via === null) continue;
     const tu = ol?.trips?.get(`${d.tripId}|${d.serviceDate}`);
     const s = localTime(epoch, tz);
     const l = c.liveEpoch !== null ? localTime(c.liveEpoch, tz) : null;
-    const dest = d.headsign ?? ctx.lastStopName(d.tripId);
     const interp = d.timeInterpolated === true;
-    const trip = store.getTrip(d.tripId);
     const nominal = region.staticFeeds.find((f) => f.id === trip?.feedId)?.scheduleKind === "headway-band";
+    const repair = boardRepair(store, d);
     rows.push({
       operatorId: op?.id ?? null,
       routeId: d.routeId,
@@ -435,25 +459,57 @@ export async function boardCore(
           ? "scheduled (estimated between timetable points)"
           : "scheduled",
       ...(nominal ? { nominalTime: true as const } : {}),
+      ...(repair ? { timetableRepair: repair } : {}),
       dataStatus: dataStatusOf(c.status, c.reasonCode),
       minutes: Math.max(0, Math.floor((effective - now) / 60)),
       ...(via ? { via } : {}),
       sortKey: effective,
+      repeatKey,
     });
   }
   // One bus published by two operators of the same pole (samePole) is listed once: same line, same
   // scheduled minute (copies differ in seconds and in destination wording, e.g. GEN vs Sagalés),
   // different stop record; the row with the most live information is kept.
   const rank = (r: BoardRow) => (r.dataStatus === "EN TIEMPO REAL" ? 0 : r.dataStatus === "ESTIMACIÓN EN VIVO" ? 1 : r.operatorId ? 2 : 3);
+  // A trip the timetable repeats under another trip id with the same stops and times (626 copies in the
+  // ATM feed) is one departure too. A live feed names one copy only, so the most live copy is kept
+  // whichever it is. Trips that only share this departure (route variants) stay separate rows, except in a
+  // feed that publishes one run per route (runsPublishedPerRoute): there the same start and end is one run.
+  const patterns = new Map<string, string>();
+  const pattern = (tripId: string) => {
+    let p = patterns.get(tripId);
+    if (p === undefined) {
+      const st = store.tripStopTimes(tripId);
+      const feedId = store.getTrip(tripId)?.feedId;
+      p = region.staticFeeds.find((f) => f.id === feedId)?.runsPublishedPerRoute === true
+        ? `run ${feedId} ${st[0]?.stopId}@${st[0]?.departureSeconds}>${st.at(-1)?.stopId}`
+        : st.map((t) => `${t.stopId}@${t.arrivalSeconds}/${t.departureSeconds}`).join(" ");
+      patterns.set(tripId, p);
+    }
+    return p;
+  };
+  const copyOf = (a: string, b: string) => a !== b && pattern(a) === pattern(b);
   const kept: typeof rows = [];
   const twins = new Map<string, number>();
+  const repeats = new Map<string, number>();
   for (const r of rows) {
+    const left = gone.get(r.repeatKey);
+    if (left !== undefined && copyOf(left, r.tripId)) continue;
+    const j = repeats.get(r.repeatKey);
+    if (j !== undefined && copyOf(kept[j]!.tripId, r.tripId)) {
+      if (rank(r) < rank(kept[j]!)) kept[j] = r;
+      continue;
+    }
     const k = `${r.routeShortName ?? r.routeId}|${r.scheduledTime.slice(0, 16)}`;
     const i = twins.get(k);
     if (i === undefined || kept[i]!.stopId === r.stopId) {
       twins.set(k, kept.length);
+      repeats.set(r.repeatKey, kept.length);
       kept.push(r);
-    } else if (rank(r) < rank(kept[i]!)) kept[i] = r;
+    } else {
+      repeats.set(r.repeatKey, i);
+      if (rank(r) < rank(kept[i]!)) kept[i] = r;
+    }
   }
   kept.sort((a, b) => a.sortKey - b.sortKey || a.tripId.localeCompare(b.tripId));
   const listedLines = new Set(kept.map((r) => `${r.operatorId}|${r.routeShortName}`));
@@ -468,7 +524,7 @@ export async function boardCore(
   }
   out.sort((a, b) => a.sortKey - b.sortKey || a.tripId.localeCompare(b.tripId));
   return {
-    rows: out.map(({ sortKey: _s, ...r }) => r),
+    rows: out.map(({ sortKey: _s, repeatKey: _k, ...r }) => r),
     // Stop-level predictions carry no trip: with `towards` only lines that go there per the timetable are kept.
     liveArrivals: [...operators.values()]
       .flatMap((o) => o.liveArrivals)
@@ -559,7 +615,16 @@ export function boardSummary(
   notes: string[],
   unlocated: StopAlert[] = [],
   alertFeeds: Array<Pick<OperatorAlerts, "name" | "coverage" | "reason" | "provenance" | "alerts">> = [],
-  opts: { shown?: number; filter?: BoardFilter; windowMinutes?: number; prefer?: BoardPrefer; language?: BoardLanguage; noTimetableOperators?: string[]; walkTo?: WalkTo[] } = {},
+  opts: {
+    shown?: number;
+    filter?: BoardFilter;
+    windowMinutes?: number;
+    prefer?: BoardPrefer;
+    language?: BoardLanguage;
+    noTimetableOperators?: string[];
+    walkTo?: WalkTo[];
+    timetableGaps?: TimetableGapNote[];
+  } = {},
 ): string {
   const P = boardPhrases(opts.language);
   const L = (d: DataStatus) => P.labels[d];
@@ -587,7 +652,11 @@ export function boardSummary(
     // Timetable time, reason codes and exact seconds stay in the row.
     const delayMin = r.delaySeconds !== null ? Math.round(Math.abs(r.delaySeconds) / 60) : 0;
     const late = r.delaySeconds !== null && Math.abs(r.delaySeconds) >= 60 ? (r.delaySeconds > 0 ? P.late(delayMin) : P.early(delayMin)) : null;
-    const detail = !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
+    const outdated = r.reasonCode === "carried-update-outdated";
+    const passed = outdated && Date.parse(r.scheduledTime) / 1000 < now;
+    const detail = outdated
+      ? ` (${passed ? P.outdatedMayBeLate : P.outdatedUpdate})`
+      : !late ? "" : r.dataStatus === "EN TIEMPO REAL" ? ` (${late})` : r.dataStatus === "ESTIMACIÓN EN VIVO" ? ` (${P.atEarlierStop(late)})` : "";
     const platform = r.platformChanged ? P.platformChanged(r.livePlatformStopId ?? "") : "";
     items.push({
       epoch: Date.parse(r.liveTime ?? r.scheduledTime) / 1000,
@@ -595,7 +664,9 @@ export function boardSummary(
       line: r.routeShortName ?? r.routeId,
       text: canceled
         ? `${line} · ${r.scheduledLocal} · ${r.status === "canceled" ? P.canceled : P.notHere}`
-        : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
+        : passed
+          ? `${line}${via} · ${P.scheduledPassed(r.scheduledLocal)} · ${L(r.dataStatus)}${detail}`
+          : `${line}${via} · ${mins(r.minutes)} (${r.liveLocal ?? r.scheduledLocal}) · ${L(r.dataStatus)}${detail}${platform}`,
       row: r,
     });
   }
@@ -675,6 +746,8 @@ export function boardSummary(
   ];
 
   const head: string[] = [];
+  const asked = opts.filter?.line?.trim();
+  const takesLine = asked ? lineFilterOf(deps.store, asked) : null;
   if (shown.length === 0 && !(opts.noTimetableOperators?.length && core.routes.size === 0)) {
     const f = opts.filter ?? {};
     const linesHere = (): string => {
@@ -685,17 +758,16 @@ export function boardSummary(
       }
       return [...by].map(([k, v]) => `${k} ${[...v].join(", ")}`).join("; ");
     };
-    const serves = f.line ? [...core.routes.values()].some(lineFilterOf(deps.store, f.line)) : true;
+    const serves = takesLine ? [...core.routes.values()].some(takesLine) : true;
     head.push(
       !serves
-        ? P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable)
+        ? [P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable), ...noTripLine(deps, f.line!).map(P.lineWithoutTrips)].join(" ")
         : P.noDeparture(f.line, f.towards, opts.windowMinutes ?? 60, notes.length > 0),
     );
   }
   // A line filter that also took the line's lettered variants (C4 → C4a, C4b) says so.
-  const asked = opts.filter?.line?.trim();
-  const variants = asked
-    ? [...new Set([...core.routes.values()].filter((r) => lineFilterOf(deps.store, asked)(r) && r.shortName!.trim().toUpperCase() !== asked.toUpperCase()).map((r) => r.shortName!.trim()))].sort()
+  const variants = takesLine
+    ? [...new Set(sortLines([...core.routes.values()].filter(takesLine)).map((r) => r.shortName!.trim()).filter((n) => n.toUpperCase() !== asked!.toUpperCase()))]
     : [];
   if (variants.length) head.unshift(P.lineVariants(asked!, variants.join(", ")));
   // Departures after the ones printed (earlier ones are counted in their own line, cancellations in theirs).
@@ -765,7 +837,16 @@ export function boardSummary(
   const unchecked = [...new Set(alertFeeds.filter((x) => x.coverage !== "live").map((f) => shortOp(f.name)))];
   if (unchecked.length) parts.push(P.alertsUnchecked(unchecked.join(", ")));
   // A short opening line (with the time the answer is for), the departures, then one closing line.
-  const closing = [...tail, ...status, ...parts].join(" ");
+  const repairs = [...new Map(shown.flatMap((i) => (i.row?.timetableRepair ? [[`${i.line}|${i.row.timetableRepair.kind}|${i.row.timetableRepair.from.stopId}`, i] as const] : []))).values()]
+    .slice(0, 2)
+    .map((i) => {
+      const r = i.row!.timetableRepair!;
+      return r.kind === "call-excluded" || !r.to
+        ? P.callExcluded(i.line) // a cut always has its `to` stop (boardRepair)
+        : P.impossibleHop(i.line, r.from.name, r.from.scheduledLocal ?? "?", r.to.name, r.to.scheduledLocal ?? "?", r.km);
+    });
+  const gapLines = (opts.timetableGaps ?? []).map((g) => P.weekdayGap(g.lines, g.weekdays, g.lastDate));
+  const closing = [...tail, ...status, ...repairs, ...gapLines, ...parts].join(" ");
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
     ...(opts.noTimetableOperators?.length ? [P.noTimetable(opts.noTimetableOperators.join(", "))] : []),
@@ -821,9 +902,14 @@ export async function stopBoard(
   // record whose platforms the timetable does not link to it (CRTM Metro Ligero est_10_… vs par_10_…).
   const accessOnly = accessOnlyOperators(deps.region, deps.store, family, core.operators);
   const walkTo = core.routes.size === 0 && (accessOnly.length || (stop.locationType === 1 && family.some((s) => s.locationType === 2))) ? walkableStops(deps.store, stop) : [];
+  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, new Set(core.routes.keys()), toLocal(args.now, tz).date) : [];
   const shownNotes = expired ? [expired] : [];
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
-  const notes = [...shownNotes, ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`)];
+  const notes = [
+    ...shownNotes,
+    ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`),
+    ...gaps.map((g) => boardPhrases("en").weekdayGap(g.lines, g.weekdays, g.lastDate)),
+  ];
   return {
     status: "ok",
     ...cov,
@@ -835,6 +921,7 @@ export async function stopBoard(
     alerts,
     ...(unlocatedAlerts.length ? { unlocatedAlerts } : {}),
     notes,
+    ...(gaps.length ? { timetableGaps: gaps } : {}),
     ...(walkTo.length ? { walkTo } : {}),
     summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, shownNotes, unlocatedAlerts, opAlerts, {
       // Three departures unless the caller asked for a number.
@@ -845,6 +932,7 @@ export async function stopBoard(
       ...(args.language ? { language: args.language } : {}),
       ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name) } : {}),
       ...(walkTo.length ? { walkTo } : {}),
+      ...(gaps.length ? { timetableGaps: gaps } : {}),
     }),
   };
 }
@@ -878,4 +966,28 @@ export function accessOnlyOperators(region: StopsDeps["region"], store: StopsDep
     if (op && !serving.has(op.id)) ops.set(op.id, op);
   }
   return [...ops.values()];
+}
+
+/** Published service-day seconds as HH:MM (past-midnight times wrap). */
+const hhmm = (sec: number | null): string | null =>
+  sec === null ? null : `${String(Math.floor(sec / 3600) % 24).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}`;
+
+/** What a board row says about a run its feed's timetable repair touched (store/repair.ts), if anything here. */
+function boardRepair(store: StopsDeps["store"], d: ScheduledDeparture): BoardRow["timetableRepair"] | undefined {
+  const list = d.timetableRepairs;
+  if (!list?.length) return undefined;
+  const stop = (id: string, sec: number | null) => ({ stopId: id, name: store.getStop(id)?.name ?? id, scheduledLocal: hhmm(sec) });
+  const here = list.find((r) => r.kind === "call-excluded" && r.fromStopId === d.stopId);
+  if (here) return { kind: "call-excluded", from: stop(here.fromStopId, here.depSeconds), to: null, km: null };
+  // The part a rider boards here ends before an impossible hop: say where.
+  const ahead = list.find((r) => r.kind === "cut-after" && r.toStopId !== null);
+  if (ahead) return { kind: "impossible-hop-ahead", from: stop(ahead.fromStopId, ahead.depSeconds), to: ahead.toStopId ? stop(ahead.toStopId, ahead.arrSeconds) : null, km: ahead.km };
+  return undefined;
+}
+
+/** The line names asked for that the timetable lists without any trip (store/gaps.ts): [] or [line]. */
+function noTripLine(deps: StopsDeps, line: string): string[] {
+  if (!reportsTimetableGaps(deps.region)) return [];
+  const want = line.trim().toUpperCase();
+  return (deps.store.linesWithoutTrips?.() ?? []).some((l) => (l.shortName ?? "").trim().toUpperCase() === want) ? [line.trim()] : [];
 }

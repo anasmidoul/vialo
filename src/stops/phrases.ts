@@ -14,6 +14,11 @@ export interface BoardPhrases {
   late: (min: number) => string;
   early: (min: number) => string;
   atEarlierStop: (delay: string) => string;
+  /** A row whose last live update is outdated (carried-update-outdated): said on the row itself. */
+  outdatedUpdate: string;
+  /** Such a row kept after its timetable time (it may still be running late): "scheduled HH:MM (passed)". */
+  scheduledPassed: (hhmm: string) => string;
+  outdatedMayBeLate: string;
   via: (name: string, hhmm: string) => string;
   there: (hhmm: string) => string;
   platformChanged: (stopId: string) => string;
@@ -29,6 +34,14 @@ export interface BoardPhrases {
   noLinesInTimetable: string;
   /** A station listed for its access data only: the operator has no usable timetable here. */
   noTimetable: (operators: string) => string;
+  /** A listed run whose published times further on are impossible (store/repair.ts): not planned across. */
+  impossibleHop: (line: string, from: string, fromTime: string, to: string, toTime: string, km: number | null) => string;
+  /** A listed departure whose stop call does not fit its run (store/repair.ts): not planned from or to. */
+  callExcluded: (line: string) => string;
+  /** Lines here whose published service on this weekday ended (store/gaps.ts); weekdays Monday = 0, date YYYY-MM-DD. */
+  weekdayGap: (lines: string[], weekdays: number[], lastDate: string) => string;
+  /** A line asked for that its publisher lists without any trip (store/gaps.ts). */
+  lineWithoutTrips: (line: string) => string;
   /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
   walkTo: (list: string) => string;
   canceledLater: (list: string) => string;
@@ -70,6 +83,9 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   late: (m) => `${m} min late`,
   early: (m) => `${m} min early`,
   atEarlierStop: (d) => `${d} at an earlier stop`,
+  outdatedUpdate: "last live update is outdated",
+  scheduledPassed: (t) => `scheduled ${t} (passed)`,
+  outdatedMayBeLate: "last live update is outdated; it may still be running late",
   via: (n, t) => ` (via ${n} ${t})`,
   there: (t) => ` (there ${t})`,
   platformChanged: (id) => ` — platform changed (now ${id})`,
@@ -83,6 +99,11 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
   lineVariants: (line, v) => `Line ${line} includes its variants here: ${v}.`,
   noLinesInTimetable: "none in the timetable",
+  weekdayGap: (lines, days, last) =>
+    `${lines.length > 1 ? "Lines" : "Line"} ${lines.join(", ")}: the published timetable has no ${weekdayRanges(days, EN_DAYS, (a, b) => `${a}–${b}`)} service after ${last}, while other days continue. This is a gap in the published data, not evidence that there is no service.`,
+  lineWithoutTrips: (line) => `Line ${line} is published without any trips, so its departures cannot be listed (a gap in the published data, not evidence that there is no service).`,
+  impossibleHop: (line, from, ft, to, tt, km) => `Line ${line}: the published times from ${from} (${ft}) to ${to} (${tt}) are not possible${km !== null ? ` (${Math.round(km)} km)` : ""}, so journeys are not planned across that stretch; the times shown are as published.`,
+  callExcluded: (line) => `Line ${line}: the published time or position of this stop does not fit the rest of the run, so journeys are not planned from or to it here; the time shown is as published.`,
   noTimetable: (ops) => `${ops}: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).`,
   walkTo: (list) => `Departures from stops a short walk away: ${list}.`,
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
@@ -99,6 +120,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     "live-listed-separately": "timetable rows; live predictions listed separately",
     "no-update-for-trip": "trip not in the live feed",
     "trip-update-stale": "the feed's update for the trip is too old",
+    "carried-update-outdated": "the feed's update for the trip names a stop it passed long ago",
     "stale-feed": "live feed too old",
     "fetch-failed": "live feed unavailable",
     "clock-skew": "live feed timestamped ahead of this server's clock",
@@ -163,6 +185,9 @@ const SPANISH: BoardPhrases = {
   late: (m) => `${m} min de retraso`,
   early: (m) => `${m} min de adelanto`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "la última actualización en tiempo real está desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ya pasó)`,
+  outdatedMayBeLate: "la última actualización en tiempo real está desfasada; puede que aún pase con retraso",
   via: (n, t) => ` (pasa por ${n} a las ${t})`,
   there: (t) => ` (allí a las ${t})`,
   platformChanged: (id) => ` — cambio de andén (ahora ${id})`,
@@ -176,6 +201,11 @@ const SPANISH: BoardPhrases = {
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
   lineVariants: (line, v) => `La línea ${line} incluye aquí sus variantes: ${v}.`,
   noLinesInTimetable: "ninguna en el horario",
+  weekdayGap: (lines, days, last) =>
+    `${lines.length > 1 ? "Líneas" : "Línea"} ${lines.join(", ")}: el horario publicado no tiene servicio ${days.length > 1 ? "los días" : "el"} ${weekdayRanges(days, ES_DAYS, (a, b) => `de ${a} a ${b}`)} después del ${last}, aunque los demás días sigue. Es un hueco en los datos publicados, no prueba de que no haya servicio.`,
+  lineWithoutTrips: (line) => `La línea ${line} se publica sin ningún viaje, así que no se pueden mostrar sus salidas (un hueco en los datos publicados, no prueba de que no haya servicio).`,
+  impossibleHop: (line, from, ft, to, tt, km) => `Línea ${line}: los horarios publicados de ${from} (${ft}) a ${to} (${tt}) no son posibles${km !== null ? ` (${Math.round(km)} km)` : ""}, así que no se planifican viajes por ese tramo; las horas mostradas son las publicadas.`,
+  callExcluded: (line) => `Línea ${line}: la hora o la ubicación publicada de esta parada no encaja con el resto del recorrido, así que no se planifican viajes desde ni hasta ella aquí; la hora mostrada es la publicada.`,
   noTimetable: (ops) => `${ops}: sin horario válido ni datos abiertos en tiempo real, así que no se pueden mostrar sus salidas (solo información de la estación y sus accesos).`,
   walkTo: (list) => `Salidas desde paradas a poca distancia a pie: ${list}.`,
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
@@ -192,6 +222,7 @@ const SPANISH: BoardPhrases = {
     "live-listed-separately": "horario; las predicciones en tiempo real van aparte",
     "no-update-for-trip": "el viaje no figura en los datos en tiempo real",
     "trip-update-stale": "la actualización del viaje es demasiado antigua",
+    "carried-update-outdated": "la actualización del viaje se refiere a una parada que pasó hace rato",
     "stale-feed": "datos en tiempo real demasiado antiguos",
     "fetch-failed": "datos en tiempo real no disponibles",
     "clock-skew": "datos en tiempo real con hora posterior a la del servidor",
@@ -246,6 +277,9 @@ const CATALAN: BoardPhrases = {
   late: (m) => `${m} min de retard`,
   early: (m) => `${m} min d'avançament`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "l'última actualització en temps real està desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ja ha passat)`,
+  outdatedMayBeLate: "l'última actualització en temps real està desfasada; potser encara arriba tard",
   via: (n, t) => ` (passa per ${n} a les ${t})`,
   there: (t) => ` (allà a les ${t})`,
   platformChanged: (id) => ` — canvi d'andana (ara ${id})`,
@@ -259,6 +293,11 @@ const CATALAN: BoardPhrases = {
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
   lineVariants: (line, v) => `La línia ${line} inclou aquí les seves variants: ${v}.`,
   noLinesInTimetable: "cap a l'horari",
+  weekdayGap: (lines, days, last) =>
+    `${lines.length > 1 ? "Línies" : "Línia"} ${lines.join(", ")}: l'horari publicat no té servei ${days.length > 1 ? "els dies" : "el"} ${weekdayRanges(days, CA_DAYS, (a, b) => `de ${a} a ${b}`)} després del ${last}, tot i que la resta de dies continua. És un buit en les dades publicades, no prova que no hi hagi servei.`,
+  lineWithoutTrips: (line) => `La línia ${line} es publica sense cap viatge, així que no es poden mostrar les seves sortides (un buit en les dades publicades, no prova que no hi hagi servei).`,
+  impossibleHop: (line, from, ft, to, tt, km) => `Línia ${line}: els horaris publicats de ${from} (${ft}) a ${to} (${tt}) no són possibles${km !== null ? ` (${Math.round(km)} km)` : ""}, així que no es planifiquen viatges per aquesta part del recorregut; les hores mostrades són les publicades.`,
+  callExcluded: (line) => `Línia ${line}: l'hora o la ubicació publicada d'aquesta parada no correspon a la resta del recorregut, així que no es planifiquen viatges des d'ella ni fins a ella aquí; l'hora mostrada és la publicada.`,
   noTimetable: (ops) => `${ops}: sense horari vàlid ni dades obertes en temps real, així que no es poden mostrar les seves sortides (només informació de l'estació i els seus accessos).`,
   walkTo: (list) => `Sortides des de parades a poca distància a peu: ${list}.`,
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,
@@ -275,6 +314,7 @@ const CATALAN: BoardPhrases = {
     "live-listed-separately": "horari; les prediccions en temps real van a part",
     "no-update-for-trip": "el viatge no consta a les dades en temps real",
     "trip-update-stale": "l'actualització del viatge és massa antiga",
+    "carried-update-outdated": "l'actualització del viatge es refereix a una parada que va passar fa estona",
     "stale-feed": "dades en temps real massa antigues",
     "fetch-failed": "dades en temps real no disponibles",
     "clock-skew": "dades en temps real datades després de l'hora del servidor",
@@ -311,6 +351,22 @@ const CATALAN: BoardPhrases = {
 const BY_LANGUAGE: Record<string, BoardPhrases> = { en: ENGLISH, es: SPANISH, ca: CATALAN };
 
 /** The phrases for a rider's language code (e.g. en-GB → English); the default without one. */
+/** Weekdays (Monday = 0) as ranges of consecutive days: "Monday–Thursday, Saturday". */
+function weekdayRanges(days: number[], names: readonly string[], join: (a: string, b: string) => string): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j++;
+    out.push(j > i ? join(names[sorted[i]!]!, names[sorted[j]!]!) : names[sorted[i]!]!);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+const EN_DAYS = Object.freeze(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
+const ES_DAYS = Object.freeze(["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]);
+const CA_DAYS = Object.freeze(["dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge"]);
+
 export function boardPhrases(language: string | undefined): BoardPhrases {
   const primary = (language ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";
   return Object.hasOwn(BY_LANGUAGE, primary) ? BY_LANGUAGE[primary]! : DEFAULT;

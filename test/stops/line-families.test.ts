@@ -28,12 +28,21 @@ describe("lineFilterOf", () => {
     { shortName: "L4E", agencyId: "C" },
     { shortName: "L4M", agencyId: "A" },
     { shortName: "C8a", agencyId: "R" },
+    // The metro publishes its L9 only as two halves; another company has a line called L9.
+    { shortName: "L9", agencyId: "D" },
+    { shortName: "L9N", agencyId: "TMB" },
+    { shortName: "L9S", agencyId: "TMB" },
+    { shortName: "L9E", agencyId: "C" },
   ];
-  const store = { routesByShortName: (n: string) => routes.filter((r) => r.shortName === n).map((r) => ({ ...r, routeId: "x", agencyName: "", longName: null, routeType: 3, color: null, feedId: "f" })) };
+  const store = { routesByNameStart: (n: string) => routes.filter((r) => r.shortName.toUpperCase().startsWith(n)).map((r) => ({ ...r, routeId: "x", agencyName: "", longName: null, routeType: 3, color: null, feedId: "f" })) };
   it("takes variants only from an agency that runs the asked line; every variant when no route has that name", () => {
     const l4 = lineFilterOf(store, "L4");
     expect(routes.filter(l4).map((r) => `${r.shortName}/${r.agencyId}`)).toEqual(["L4/A", "L4/B", "L4M/A"]);
     expect(routes.filter(lineFilterOf(store, "C8")).map((r) => r.shortName)).toEqual(["C8a"]);
+  });
+  it("takes a line an agency runs only as two or more variants, though another company has a line of that name", () => {
+    expect(routes.filter(lineFilterOf(store, "l9")).map((r) => `${r.shortName}/${r.agencyId}`)).toEqual(["L9/D", "L9N/TMB", "L9S/TMB"]);
+    expect(routes.filter(lineFilterOf(store, "L9N")).map((r) => r.shortName)).toEqual(["L9N"]);
   });
 });
 

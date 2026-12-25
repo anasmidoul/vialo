@@ -16,6 +16,8 @@ import type { FareEngine, FareQuote, JourneyTitleCost } from "../fares/index.js"
 import type { StaticStore } from "../store/types.js";
 import { formatCents } from "../fares/index.js";
 import { describeExpired, expiredLabel, relevantExpired, type ExpiredTimetable } from "../store/horizon.js";
+import { reportsTimetableGaps, timetableGapsAt } from "../store/gaps.js";
+import { operatorsWithoutTimetable } from "../store/horizon.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { serviceDayStartEpoch, walkMinutes } from "../core/time.js";
 import { CsaPlanner, type CsaRegion, type FetchConnections } from "./csa.js";
@@ -114,6 +116,8 @@ function timingNotes(req: PlanRequest, deps: CompareDeps): PlanNote[] {
   }
   return notes;
 }
+
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /** A departure this recent still counts as now (clock skew, a rider asking at the platform). */
 const PAST_GRACE_SECONDS = 120;
@@ -326,6 +330,17 @@ export function compareItineraries(
   return { alternatives: order, recommended: 0, referenceTitle, explanation: lines.join(" "), recommendationReason: reason, eligibilityNote };
 }
 
+/** Operators no journey can use because they have no timetable (store/horizon.ts), one note each; [] elsewhere. */
+export function excludedOperatorNotes(store: CompareDeps["store"], region: CsaRegion): PlanNote[] {
+  return operatorsWithoutTimetable(store, region).map((op) => {
+    const name = op.name ?? op.id;
+    return {
+      code: "operator-excluded",
+      message: `${name} is not included: there is no valid timetable for it, so these journeys never use it; a journey by ${name} may be faster or more direct.`,
+    };
+  });
+}
+
 /** Plan with the CSA planner, then compare. */
 export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promise<ComparedPlan> {
   const plan = await new CsaPlanner(deps.store, deps.region, deps.fetchConnections).plan(req);
@@ -341,6 +356,22 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
     };
   }
   const legs = plan.itineraries.flatMap((it) => it.legs.filter((l): l is TransitLeg => l.mode === "transit"));
+  // Lines at either end whose published service on this weekday ended (store/gaps.ts): a missing or slower
+  // journey may come from a gap in the published timetable, which is not evidence of no service.
+  const endStops = [req.from, req.to].flatMap((p) => (p.kind === "stop" ? [p.stopId] : []));
+  const gapRoutes = new Set([...(endStops.length ? deps.store.routesServingStops(endStops).map((r) => r.routeId) : []), ...legs.map((l) => l.routeId)]);
+  const gapNotes: PlanNote[] = [];
+  for (const g of reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, gapRoutes, req.date) : []) {
+    gapNotes.push({
+      code: "timetable-gap",
+      message:
+        `${g.lines.length > 1 ? "Lines" : "Line"} ${g.lines.join(", ")} at the origin or destination: the published timetable has no ${WEEKDAY_NAMES[g.weekdays[0]!]} service after ${g.lastDate}, while other days continue. ` +
+        "This is a gap in the published data, not evidence that there is no service; the journey cannot use those lines on this date.",
+    });
+  }
+  notes.push(...gapNotes);
+  const excluded = excludedOperatorNotes(deps.store, deps.region);
+  notes.push(...excluded);
   const expired = relevantExpired(deps.expiredTimetables?.(req.date) ?? [], legs);
   const expiredSentence = describeExpired(expired, req.date);
   if (expiredSentence) {
@@ -361,6 +392,6 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
   const explanation =
     plan.itineraries.length === 0
       ? notes.map((n) => n.message).join(" ") || cmp.explanation
-      : [cmp.explanation, ...timing.map((n) => n.message), ...(expiredSentence ? [expiredSentence] : [])].join(" ");
+      : [cmp.explanation, ...timing.map((n) => n.message), ...(expiredSentence ? [expiredSentence] : []), ...gapNotes.map((n) => n.message), ...excluded.map((n) => n.message)].join(" ");
   return { ...cmp, explanation, notes, realtimeApplied: plan.realtimeApplied };
 }

@@ -22,6 +22,7 @@ import {
   type Normalized,
 } from "./normalize.js";
 import { buildOverlayFromSnapshots } from "./overlay.js";
+import { predictedAt } from "./carry.js";
 import { EntityResolver, StructuredScopeResolver } from "./resolver.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { staticHorizonFor } from "../store/horizon.js";
@@ -147,7 +148,10 @@ export class RealtimeService {
     const ids =
       operatorIds ?? this.region.operators.filter((o) => this.feedFor(o, "trip-updates") !== undefined).map((o) => o.id);
     const snaps = await Promise.all([...new Set(ids)].map((id) => this.tripUpdates(id)));
-    return buildOverlayFromSnapshots(snaps);
+    return buildOverlayFromSnapshots(snaps, {
+      now: Math.floor(this.now() / 1000),
+      predictedAt: (tripId, serviceDate, u) => predictedAt(this.store, this.region.timezone, tripId, serviceDate, u),
+    });
   }
 
   operatorStatus(operatorId: string): OperatorRealtimeStatus {

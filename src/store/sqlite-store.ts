@@ -16,11 +16,13 @@ import type {
   Footpath,
   RouteRow,
   ScheduledDeparture,
+  TimetableRepair,
   StaticStore,
   StopRow,
   StopTimeRow,
   TripRow,
 } from "./types.js";
+import { lapsedWeekdays, type LineWithoutTrips, type WeekdayLapse } from "./gaps.js";
 
 /** Max FTS candidates per match pass in searchStopsByName. */
 const SEARCH_CANDIDATES = 200;
@@ -139,10 +141,17 @@ export class SqliteStore implements StaticStore {
   private fareCache: FareTables | null = null;
   private rangeCache: FeedServiceRange[] | null = null;
   private routesByShortNameStmt: Database.Statement | undefined;
+  private routesByNameStartStmt: Database.Statement | undefined;
   private routeEnds: Array<{ routeId: string; shortName: string | null; lastServiceDate: string }> | null = null;
   private readonly prefixRangeCache = new Map<string, { firstServiceDate: string | null; lastServiceDate: string | null } | null>();
   /** Largest window seen so far: initial column capacity for the next one (avoids regrowth). */
   private connectionsHint = 4096;
+  /** timetable_repairs by trip_idx (empty unless a feed has timetableRepair; a few thousand rows at most). */
+  private readonly repairs = new Map<number, TimetableRepair[]>();
+  /** route_service_days (feeds with reportTimetableGaps; a few hundred rows), read on first use. */
+  private gaps: { without: LineWithoutTrips[]; lapses: WeekdayLapse[] } | null = null;
+  /** hasTripsForRouteIdPrefix answers, per prefix (a handful of operator prefixes). */
+  private readonly routePrefixTrips = new Map<string, boolean>();
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -169,6 +178,23 @@ export class SqliteStore implements StaticStore {
     for (const [idx, id] of ids) {
       this.stopIds[idx] = id;
       this.stopIndex.set(id, idx);
+    }
+    const hasRepairs = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'timetable_repairs'").get();
+    if (hasRepairs) {
+      for (const r of this.db.prepare("SELECT trip_idx, kind, from_stop_idx, to_stop_idx, dep, arr, km FROM timetable_repairs ORDER BY rowid").all() as Array<{
+        trip_idx: number; kind: TimetableRepair["kind"]; from_stop_idx: number; to_stop_idx: number | null; dep: number | null; arr: number | null; km: number | null;
+      }>) {
+        const list = this.repairs.get(r.trip_idx) ?? [];
+        list.push({
+          kind: r.kind,
+          fromStopId: this.stopIds[r.from_stop_idx]!,
+          toStopId: r.to_stop_idx === null ? null : this.stopIds[r.to_stop_idx]!,
+          depSeconds: r.dep,
+          arrSeconds: r.arr,
+          km: r.km,
+        });
+        this.repairs.set(r.trip_idx, list);
+      }
     }
   }
 
@@ -279,6 +305,12 @@ export class SqliteStore implements StaticStore {
     return (this.routesByShortNameStmt.all(shortName) as RouteDbRow[]).map(toRoute);
   }
 
+  /** Once per board with a line filter: scans the small routes table. */
+  routesByNameStart(start: string): RouteRow[] {
+    this.routesByNameStartStmt ??= this.db.prepare(`${ROUTE_SELECT} WHERE upper(substr(trim(r.short_name), 1, length(@start))) = upper(@start) ORDER BY r.route_id`);
+    return (this.routesByNameStartStmt.all({ start }) as RouteDbRow[]).map(toRoute);
+  }
+
   routesServingStops(stopIds: string[]): RouteRow[] {
     const seen = new Map<string, RouteRow>();
     for (const id of new Set(stopIds)) {
@@ -371,6 +403,7 @@ export class SqliteStore implements StaticStore {
             headsign: r.headsign,
             isLastStop: r.last_seq === r.stop_seq,
             timeInterpolated: r.interp === 1,
+            ...(this.repairs.has(r.trip_idx) ? { timetableRepairs: this.repairs.get(r.trip_idx)! } : {}),
           });
         }
       }
@@ -403,6 +436,43 @@ export class SqliteStore implements StaticStore {
   tripIndexOf(tripId: string): number | undefined {
     const r = this.stmts.tripById.get(tripId) as { trip_idx: number } | undefined;
     return r?.trip_idx;
+  }
+
+  linesWithoutTrips(): LineWithoutTrips[] {
+    return this.loadGaps().without;
+  }
+
+  weekdayLapses(): WeekdayLapse[] {
+    return this.loadGaps().lapses;
+  }
+
+  private loadGaps(): { without: LineWithoutTrips[]; lapses: WeekdayLapse[] } {
+    if (this.gaps) return this.gaps;
+    const gaps = { without: [] as LineWithoutTrips[], lapses: [] as WeekdayLapse[] };
+    if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'route_service_days'").get()) {
+      const rows = this.db
+        .prepare(
+          `SELECT r.route_id, r.short_name, r.long_name, r.feed_id, g.has_trips, g.regular_days, g.last_by_weekday, g.last_date
+           FROM route_service_days g JOIN routes r ON r.route_idx = g.route_idx ORDER BY r.feed_id, r.short_name, r.route_id`,
+        )
+        .all() as Array<{
+          route_id: string; short_name: string | null; long_name: string | null; feed_id: string; has_trips: number; regular_days: number; last_by_weekday: string | null; last_date: number | null;
+        }>;
+      // A route without trips whose short name another route of the feed runs under (e.g. a variant) is not a missing line.
+      const running = new Set(rows.filter((g) => g.has_trips && g.short_name).map((g) => `${g.feed_id}|${g.short_name}`));
+      for (const g of rows) {
+        const line = { routeId: g.route_id, shortName: g.short_name, longName: g.long_name, feedId: g.feed_id };
+        if (!g.has_trips) {
+          if (!g.short_name || !running.has(`${g.feed_id}|${g.short_name}`)) gaps.without.push(line);
+          continue;
+        }
+        if (!g.last_by_weekday || !g.last_date) continue;
+        const last = JSON.parse(g.last_by_weekday) as number[];
+        const weekdays = lapsedWeekdays(g.regular_days, last, g.last_date);
+        if (weekdays.length) gaps.lapses.push({ ...line, weekdays, lastDates: weekdays.map((w) => last[w]!), lineLastDate: g.last_date });
+      }
+    }
+    return (this.gaps = gaps);
   }
 
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch {
@@ -483,6 +553,18 @@ export class SqliteStore implements StaticStore {
       return { feedId: f.feedId, idPrefix: f.idPrefix ?? null, firstServiceDate: range.first, lastServiceDate: range.last };
     });
     return this.rangeCache.map((r) => ({ ...r }));
+  }
+
+  hasTripsForRouteIdPrefix(prefix: string): boolean {
+    let hit = this.routePrefixTrips.get(prefix);
+    if (hit === undefined) {
+      // Range scan on the UNIQUE route_id index: [prefix, prefix + U+FFFF).
+      const row = this.db
+        .prepare("SELECT 1 FROM routes r WHERE r.route_id >= @lo AND r.route_id < @hi AND EXISTS (SELECT 1 FROM trips t WHERE t.route_idx = r.route_idx) LIMIT 1")
+        .get({ lo: prefix, hi: prefix + "\uffff" });
+      this.routePrefixTrips.set(prefix, (hit = row !== undefined));
+    }
+    return hit;
   }
 
   serviceRangeForIdPrefix(prefix: string): { firstServiceDate: string | null; lastServiceDate: string | null } | null {

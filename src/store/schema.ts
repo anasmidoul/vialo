@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.6";
+export const SCHEMA_VERSION = "ws-a.8";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -99,6 +99,21 @@ CREATE TABLE stop_routes (stop_idx INTEGER NOT NULL, route_idx INTEGER NOT NULL,
 -- GTFS-Fares v2 (ids as ingested).
 CREATE TABLE areas (area_id TEXT PRIMARY KEY, area_name TEXT);
 CREATE TABLE stop_areas (area_id TEXT NOT NULL, stop_id TEXT NOT NULL, PRIMARY KEY (stop_id, area_id)) WITHOUT ROWID;
+
+-- Trips split or narrowed by a feed's timetableRepair (store/repair.ts). kind: cut-after (the part ends before an
+-- impossible hop from from_stop_idx to to_stop_idx, published dep → arr, km straight line), cut-before (the part
+-- starts after it), call-excluded (the trip is that one stop call, out of journey planning; arr/dep as published).
+-- Routes of feeds with reportTimetableGaps (store/gaps.ts): has_trips 0 = published without any trip; regular_days =
+-- weekday bitmask (Monday = 1) of the route's calendar rows; last_by_weekday = JSON [Mon … Sun] last date with service
+-- (YYYYMMDD, 0 = none); last_date = the route's last date with service.
+CREATE TABLE route_service_days (
+  route_idx INTEGER PRIMARY KEY, has_trips INTEGER NOT NULL, regular_days INTEGER NOT NULL, last_by_weekday TEXT, last_date INTEGER
+);
+
+CREATE TABLE timetable_repairs (
+  trip_idx INTEGER NOT NULL, kind TEXT NOT NULL, from_stop_idx INTEGER NOT NULL, to_stop_idx INTEGER,
+  dep INTEGER, arr INTEGER, km REAL
+);
 CREATE TABLE networks (network_id TEXT PRIMARY KEY, network_name TEXT);
 CREATE TABLE route_networks (network_id TEXT NOT NULL, route_id TEXT NOT NULL, PRIMARY KEY (route_id, network_id)) WITHOUT ROWID;
 CREATE TABLE fare_media (fare_media_id TEXT PRIMARY KEY, fare_media_name TEXT, fare_media_type INTEGER);

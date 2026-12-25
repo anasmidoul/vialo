@@ -64,11 +64,34 @@ export interface StaticFeedConfig {
    */
   dropIdenticalTrips?: boolean;
   /**
+   * Repairs for a feed whose published timetable has known defects (see src/store/repair.ts). Published times are
+   * never changed and nothing is invented. Off by default; set per feed after checking the feed's data.
+   * - nearDuplicateSeconds: a trip that repeats an earlier one (same route, headsign, direction and stops, every
+   *   time within this many seconds) is listed only on dates the earlier one does not run.
+   * - implausibleHops: a hop over minKm that takes no time or implies more than maxKmh (straight line) is not ridden
+   *   across in journey planning; boards keep the published times and say so.
+   * Not for feeds whose trip ids are joined by real-time data: repaired trips get new ids or dates.
+   */
+  timetableRepair?: { nearDuplicateSeconds?: number; implausibleHops?: { minKm: number; maxKmh: number } };
+  /**
+   * Report this feed's timetable gaps in answers (store/gaps.ts): lines published without any trip, and weekdays on which
+   * a line's published service ends while it continues on other days. Answers say a gap in the published timetable is
+   * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
+   */
+  reportTimetableGaps?: boolean;
+  /**
    * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
    * frequency and the published times are nominal; answers say so (nominalTime) and never present
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.
    */
   scheduleKind?: "exact" | "headway-band";
+  /**
+   * true: this feed publishes one bus run as several trips that take different routes (e.g. the normal route and a
+   * provisional diversion, on the same service days). A board then lists trips of this feed as one departure when
+   * they match on line, minute, direction and destination there and share the first stop, first departure and last
+   * stop. Default: only trips with identical stops and times are one departure. Read when answering; no re-ingest.
+   */
+  runsPublishedPerRoute?: boolean;
   /**
    * "expose": resolve_stop lists the entrances (location_type 2) this feed publishes under a station, and this feed's
    * wheelchair_boarding values, as static data. Default: not shown (a feed's accessibility codes are shown only when
