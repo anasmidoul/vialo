@@ -286,7 +286,7 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       const t0 = Date.now();
       const c0 = process.cpuUsage();
       await transport.handleRequest(req, res, body);
-      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), status: res.statusCode });
+      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), rssMb: rssMb(), status: res.statusCode });
       return;
     }
 
@@ -304,7 +304,7 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
       const t0 = Date.now();
       const c0 = process.cpuUsage();
       await s.transport.handleRequest(req, res, body);
-      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), status: res.statusCode });
+      if (tool) log("call", { tool, ms: Date.now() - t0, cpuMs: cpuMsSince(c0), rssMb: rssMb(), status: res.statusCode });
       return;
     }
 
@@ -370,6 +370,11 @@ export function createHttpServer(ctx: AppContext, config: HttpConfig, opts: Http
     },
     sessionCount: () => sessions.size,
   };
+}
+
+/** Resident memory of the process, in MB (the instance's real memory use, e.g. with several regions' stores open). */
+export function rssMb(): number {
+  return Math.round(process.memoryUsage.rss() / 1048576);
 }
 
 /** Process CPU time since `c0`, in ms: the call's own cost when calls do not overlap, an upper bound when they do. */
