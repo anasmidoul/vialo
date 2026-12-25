@@ -11,6 +11,9 @@ describe("alertKind", () => {
   it("lifts, escalators and reduced-mobility access are accessibility notices", () => {
     expect(kind("Ascensor de la estación Zarzaquemada, con acceso a vía 1, sentido Móstoles-El Soto. Se encuentra fuera de servicio.")).toBe("accessibility");
     expect(kind("ASC 1 con acceso a vestibulo inferior a superior fuera de servicio por obras. LINEAS C8 Y C10 INNACESIBLE LA ESTACION")).toBe("accessibility");
+    // 25 Dec 2026: the same abbreviation with "Nº".
+    expect(kind("ASC Nº 3 DE LA ESTACION DE SOL SE ENCUENTRA FUERA DE SERVICIO CON DIRECCION A MEZANINA VIA 1 SENTIDO COLMENAR ALCOBENDAS.")).toBe("accessibility");
+    expect(kind("ASC Nº3 CON ACCESO A ENTREPLANTA A VÍA 2 SENTIDO MÓSTOLES EL SOTO")).toBe("accessibility");
     expect(kind("Renfe Cercanías Málaga informa que la estación de Los Álamos no es accesible temporalmente para PMR. Rogamos disculpen las molestias")).toBe("accessibility");
     expect(kind("LA PEÑA. 1. trenbideko eskailera mekanikoak zerbitzuz kanpo daude. // LA PEÑA. Escalera mecánica de acceso a anden 1 fuera de servicio")).toBe("accessibility");
   });

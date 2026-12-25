@@ -10,7 +10,7 @@
  */
 import type { RtAlert } from "./types.js";
 
-const ACCESS = /\bascensor(?:es)?\b|\bASC\s*\d|\bescaleras? mec[aá]nicas?\b|\belevador(?:es)?\b|\bPMR\b|\bmovilidad reducida\b|\bin+accesib|\baccesib/i;
+const ACCESS = /\bascensor(?:es)?\b|\bASC\s*(?:N\s*[º°o.]\s*)?\d|\bescaleras? mec[aá]nicas?\b|\belevador(?:es)?\b|\bPMR\b|\bmovilidad reducida\b|\bin+accesib|\baccesib/i;
 const SERVICE = /\btren(?:es)?\b|circulaci[oó]n|servicio ferroviario|\bno efectuar|\bno prestar|suspend|interrump|\bautob[uú]s|carretera|horario|\bcerrad[ao]s?\b|\bcierre\b|\bparada\b|\bretras|\bdemora|\bobras de (?:mejora|reforma)/i;
 
 export type AlertKind = "accessibility" | "service";
