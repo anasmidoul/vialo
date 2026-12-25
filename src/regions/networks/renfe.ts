@@ -49,6 +49,14 @@ const RENFE_PLATFORM = "PLATF\\.\\(([^()]{1,8})\\)";
 
 const RENFE_RT = "https://gtfsrt.renfe.com/";
 
+/**
+ * How often Renfe writes a new version of its national GTFS-RT files, measured 2026-12-19 22:4x CET (36 fetches each,
+ * 5 s apart): AV/LD trip updates and vehicle positions every 15 s; the Cercanías trip-update, alert and position
+ * file every 16–22 s. Renfe documents 15 s (positions), 30 s (AV/LD trip updates) and 20 s (Cercanías alerts).
+ */
+const LD_EVERY_S = 15;
+const CERCANIAS_EVERY_S = 20;
+
 /** Renfe's national Cercanías GTFS-RT (trip updates, alerts, positions), as read by one network operator. */
 function cercaniasFeeds(operatorId: string, feedIdPrefix: string): RealtimeFeedConfig[] {
   return [
@@ -60,6 +68,7 @@ function cercaniasFeeds(operatorId: string, feedIdPrefix: string): RealtimeFeedC
       transport: { kind: "gtfs-rt-url", url: `${RENFE_RT}trip_updates.pb` },
       auth: { kind: "none" },
       ttlSeconds: 15,
+      updateIntervalSeconds: CERCANIAS_EVERY_S,
       staleAfterSeconds: 180,
       sourceLabel: "Renfe GTFS-RT TripUpdates (gtfsrt.renfe.com)",
       // Renfe vehicle labels embed an informal platform, e.g. "R2N-23574-PLATF.(6)" (non-standard).
@@ -73,7 +82,8 @@ function cercaniasFeeds(operatorId: string, feedIdPrefix: string): RealtimeFeedC
       adapter: "gtfs-rt",
       transport: { kind: "gtfs-rt-url", url: `${RENFE_RT}alerts.pb` },
       auth: { kind: "none" },
-      ttlSeconds: 60,
+      ttlSeconds: 20,
+      updateIntervalSeconds: CERCANIAS_EVERY_S,
       staleAfterSeconds: 600,
       sourceLabel: "Renfe GTFS-RT ServiceAlerts (gtfsrt.renfe.com)",
       replayFilePrefix: "renfe_alerts_",
@@ -86,6 +96,7 @@ function cercaniasFeeds(operatorId: string, feedIdPrefix: string): RealtimeFeedC
       transport: { kind: "gtfs-rt-url", url: `${RENFE_RT}vehicle_positions.pb` },
       auth: { kind: "none" },
       ttlSeconds: 15,
+      updateIntervalSeconds: CERCANIAS_EVERY_S,
       staleAfterSeconds: 180,
       sourceLabel: "Renfe GTFS-RT VehiclePositions (gtfsrt.renfe.com)",
       vehicleLabelPlatformPattern: RENFE_PLATFORM,
@@ -208,7 +219,13 @@ export const renfeNetwork: NetworkModule = {
       // CRTM concessions in Madrid): a trip verified as the same bus on every day it runs is left to the regional copy
       // (stop ids with fare zones, the consortium's timetable). Partial copies stay whole. Rule and counts in
       // docs/operators/ouigo-alsa.md.
-      duplicateTrips: { lineLabel: "^ALSA - (.+)$" },
+      duplicateTrips: {
+        lineLabel: "^ALSA - (.+)$",
+        // A line the two files number differently, checked trip by trip in that doc (every trip passes the rule).
+        labelAliases: {
+          "92104": "2", // ALSA_2614 "L2 Picon Del Cura-Urb.Los Berrocales" = CRTM urbanos 9__2__104_ "2" (Paracuellos de Jarama)
+        },
+      },
     }),
   ],
 
@@ -251,7 +268,8 @@ export const renfeNetwork: NetworkModule = {
       adapter: "renfe-ld",
       transport: { kind: "gtfs-rt-url", url: "https://gtfsrt.renfe.com/trip_updates_LD.pb" },
       auth: { kind: "none" },
-      ttlSeconds: 20,
+      ttlSeconds: 15,
+      updateIntervalSeconds: LD_EVERY_S,
       staleAfterSeconds: 180,
       sourceLabel: "Renfe GTFS-RT TripUpdates, long distance (gtfsrt.renfe.com)",
       replayFilePrefix: "renfe_ld_trip_updates_",
@@ -263,7 +281,8 @@ export const renfeNetwork: NetworkModule = {
       adapter: "renfe-ld",
       transport: { kind: "gtfs-rt-url", url: "https://gtfsrt.renfe.com/vehicle_positions_LD.pb" },
       auth: { kind: "none" },
-      ttlSeconds: 20,
+      ttlSeconds: 15,
+      updateIntervalSeconds: LD_EVERY_S,
       staleAfterSeconds: 180,
       sourceLabel: "Renfe GTFS-RT VehiclePositions, long distance (gtfsrt.renfe.com)",
       replayFilePrefix: "renfe_ld_vehicle_positions_",
@@ -301,6 +320,9 @@ export const renfeNetwork: NetworkModule = {
       },
       purchaseChannel: { label: "renfe.com", url: "https://www.renfe.com" },
       noRealtimeReason: null,
+      // One route per origin–destination pair ("AVE" Madrid–Barcelona, "AVE" Madrid–Figueres…): lines_at_stop lists one
+      // line per product (AVE, AVLO, Alvia, Intercity…), never 18 "AVE".
+      groupLinesByShortName: true,
     },
     // Cercanías by network: each núcleo keeps its own live-data gates (a Madrid outage never marks
     // Rodalies unreliable) on the one national feed, scoped by the núcleo code that starts trip ids.

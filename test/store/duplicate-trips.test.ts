@@ -57,7 +57,16 @@ const coach: Trip[] = [
   { id: "000000100000071200000006", route: "C712", service: "DAILY", stops: [[C[0]!, "13:00"], [C[1]!, "13:10"], [C[2]!, "13:24"]] },
   // a line far from any regional feed
   { id: "000000200000050000000001", route: "C500", service: "DAILY", stops: [[FAR[0]!, "08:00"], [FAR[1]!, "09:30"]] },
+  // "ALSA - 92712", mapped to the regional "712" by labelAliases: the same bus as R712_1200
+  { id: "000000100009271200000001", route: "C92712", service: "DAILY", stops: [[C[0]!, "12:00"], [C[1]!, "12:10"], [C[2]!, "12:24"]] },
+  // mapped, but R712_1000 with the last stop 12 min later: not shown to be the same bus
+  { id: "000000100009271200000002", route: "C92712", service: "DAILY", stops: [[C[0]!, "10:00"], [C[1]!, "10:10"], [C[2]!, "10:36"]] },
+  // mapped, but R712_1000 by another road (a stop the regional line does not serve)
+  { id: "000000100009271200000003", route: "C92712", service: "DAILY", stops: [[C[0]!, "10:00"], [EXTRA, "10:15"], [C[2]!, "10:24"]] },
+  // "ALSA - 92999", not mapped: R712_1200's timetable under a label the regional feed does not use
+  { id: "000000100009299900000001", route: "C92999", service: "DAILY", stops: [[C[0]!, "12:00"], [C[1]!, "12:10"], [C[2]!, "12:24"]] },
 ];
+const DROPPED = [coach[0]!.id, coach[8]!.id];
 
 function regionalFeed(dir: string): string {
   return write(dir, {
@@ -94,6 +103,8 @@ function coachFeed(dir: string): string {
       "C712,300,ALSA - 712,North - South,,3,,,",
       "C999,300,ALSA - 999,North - South Express,,3,,,",
       "C500,300,ALSA - Far-Sth,Far North-Far South,,3,,,",
+      "C92712,300,ALSA - 92712,L712 North - South,,3,,,",
+      "C92999,300,ALSA - 92999,L999 North - South,,3,,,",
     ],
     "trips.txt": ["route_id,service_id,trip_id,trip_headsign,trip_short_name,direction_id,block_id,shape_id", ...coach.map((t) => `${t.route},${t.id},${t.id},South,,0,,`)],
     "stop_times.txt": [
@@ -118,7 +129,7 @@ const region = (dedup: boolean): RegionConfig => ({
   name: "duplicates",
   timezone: TZ,
   bbox: [-6, 39, -3, 43],
-  staticFeeds: [cfg("reg", "REG_"), cfg("coach", "ALSA_", dedup ? { duplicateTrips: { lineLabel: "^ALSA - (.+)$" } } : {})],
+  staticFeeds: [cfg("reg", "REG_"), cfg("coach", "ALSA_", dedup ? { duplicateTrips: { lineLabel: "^ALSA - (.+)$", labelAliases: { "92712": "712" } } } : {})],
   realtimeFeeds: [],
   operators: [op("regop", "REG_"), op("coachop", "ALSA_")],
   fares: null,
@@ -154,14 +165,13 @@ describe("duplicateTrips (ALSA-shaped coach feed after a regional feed)", () => 
   it("leaves out only the verified copy of the regional bus, and keeps the regional copy", () => {
     expect(trips(off.db, "coach")).toHaveLength(coach.length);
     const kept = trips(on.db, "coach");
-    expect(kept).not.toContain(coach[0]!.id);
-    expect(kept).toEqual(coach.slice(1).map((t) => t.id).sort());
+    expect(kept).toEqual(coach.map((t) => t.id).filter((id) => !DROPPED.includes(id)).sort());
     expect(trips(on.db, "reg")).toEqual(trips(off.db, "reg"));
     const report = on.result.meta.feeds.find((f) => f.feedId === "coach")!;
-    expect(report.counts.tripsFiltered).toBe(1);
-    expect(report.counts.tripsKept).toBe(coach.length - 1);
+    expect(report.counts.tripsFiltered).toBe(2);
+    expect(report.counts.tripsKept).toBe(coach.length - 2);
     expect(report.counts.tripsWithoutStopTimes).toBe(0);
-    expect(report.warnings.join(" ")).toMatch(/1 trip\(s\) not loaded: a feed loaded before this one publishes the same bus/);
+    expect(report.warnings.join(" ")).toMatch(/2 trip\(s\) not loaded: a feed loaded before this one publishes the same bus/);
   });
 
   it("does not load a coach stop that only the left-out copy used", () => {
@@ -195,9 +205,19 @@ describe("duplicateTrips (ALSA-shaped coach feed after a regional feed)", () => 
     expect(trips(on.db, "coach")).toContain(coach[7]!.id);
   });
 
-  it("changes nothing else: connections differ by the left-out trip's two hops only", () => {
+  it("compares a mapped label (labelAliases) as the regional line: the same bus is left out, a different one kept", () => {
+    const kept = trips(on.db, "coach");
+    expect(kept).not.toContain(coach[8]!.id);
+    expect(kept).toEqual(expect.arrayContaining([coach[9]!.id, coach[10]!.id]));
+  });
+
+  it("keeps an unmapped label whole even on the regional line's timetable", () => {
+    expect(trips(on.db, "coach")).toContain(coach[11]!.id);
+  });
+
+  it("changes nothing else: connections differ by the left-out trips' two hops each only", () => {
     const n = (db: Database.Database) => db.prepare("SELECT coalesce(sum(n), 0) FROM connection_blocks").pluck().get() as number;
-    expect(n(off.db) - n(on.db)).toBe(2);
+    expect(n(off.db) - n(on.db)).toBe(4);
   });
 });
 

@@ -97,7 +97,10 @@ export type TransitMode =
   | "other";
 
 export interface LineAtStop {
+  /** The line's route; for a grouped line (OperatorConfig.groupLinesByShortName), the first of routeIds. */
   routeId: string;
+  /** Only on a grouped line: every route listed as this one line. */
+  routeIds?: string[];
   shortName: string | null;
   longName: string | null;
   mode: TransitMode;

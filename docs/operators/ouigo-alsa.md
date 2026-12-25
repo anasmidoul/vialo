@@ -178,8 +178,8 @@ departure within 2 min, times within 10 min, same line, service days from 2026-1
   more than 10 min while every stop matches (1,005; up to 30 min: 661 ALSA 18:10 vs CRTM 17:52 at El Escorial).
 - **Madrid's distinct trips** are mostly lines CRTM's file does not carry: 223, 224, 224A, 226, 227, 229
   (Alcalá–Torrejón–Madrid), Madrid–Toledo, Madrid–Guadalajara, and urban lines L3, L4, L5 of Torrejón's hospital.
-  38 trips match a CRTM urban trip under another label (ALSA "92104" vs CRTM "2", "Ciudalcamp" vs "8"): not the same
-  line by name, so kept.
+  38 trips match a CRTM urban trip under another label (32 of ALSA "92104" = CRTM "2", 6 of "Ciudalcamp" vs "8"):
+  see the label table below.
 - Lines with the most exact copies: Madrid L1 (169), 714 (121), 212 (120), 712 (94), 313 (91), L3 (85), 716 (76),
   211 (76); Catalonia Lleida–Àger (39), Barcelona–Berga (35), Les Borges–Lleida (35).
 
@@ -200,11 +200,23 @@ fares (ATM's zones) and real-time feeds use, and the regional golden answers sta
 merging as train twins: the twin mechanism names train numbers in `train_status` and boards, which coaches do not
 have, and a dropped copy needs no change outside ingestion.
 
+**Labels the two files write differently** (`duplicateTrips.labelAliases`, owner's decision of 2026-12-17: map a
+label only when the source files show it is the same line and every trip of it passes the rule above). The mapping
+only changes which line ALSA's label is compared with; steps 1–5 still apply to each trip. Checked on the files of
+the measurements below, trip by trip with the ingest's own test:
+
+| ALSA label → CRTM label | Mapped | Evidence |
+|---|---|---|
+| "92104" → "2" | **yes** | ALSA route `2614`, "L2 Picon Del Cura-Urb.Los Berrocales", agency ALSA, bus; CRTM urbanos route `9__2__104_` "2", "PICÓN DEL CURA - URB. LOS BERROCALES", agency CRTM, bus. ALSA's label is CRTM's route id without separators (urban line 2 of municipality 104, Paracuellos de Jarama). 32 trips in each file, 07:30–23:15. All 32 ALSA trips pass, each against one CRTM trip of this route: first departure within 2 min, 21–22 stops each within 41 m of CRTM's, times within 2–4 min, boarding and alighting allowed wherever ALSA allows them, and CRTM's trip runs on all of its 262 days from 2026-12-16. |
+| "Ciudalcamp" → "8" | no | ALSA route `4898`, "8 Circular Ciudalcampo" (48 trips); CRTM urbanos `9__8__134_` "8", "CIRCULAR CIUDALCAMPO" (20 trips, San Sebastián de los Reyes). The same line by name, but only 6 of the 48 trips pass (the 27-stop trips, times up to exactly 10 min apart). The other 42 fail: 24 reach one stop 11 min after CRTM's time (6 at S.S.Reyes - Encinas 22, 18 at S.S.Reyes - Arlanza 15), 8 serve a stop the CRTM trip leaving with them does not (Colmenar V - Yerupaja 7), and 10 (of the trips running 53 or 67 days) have no CRTM trip leaving within 2 min. Not every trip passes, so not mapped; all 48 stay. |
+
 **Result** (ingest of the same files, 2026-12-17): **2,443 ALSA trips left out** (748 in Catalonia, 1,695 in
 Madrid: 1,123 against CRTM interurbanos, 572 against CRTM urbanos), 489 ALSA stops not loaded, nothing outside the
 two areas. The analysis and the ingest agree on 2,428 trips; the ingest leaves out 15 more and keeps 21 the analysis
 counted (it matches each stop with the first one in order rather than the nearest, and also compares
-2026-12-16). Partial Madrid copies still appear twice on boards (see open issues).
+2026-12-16). With the label table, **32 more** (all of "92104", route `2614`): **2,475** in all, 2 more ALSA stops
+not loaded (66,313 stops), 656 fewer connections (10,260,893); the golden answers are the same with and without it. Partial Madrid copies still appear twice on boards
+(see open issues).
 
 **Cost** (same files, `spain` with ALSA, without and with the rule; one store at a time for disk space, so the
 planner runs were not interleaved):

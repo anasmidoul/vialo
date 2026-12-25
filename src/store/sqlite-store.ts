@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import type { StopNameVocabulary } from "../config/types.js";
 import type { StaticProvenance } from "../core/types.js";
 import { addDays, weekdayIndex } from "../core/time.js";
-import { serviceDateRange, type StoreMeta } from "./ingest.js";
+import { routeServiceEnds, serviceDateRange, type RouteServiceEnd, type StoreMeta } from "./ingest.js";
 import { readPointer, resolvePointerDb } from "./layout.js";
 import { CONNECTION_BLOCK_IDS } from "./schema.js";
 import { boundingBox, compileVocabulary, haversineM, isGenericToken, nameTokens, type CompiledVocabulary } from "./text.js";
@@ -140,6 +140,21 @@ export interface OpenStoreOptions {
   stopNameVocabulary?: StopNameVocabulary | null;
 }
 
+/** Entries per timetable lookup memo (see SqliteStore.tripMemo); stop times are larger, about 2–3 KB per trip. */
+const MEMO_ROWS = 20_000;
+const MEMO_STOP_TIMES = 5_000;
+
+/** Bounded memo: past `max` entries the oldest-inserted one is evicted. */
+function memo<V>(m: Map<string, V>, key: string, max: number, load: () => V): V {
+  if (m.has(key)) return m.get(key) as V;
+  const v = load();
+  if (m.size >= max) m.delete(m.keys().next().value!);
+  m.set(key, v);
+  return v;
+}
+
+const frozenRows = <T extends object>(rows: T[]): T[] => Object.freeze(rows.map((r) => Object.freeze(r))) as T[];
+
 export class SqliteStore implements StaticStore {
   readonly regionId: string;
   readonly path: string;
@@ -152,7 +167,7 @@ export class SqliteStore implements StaticStore {
   private fareCache: FareTables | null = null;
   private rangeCache: FeedServiceRange[] | null = null;
   private routesByShortNameStmt: Database.Statement | undefined;
-  private routeEnds: Array<{ routeId: string; shortName: string | null; lastServiceDate: string }> | null = null;
+  private routeEnds: RouteServiceEnd[] | null = null;
   private readonly prefixRangeCache = new Map<string, { firstServiceDate: string | null; lastServiceDate: string | null } | null>();
   /** Largest window seen so far: initial column capacity for the next one (avoids regrowth). */
   private connectionsHint = 4096;
@@ -171,6 +186,15 @@ export class SqliteStore implements StaticStore {
    */
   private readonly tripIds: Array<string | undefined> = [];
   private readonly footpathMemo: Array<readonly Footpath[] | undefined> = [];
+  /**
+   * Timetable lookups that live data repeats for the same trains at every feed refresh (about every 15 s): resolving
+   * each trip update to its trip and building the train list read the same trips, stop times and calendars again.
+   * Static data only (live values are never memoized); results are frozen, so no caller can change a shared one.
+   */
+  private readonly tripMemo = new Map<string, TripRow | undefined>();
+  private readonly shortNameMemo = new Map<string, TripRow[]>();
+  private readonly stopTimesMemo = new Map<string, StopTimeRow[]>();
+  private readonly activeMemo = new Map<string, boolean>();
   private closed = false;
   /** Search vocabulary: the one the FTS index was built with. */
   private readonly vocab: CompiledVocabulary;
@@ -339,12 +363,14 @@ export class SqliteStore implements StaticStore {
   }
 
   getTrip(tripId: string): TripRow | undefined {
-    const r = this.stmts.tripById.get(tripId) as TripDbRow | undefined;
-    return r ? toTrip(r) : undefined;
+    return memo(this.tripMemo, tripId, MEMO_ROWS, () => {
+      const r = this.stmts.tripById.get(tripId) as TripDbRow | undefined;
+      return r ? Object.freeze(toTrip(r)) : undefined;
+    });
   }
 
   tripsByShortName(shortName: string): TripRow[] {
-    return (this.stmts.tripsByShortName.all(shortName) as TripDbRow[]).map(toTrip);
+    return memo(this.shortNameMemo, shortName, MEMO_ROWS, () => frozenRows((this.stmts.tripsByShortName.all(shortName) as TripDbRow[]).map(toTrip)));
   }
 
   /** Distinct (from stop, to stop, feed of the trip) pairs over every connection: a one-off scan, for map backgrounds. */
@@ -386,6 +412,10 @@ export class SqliteStore implements StaticStore {
   }
 
   tripStopTimes(tripId: string): StopTimeRow[] {
+    return memo(this.stopTimesMemo, tripId, MEMO_STOP_TIMES, () => frozenRows(this.loadTripStopTimes(tripId)));
+  }
+
+  private loadTripStopTimes(tripId: string): StopTimeRow[] {
     const idx = this.tripIndexOf(tripId);
     if (idx === undefined) return [];
     return (this.stmts.tripStopTimes.all(idx) as Array<{ stop_seq: number; arr: number; dep: number; interp: number; pd: number; stop_id: string }>).map((r) => ({
@@ -401,6 +431,10 @@ export class SqliteStore implements StaticStore {
   }
 
   isServiceActive(serviceId: string, serviceDate: string): boolean {
+    return memo(this.activeMemo, `${serviceId}|${serviceDate}`, MEMO_ROWS, () => this.loadServiceActive(serviceId, serviceDate));
+  }
+
+  private loadServiceActive(serviceId: string, serviceDate: string): boolean {
     const s = this.stmts.serviceIdx.get(serviceId) as { service_idx: number } | undefined;
     if (!s) return false;
     const date = Number(serviceDate);
@@ -727,23 +761,11 @@ export class SqliteStore implements StaticStore {
   }
 
   routeServiceEndsForIdPrefix(prefix: string): Array<{ routeId: string; shortName: string | null; lastServiceDate: string }> {
-    // One scan of trips for every route, once per store: per-prefix queries cost a full scan each.
-    this.routeEnds ??= (
-      this.db
-        .prepare(
-          `WITH rs AS (SELECT DISTINCT route_idx, service_idx FROM trips),
-                se AS (SELECT service_idx, max(d) AS last FROM (
-                         SELECT service_idx, end_date AS d FROM calendar
-                         UNION ALL SELECT service_idx, date FROM calendar_dates WHERE exception_type = 1)
-                       GROUP BY service_idx)
-           SELECT r.route_id AS routeId, r.short_name AS shortName, max(se.last) AS last
-           FROM rs JOIN se ON se.service_idx = rs.service_idx JOIN routes r ON r.route_idx = rs.route_idx
-           GROUP BY rs.route_idx`,
-        )
-        .all() as Array<{ routeId: string; shortName: string | null; last: number | null }>
-    )
-      .filter((r) => r.last !== null)
-      .map((r) => ({ routeId: r.routeId, shortName: r.shortName, lastServiceDate: String(r.last) }));
+    // Computed at ingest (meta 'route-service-ends'); a store built before that runs the scan once (about 1.4 s on spain).
+    this.routeEnds ??= (() => {
+      const row = this.db.prepare("SELECT value FROM meta WHERE key = 'route-service-ends'").get() as { value: string } | undefined;
+      return row ? (JSON.parse(row.value) as RouteServiceEnd[]) : routeServiceEnds(this.db);
+    })();
     return this.routeEnds.filter((r) => r.routeId.startsWith(prefix)).map((r) => ({ ...r }));
   }
 

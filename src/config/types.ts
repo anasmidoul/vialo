@@ -111,9 +111,11 @@ export interface StaticFeedConfig {
    * stop of the trip in the same order (each within 150 m, times within 10 min), letting riders board and alight
    * wherever this trip does, and running on every day this trip runs from the day before ingestion on. Anything less (a
    * stop, a day, a boarding or a time the others lack) loads the trip whole. Counted in tripsFiltered, with a warning.
-   * Applied wherever the trip runs, never by area.
+   * Applied wherever the trip runs, never by area. `labelAliases` maps a label as read by `lineLabel` (exact text) to
+   * the label the other feed gives the same line, for a line the two publishers number differently; the rest of the
+   * rule still applies to every trip. Each entry is checked against both files first (docs/operators/ouigo-alsa.md).
    */
-  duplicateTrips?: { lineLabel: string };
+  duplicateTrips?: { lineLabel: string; labelAliases?: Record<string, string> };
   /**
    * The feed may be missing (e.g. its only source needs a credential this deployment lacks): when no
    * source is usable, ingestion skips it and records why in the store meta instead of failing.
@@ -146,8 +148,14 @@ export interface RealtimeFeedConfig {
   adapter: string;
   transport: RealtimeTransport;
   auth: AuthConfig;
-  /** Cache TTL, matched to the feed's observed cadence. */
+  /** Cache TTL, matched to the feed's observed cadence. With updateIntervalSeconds, the longest a payload is kept. */
   ttlSeconds: number;
+  /**
+   * How often the source publishes a new version (seconds, measured). When set, a cached payload expires when the
+   * next version is due (feed timestamp + interval + a publication margin) instead of a fixed TTL after the fetch,
+   * so an answer is not served from a version the source has already replaced. Absent: plain ttlSeconds.
+   */
+  updateIntervalSeconds?: number;
   /** A payload whose feed timestamp is older than this is reported as stale (scheduled-only). */
   staleAfterSeconds: number;
   /** Source label shown in provenance. */
@@ -276,6 +284,12 @@ export interface OperatorConfig {
   purchaseChannel: { label: string; url: string } | null;
   /** Statement shown when the operator has no live data at all. */
   noRealtimeReason: string | null;
+  /**
+   * lines_at_stop lists this operator's routes that share a mode and short name as ONE line (its routeIds, every
+   * destination). For feeds whose routes are origin–destination pairs of one product, not lines (Renfe AV/LD: one
+   * "AVE" route per pair of stations). Routes with another short name stay separate.
+   */
+  groupLinesByShortName?: boolean;
 }
 
 /** Usage semantics of a fare product — NOT part of GTFS-Fares v2, so it is region configuration. */
