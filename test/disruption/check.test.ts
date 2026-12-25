@@ -52,8 +52,12 @@ beforeAll(async () => {
 describe("checkJourney (real slice + recorded real-time)", () => {
   const canceledTrip = { from: stop("ROD_71708"), to: stop("ROD_79004"), date: SLICE_DATE, departSeconds: hms(21, 46) };
 
-  it("14-min-late R2 → at-risk, recommends the later but faster ROD_5144V28558R2", async () => {
-    const r = await checkJourney({ from: stop("ROD_71801"), to: stop("ROD_71708"), date: SLICE_DATE, departSeconds: hms(21, 40) }, deps());
+  const lateR2 = { from: stop("ROD_71801"), to: stop("ROD_71708"), date: SLICE_DATE, departSeconds: hms(21, 40) };
+
+  it("14-min-late R2 (chosen from the timetable) → at-risk, recommends the later but faster ROD_5144V28558R2", async () => {
+    const d = deps();
+    const timetable = await planAndCompare(lateR2, d);
+    const r = await checkJourney({ itinerary: timetable.alternatives[timetable.recommended!]!.itinerary }, d);
     expect(trips(r.original.legs)).toEqual(["ROD_5144V28389R2"]);
     expect(r.status).toBe("at-risk");
     expect(r.assessment.legs[0]).toMatchObject({ status: "delayed", arrivalDelaySeconds: 840 });
@@ -66,6 +70,16 @@ describe("checkJourney (real slice + recorded real-time)", () => {
     expect(r.alternative!.itinerary.legs[0]).toMatchObject({ realtime: { departureEstimate: "carried-forward-from-earlier-stop", arrivalEstimate: "carried-forward-from-earlier-stop" } });
     expect(r.alternative!.summary).toContain("(1 estimated, not exact)");
     expect(r.explanation).toContain("These time differences rely on estimated live times");
+  });
+
+  it("from/to: checks the journey plan_journey recommends with the same live data (the faster R2), not the timetable's late one", async () => {
+    const d = deps();
+    const live = await planAndCompare({ ...lateR2, overlay: await d.realtime.buildOverlay(), applyRealtime: true }, d);
+    const r = await checkJourney(lateR2, d);
+    expect(trips(live.alternatives[live.recommended!]!.itinerary.legs)).toEqual(["ROD_5144V28558R2"]);
+    expect(trips(r.original.legs)).toEqual(["ROD_5144V28558R2"]);
+    expect(r.status).not.toBe("disrupted");
+    expect(r.explanation).toContain("Checked journey: the one plan_journey recommends for this origin, destination and time with the same live data.");
   });
 
   it("stale feeds (clock 2 h after recording) → no live claims", async () => {

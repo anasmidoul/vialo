@@ -73,7 +73,9 @@ describe("region with fares: null (review cycle 2, #4)", () => {
     const best = plan.s.plan.alternatives[plan.s.plan.recommended];
     expect(best.fare).toMatchObject({ status: "unknown", reason: "region has no fare data", reference: null });
     expect(plan.text).toContain("Fares: unknown — region has no fare data.");
-    const chk = await call(noFares, "check_journey_disruptions", { from_stop_id: "ROD_71708", to_stop_id: "ROD_79004", date: "2026-12-11", time: "21:46" });
+    // The timetable's journey (cancelled in the recorded feed), checked as an itinerary.
+    const timetable = await call(noFares, "plan_journey", { from_stop_id: "ROD_71708", to_stop_id: "ROD_79004", date: "2026-12-11", time: "21:46", apply_realtime: false });
+    const chk = await call(noFares, "check_journey_disruptions", { itinerary: timetable.s.plan.alternatives[timetable.s.plan.recommended].itinerary });
     expect(chk.isError).toBe(false);
     expect(chk.s.report.status).toBe("disrupted");
     expect(chk.s.report.explanation).toContain("Fare comparison unavailable: region has no fare data.");
