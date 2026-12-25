@@ -1,0 +1,5 @@
+﻿route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,route_color,route_text_color
+9010011,1,901,"Estación (901) > Chamberí (912)",M,3,414141,FFFFFF
+9010022,1,901,"Chamberí (912) > Estación (902)",M,3,414141,FFFFFF
+9020011,1,902,"Gran Vía (904) > Unamuno (911)",M,3,414141,FFFFFF
+9030011,1,903,"Servicio especial (901) > (915)",M,3,414141,FFFFFF

@@ -1,0 +1,3 @@
+﻿service_id,date,exception_type
+INVA,20270111,1
+INVB,20270112,1
