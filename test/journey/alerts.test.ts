@@ -70,6 +70,17 @@ describe("journeyAlerts", () => {
     expect(r.map((a) => [a.entityId, a.onTravelDate])).toEqual([["next", true], ["end", null], ["unsure", null]]);
     expect(journeyAlertLines(r, 2)).toHaveLength(1);
   });
+  it("a lift notice at a station of the journey is listed on a line of its own, with its full text", () => {
+    const lift = { ...alert("asc", [ent({ stopId: "SOL" })]), header: { es: "Ascensor de la estación de Sol, con acceso a vía 1, se encuentra fuera de servicio." } };
+    const works = dated("c5", "Obras el 18 de diciembre en la línea.");
+    const r = run([lift, works]);
+    expect(r.map((a) => [a.entityId, a.kind, a.alternatives])).toEqual([["asc", "accessibility", [1]], ["c5", "service", [1]]]);
+    const lines = journeyAlertLines(r, 2);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^Alerts published for these journeys .*Obras el 18 de diciembre/);
+    expect(lines[0]).not.toContain("Ascensor");
+    expect(lines[1]).toMatch(/^Station accessibility notices on these journeys \(lifts, escalators, step-free access; the plan is not changed by them\): alternative 1 — Sol: "Ascensor de la estación de Sol, con acceso a vía 1, se encuentra fuera de servicio\."/);
+  });
   it("Madrid opts in; Catalonia does not (its journeys fetch no alerts)", () => {
     expect(madrid.alertsInJourneys).toBe(true);
     expect(catalonia.alertsInJourneys).toBeUndefined();

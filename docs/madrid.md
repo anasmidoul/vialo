@@ -476,7 +476,11 @@ Integration, in one PR, Madrid only:
   stays with the journey's alerts) when it says the notice runs on ("a partir de", "desde el", "hasta el", "en vigor",
   "nuevos horarios"), has a numeric date, names a month outside a date it reads, or names a weekday that disagrees
   with its date; nor when the notice has a published end. A leg's next day counts as its date (trains past midnight).
-  The hours in the text (17:00–20:30) are not read. Only regions with `alertsInJourneys` fetch alerts when planning.
+  The hours in the text (17:00–20:30) are not read. Station accessibility notices (a lift, escalator or reduced-mobility
+  access out of service; Renfe gives them no effect code, so the text must name one and nothing about the service) are
+  listed on a line of their own, "Station accessibility notices on these journeys…", with `kind: "accessibility"`; a
+  notice that also names trains, a closure, buses or works on the line stays with the service alerts.
+  Only regions with `alertsInJourneys` fetch alerts when planning.
   Catalonia does not set it.
 - **Coverage baseline:** `coverage_report` shows the store the Renfe baseline was measured on (`70aedd2c10ff`) next
   to the store in use; each operator summary adds that the rates describe that earlier store, while every live
