@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+47T9001C1 ,1071,C1 ,Valle -León            ,2
+10T9001C1 ,1071,C1 ,Otro núcleo            ,2

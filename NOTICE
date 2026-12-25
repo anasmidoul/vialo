@@ -190,18 +190,30 @@ timestamp. No publisher below endorses, sponsors or takes part in this project.
    their ids, names, times and texts are not taken from any response. test/fixtures/region-madrid/
    holds invented feeds in the CRTM, ArcGIS and EMT formats (real place names, invented ids and
    times); payloads in the EMT formats inside the tests are invented the same way. test/fixtures/
-   region-castilla-y-leon/ holds an invented feed in the Salamanca de Transportes format (real
-   street names, invented numbers, ids, places and times).
+   region-castilla-y-leon/ holds invented feeds in the formats of that region's sources (some real
+   street and station names; invented numbers, ids, places and times).
 
 
-9. Castilla y León region (TRANSIT_MCP_REGION=castilla-y-leon) — Salamanca de Transportes
-   --------------------------------------------------------------------------------------
-   GTFS of the urban buses of Salamanca: dataset 1389 of the Spanish National Access Point (NAP,
-   nap.transportes.gob.es), mirrored by the Mobility Database as mdb-2823
-   (https://files.mobilitydatabase.org/mdb-2823/latest.zip). The mirror adds no terms of its own.
+9. Castilla y León region (TRANSIT_MCP_REGION=castilla-y-leon) — NAP timetables
+   ----------------------------------------------------------------------------
+   GTFS files of the Spanish National Access Point (NAP, nap.transportes.gob.es), mirrored by the
+   Mobility Database at https://files.mobilitydatabase.org/<id>/latest.zip: Salamanca de
+   Transportes (dataset 1389, mdb-2823), AvilaBus (mdb-2772), Avanza Soria (mdb-2818), Autocares
+   Viagón (mdb-2786), Autos Álvarez (mdb-2787) and Ancebus (mdb-2795). The mirror adds no terms.
    Licence: the NAP licence, https://nap.transportes.gob.es/licencia-datos (conditions in entry 1a).
    - Credit: "Fuente de los datos: MITRAMS (Punto de Acceso Nacional de transporte multimodal),
      datos explotados (procesados)" and "Powered by MITRAMS", with a link to
      https://www.transportes.gob.es/
-   - Changes: format conversion; ids prefixed "SAL_"; values are not changed.
-   - No row of this feed is committed; the test feed is synthetic (entry 8).
+   - Changes: format conversion; ids prefixed per feed; values are not changed.
+   - No row of these feeds is committed; the test feeds are synthetic (entry 8).
+   Cercanías León uses Renfe's Cercanías files, under the terms and credit of Renfe's entry above.
+
+
+10. Castilla y León region — AUVASA (Valladolid city buses)
+    ------------------------------------------------------
+    GTFS and GTFS-RT published at https://www.auvasa.es/empresa/datos-abiertos/
+    Licence: Creative Commons Attribution 3.0 Spain (CC BY 3.0 ES),
+    https://creativecommons.org/licenses/by/3.0/es/
+    - Credit: "Fuente: AUVASA"
+    - Changes: format conversion; ids prefixed "VAL_"; delays computed against the timetable.
+    - No row or capture of these feeds is committed; the test data is synthetic (entry 8).

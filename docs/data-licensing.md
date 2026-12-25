@@ -259,12 +259,18 @@ Public tree: no CRTM or EMT row, capture or response; fixtures are synthetic, wr
 captures used during development stay outside the repository. Figures derived from CRTM and EMT data are outcomes and
 aggregate counts only (`docs/madrid.md`, `src/regions/madrid.coverage-baseline.json` for Renfe, `docs/perf-baselines.md`).
 
-## 9. Castilla y León: Salamanca de Transportes (2026-12-25)
+## 9. Castilla y León (2026-12-25)
 
 - **Salamanca urban buses**, dataset 1389 of the Spanish NAP through the Mobility Database mirror `mdb-2823`: the NAP licence of
   section 2a, with the MITRAMS credit. Any terms of the operator itself were not read: its website excludes robots.
-- **Decision:** no row of the feed is in the public tree; the fixture is synthetic, written from the format. Figures derived
-  from it are aggregate counts only ([castilla-y-leon.md](castilla-y-leon.md)).
+- **AvilaBus, Avanza Soria, Autocares Viagón, Autos Álvarez and Ancebus**: NAP files through the mirrors `mdb-2772`, `mdb-2818`,
+  `mdb-2786`, `mdb-2787` and `mdb-2795`: the same licence and credit.
+- **AUVASA** (Valladolid), GTFS and GTFS-RT: CC BY 3.0 ES, credit "Fuente: AUVASA" (https://www.auvasa.es/empresa/datos-abiertos/).
+- **Cercanías León**: Renfe's Cercanías files, CC BY 4.0, as in the other regions.
+- **Burgos** (`https://www.aytoburgos.es/GTFS/Google_transit.zip`): no licence is published with the file, and the site's legal notice
+  forbids copying its contents for public use without written permission (**UNRESOLVED**). Not used.
+- **Decision:** no row of these feeds is in the public tree; the fixtures are synthetic, written from the formats. Figures derived
+  from them are aggregate counts only ([castilla-y-leon.md](castilla-y-leon.md)).
 
 ## Runtime attribution
 

@@ -1,0 +1,3 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+T9,08:15:00,08:15:00,CASERIO,1
+T9,10:05:00,10:05:00,SALAMANCA,2
