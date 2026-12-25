@@ -2,7 +2,8 @@
  * Cross-region names and coverage messages (src/mcp/router.ts). resolve_stop: an exact name match in one region
  * answers from that region alone (Sagrada Família: exact TMB station in Catalonia, only "Camarena - Sagrada Familia"
  * in Madrid); exact in several stays ambiguous across them. Messages about the covered area name every served region.
- * Madrid's EMT stops 74 "Tarragona" and 75 "Prueba - Manresa" are synthetic rows added for these collisions.
+ * Madrid's EMT stops 74 "Tarragona", 75 "Prueba - Manresa" and 76 "Av. Gelida - Barcelona" are synthetic rows added
+ * for these collisions.
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,6 +81,24 @@ describe("cross-region names and coverage messages", () => {
     expect(await call(catMad, "resolve_stop", { query: "Sitges" })).toEqual(await call(catOnly, "resolve_stop", { query: "Sitges" }));
     expect(await call(catMad, "resolve_stop", { query: "Santa Eugenia" })).toEqual(await call(madOnly, "resolve_stop", { query: "Santa Eugenia" }));
     expect(await call(madCat, "resolve_stop", { query: "Sitges" })).toEqual(await call(catOnly, "resolve_stop", { query: "Sitges" }));
+  });
+
+  it("the city a name gives picks the region, over a street elsewhere with that city in its name", async () => {
+    // "Gelida, Barcelona": Catalonia's Gelida, not Madrid's "Av. Gelida - Barcelona" (which has every word).
+    const cases: Array<[string, Client]> = [["Gelida, Barcelona", catOnly], ["Tarragona, Barcelona", catOnly], ["Tarragona, Madrid", madOnly], ["Manresa, Madrid", madOnly]];
+    for (const [query, own] of cases) {
+      const ownQ = await call(own, "resolve_stop", { query });
+      expect(ownQ.s.status).not.toBe("not-found");
+      expect(await call(catMad, "resolve_stop", { query })).toEqual(ownQ);
+      expect(await call(madCat, "resolve_stop", { query })).toEqual(ownQ);
+    }
+  });
+
+  it("a translated name does not hide the region where the rider's own words are a longer name", async () => {
+    // Catalonia's vocabulary folds aeropuerto to aeroport ("El Prat Aeroport"); Madrid has "Madrid-Aeropuerto T4".
+    const both = async (query: string) => (await call(catMad, "resolve_stop", { query })).s.regions?.map((x: Structured) => x.region);
+    expect(await both("Aeropuerto")).toEqual(["catalonia", "madrid"]);
+    expect(await both("Aeroport")).toBeUndefined(); // Catalan: only Catalonia has it
   });
 
   it("exact in both regions stays ambiguous across them, in the configured order", async () => {
@@ -180,6 +199,16 @@ describe("cross-region names and coverage messages", () => {
       await same("plan_journey", journey("Manresa", "Aravaca"), ["catalonia", "madrid"], "madrid");
     });
 
+    it("the city a name gives picks the region; two cities are two regions", async () => {
+      const args = journey("Gelida, Barcelona", "Tarragona");
+      expect((await call(catOnly, "plan_journey", args)).s.error?.code).not.toBe("place-ambiguous");
+      await same("plan_journey", args, ["madrid", "catalonia"], "catalonia");
+      await same("plan_journey", journey("Aravaca, Madrid", "Majadahonda"), ["catalonia", "madrid"], "madrid");
+      for (const [from, to] of [["Gelida, Barcelona", "Tarragona, Madrid"], ["Barcelona", "Madrid"], ["Barcelona Sants", "Madrid"]] as const) {
+        expect((await call(catMad, "plan_journey", journey(from, to))).s.error.code).toBe("several-regions");
+      }
+    });
+
     it("names in different regions, or matching several, get an honest error; no match at all goes to the default region", async () => {
       const cross = await call(catMad, "plan_journey", journey("Aravaca", "Sitges"));
       expect(cross.isError).toBe(true);
@@ -241,6 +270,17 @@ describe("cross-region names and coverage messages", () => {
     const r = await call(catMad, "coverage_report");
     expect(r.s.summary).toBe(`${own.s.summary}\nThis server also covers ${MAD} (region 'madrid'): call coverage_report with region for its coverage.`);
     expect({ ...r.s, summary: own.s.summary }).toEqual(own.s);
+  });
+
+  it("recommend_fare_title by zones names no region: the answer says which one it is for; region or stops leave it out", async () => {
+    const args = { trips_per_month: 40, zones: 1 };
+    const own = await call(catOnly, "recommend_fare_title", args);
+    const r = await call(catMad, "recommend_fare_title", args);
+    expect(r.s.summary).toBe(`${own.s.summary}\nThis answer is for ${CAT}: the call named no region. For ${MAD} (region 'madrid'), call again with region.`);
+    expect(r.text).toContain("the call named no region");
+    expect(await call(catMad, "recommend_fare_title", { ...args, region: "catalonia" })).toEqual(own);
+    const byStops = await call(catMad, "recommend_fare_title", { trips_per_month: 40, from_stop_id: "ROD_71801", to_stop_id: "ROD_71708" });
+    expect(byStops.text).not.toContain("named no region");
   });
 
   describe("an explicit region contradicted by the call", () => {

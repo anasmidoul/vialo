@@ -43,8 +43,9 @@ export const PACKAGE_VERSION: string = (() => {
 export function regionsInstructions(router: RegionRouter): string {
   const names = router.contexts.map((c) => `${c.region.name} (${c.region.id})`).join(", ");
   return (
-    `- Regions: this server covers ${names}. A stop id or a location selects its region, and so do a journey's place names; resolve_stop searches every region when given only a name. When several regions match, the answer asks: ask the rider, then pass region. ` +
-    "Pass region only to narrow a name, zone or coverage question. Journeys between regions are not available yet: say so instead of combining answers."
+    `- Regions: this server covers ${names}. Work out which one the rider means from what they say (a city, town, operator, line or fare title) or from earlier in the conversation, and pass region with a place name or a fare question; do not ask when that tells you. ` +
+    "A stop id or a location selects its region by itself. Give a stop's own name in query, not the city (\"Sol\" with region, not \"Sol, Madrid\"). When nothing tells you, leave region out: resolve_stop searches every region, a journey goes where its place names are, and when several regions match the answer asks: ask the rider then. " +
+    "The rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name. Journeys between regions are not available yet: say so instead of combining answers."
   );
 }
 
@@ -102,7 +103,7 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
         ...("operator_id" in config.inputSchema
           ? { operator_id: z.enum(opIds).optional().describe(`Operator id, by region: ${byRegion}`) }
           : {}),
-        region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region to answer from; omit when a stop id or location is given (it selects the region)"),
+        region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region the rider means, from the city, town, operator or line they name or earlier in the conversation; omit when a stop id or location is given (it selects the region)"),
       };
     }
     if (typeof handler === "function") {
