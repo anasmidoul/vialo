@@ -204,6 +204,8 @@ export interface StaticStore {
    * Optional so test fakes need not implement it; SqliteStore always does.
    */
   routesByShortName?(shortName: string): RouteRow[];
+  /** Routes whose short name starts with `start`, ignoring case (all feeds/operators). Optional as above. */
+  routesByNameStart?(start: string): RouteRow[];
   getTrip(tripId: string): TripRow | undefined;
   tripStopTimes(tripId: string): StopTimeRow[];
   isServiceActive(serviceId: string, serviceDate: string): boolean;

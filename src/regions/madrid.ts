@@ -47,6 +47,18 @@ export const madrid: RegionConfig = {
       "de", "del", "la", "el", "los", "las", "y", "a", "en",
     ],
   },
+  cityNames: ["Comunidad de Madrid", "Madrid"],
+  // The stations are signed "Sol", "Aeropuerto T4", "Feria de Madrid". The full names only match two bus stops of a
+  // street in another town and the airport's cargo terminal.
+  placeAliases: {
+    "Puerta del Sol": "Sol",
+    "Aeropuerto Adolfo Suárez Madrid-Barajas": "Aeropuerto",
+    "Aeropuerto Madrid-Barajas": "Aeropuerto",
+    "Aeropuerto de Barajas": "Aeropuerto",
+    "Aeropuerto Barajas": "Aeropuerto",
+    "Barajas T4": "Aeropuerto T4",
+    IFEMA: "Feria de Madrid",
+  },
 
   staticFeeds: [
     {

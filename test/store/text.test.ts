@@ -9,7 +9,7 @@ describe("name normalization", () => {
   it("strips accents, case and punctuation and expands the region's abbreviations (Catalonia)", () => {
     expect(normalizeName("Pl. Catalunya", CAT)).toBe("placa catalunya");
     expect(normalizeName("PLAÇA DE CATALUNYA", CAT)).toBe("placa de catalunya");
-    expect(normalizeName("Plaza Cataluña", CAT)).toBe("placa cataluna");
+    expect(normalizeName("Plaza Cataluña", CAT)).toBe("placa catalunya");
     expect(normalizeName("Av. Paral·lel", CAT)).toBe("avinguda parallel");
     expect(nameTokens("Sant Adrià - Pg. Marítim", CAT)).toEqual(["sant", "adria", "passeig", "maritim"]);
     expect(nameTokens("  ", CAT)).toEqual([]);

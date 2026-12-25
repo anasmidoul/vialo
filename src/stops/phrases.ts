@@ -14,6 +14,11 @@ export interface BoardPhrases {
   late: (min: number) => string;
   early: (min: number) => string;
   atEarlierStop: (delay: string) => string;
+  /** A row whose last live update is outdated (carried-update-outdated): said on the row itself. */
+  outdatedUpdate: string;
+  /** Such a row kept after its timetable time (it may still be running late): "scheduled HH:MM (passed)". */
+  scheduledPassed: (hhmm: string) => string;
+  outdatedMayBeLate: string;
   via: (name: string, hhmm: string) => string;
   there: (hhmm: string) => string;
   platformChanged: (stopId: string) => string;
@@ -24,6 +29,8 @@ export interface BoardPhrases {
   noLive: (line: string | undefined, window: number) => string;
   noDeparture: (line: string | undefined, towards: string | undefined, window: number, timetableNote: boolean) => string;
   lineNotHere: (line: string, linesHere: string) => string;
+  /** A line filter that also lists the line's lettered variants (C4 → C4a, C4b). */
+  lineVariants: (line: string, variants: string) => string;
   noLinesInTimetable: string;
   /** A station listed for its access data only: the operator has no usable timetable here. */
   noTimetable: (operators: string) => string;
@@ -80,6 +87,9 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   late: (m) => `${m} min late`,
   early: (m) => `${m} min early`,
   atEarlierStop: (d) => `${d} at an earlier stop`,
+  outdatedUpdate: "last live update is outdated",
+  scheduledPassed: (t) => `scheduled ${t} (passed)`,
+  outdatedMayBeLate: "last live update is outdated; it may still be running late",
   via: (n, t) => ` (via ${n} ${t})`,
   there: (t) => ` (there ${t})`,
   platformChanged: (id) => ` — platform changed (now ${id})`,
@@ -91,6 +101,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   noDeparture: (line, towards, w, note) =>
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
+  lineVariants: (line, v) => `Line ${line} includes its variants here: ${v}.`,
   noLinesInTimetable: "none in the timetable",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Lines" : "Line"} ${lines.join(", ")}: the published timetable has no ${weekdayRanges(days, EN_DAYS, (a, b) => `${a}–${b}`)} service after ${last}, while other days continue. This is a gap in the published data, not evidence that there is no service.`,
@@ -115,6 +126,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     "live-listed-separately": "timetable rows; live predictions listed separately",
     "no-update-for-trip": "trip not in the live feed",
     "trip-update-stale": "the feed's update for the trip is too old",
+    "carried-update-outdated": "the feed's update for the trip names a stop it passed long ago",
     "stale-feed": "live feed too old",
     "fetch-failed": "live feed unavailable",
     "clock-skew": "live feed timestamped ahead of this server's clock",
@@ -126,6 +138,13 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
     "update-for-later-stops-only": "no live prediction for this stop",
     "no-matching-live-predictions": "no live prediction for this line here",
     "live-not-requested": "not checked live",
+    "offline": "live data not fetched (offline)",
+    "static-feed-expired": "timetable expired, so live data cannot be matched",
+    "no-feed-for-scope": "no feed covers these stops or lines",
+    "operator-has-no-resolution": "live data cannot be matched to the timetable",
+    "trips-not-resolvable": "live data cannot be matched to the timetable",
+    "http-status": "live feed answered with an error",
+    "operator-excluded": "operator left out of this answer",
   },
   whyOther: (code) => `no reliable live data: ${code}`,
   noLiveData: "no live data",
@@ -179,6 +198,9 @@ const SPANISH: BoardPhrases = {
   late: (m) => `${m} min de retraso`,
   early: (m) => `${m} min de adelanto`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "la última actualización en tiempo real está desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ya pasó)`,
+  outdatedMayBeLate: "la última actualización en tiempo real está desfasada; puede que aún pase con retraso",
   via: (n, t) => ` (pasa por ${n} a las ${t})`,
   there: (t) => ` (allí a las ${t})`,
   platformChanged: (id) => ` — cambio de andén (ahora ${id})`,
@@ -190,6 +212,7 @@ const SPANISH: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
+  lineVariants: (line, v) => `La línea ${line} incluye aquí sus variantes: ${v}.`,
   noLinesInTimetable: "ninguna en el horario",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Líneas" : "Línea"} ${lines.join(", ")}: el horario publicado no tiene servicio ${days.length > 1 ? "los días" : "el"} ${weekdayRanges(days, ES_DAYS, (a, b) => `de ${a} a ${b}`)} después del ${last}, aunque los demás días sigue. Es un hueco en los datos publicados, no prueba de que no haya servicio.`,
@@ -214,6 +237,7 @@ const SPANISH: BoardPhrases = {
     "live-listed-separately": "horario; las predicciones en tiempo real van aparte",
     "no-update-for-trip": "el viaje no figura en los datos en tiempo real",
     "trip-update-stale": "la actualización del viaje es demasiado antigua",
+    "carried-update-outdated": "la actualización del viaje se refiere a una parada que pasó hace rato",
     "stale-feed": "datos en tiempo real demasiado antiguos",
     "fetch-failed": "datos en tiempo real no disponibles",
     "clock-skew": "datos en tiempo real con hora posterior a la del servidor",
@@ -225,6 +249,13 @@ const SPANISH: BoardPhrases = {
     "update-for-later-stops-only": "sin predicción en tiempo real para esta parada",
     "no-matching-live-predictions": "sin predicción en tiempo real para esta línea aquí",
     "live-not-requested": "no consultado en tiempo real",
+    "offline": "tiempo real no consultado (sin conexión)",
+    "static-feed-expired": "horario caducado, así que no se pueden cruzar los datos en tiempo real",
+    "no-feed-for-scope": "ninguna fuente cubre estas paradas o líneas",
+    "operator-has-no-resolution": "los datos en tiempo real no se pueden cruzar con el horario",
+    "trips-not-resolvable": "los datos en tiempo real no se pueden cruzar con el horario",
+    "http-status": "la fuente en tiempo real respondió con un error",
+    "operator-excluded": "operador excluido de esta respuesta",
   },
   whyOther: (code) => `sin datos fiables en tiempo real: ${code}`,
   noLiveData: "sin datos en tiempo real",
@@ -268,6 +299,9 @@ const CATALAN: BoardPhrases = {
   late: (m) => `${m} min de retard`,
   early: (m) => `${m} min d'avançament`,
   atEarlierStop: (d) => `${d} en una parada anterior`,
+  outdatedUpdate: "l'última actualització en temps real està desfasada",
+  scheduledPassed: (t) => `hora programada ${t} (ja ha passat)`,
+  outdatedMayBeLate: "l'última actualització en temps real està desfasada; potser encara arriba tard",
   via: (n, t) => ` (passa per ${n} a les ${t})`,
   there: (t) => ` (allà a les ${t})`,
   platformChanged: (id) => ` — canvi d'andana (ara ${id})`,
@@ -279,6 +313,7 @@ const CATALAN: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
+  lineVariants: (line, v) => `La línia ${line} inclou aquí les seves variants: ${v}.`,
   noLinesInTimetable: "cap a l'horari",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Línies" : "Línia"} ${lines.join(", ")}: l'horari publicat no té servei ${days.length > 1 ? "els dies" : "el"} ${weekdayRanges(days, CA_DAYS, (a, b) => `de ${a} a ${b}`)} després del ${last}, tot i que la resta de dies continua. És un buit en les dades publicades, no prova que no hi hagi servei.`,
@@ -303,6 +338,7 @@ const CATALAN: BoardPhrases = {
     "live-listed-separately": "horari; les prediccions en temps real van a part",
     "no-update-for-trip": "el viatge no consta a les dades en temps real",
     "trip-update-stale": "l'actualització del viatge és massa antiga",
+    "carried-update-outdated": "l'actualització del viatge es refereix a una parada que va passar fa estona",
     "stale-feed": "dades en temps real massa antigues",
     "fetch-failed": "dades en temps real no disponibles",
     "clock-skew": "dades en temps real datades després de l'hora del servidor",
@@ -314,6 +350,13 @@ const CATALAN: BoardPhrases = {
     "update-for-later-stops-only": "sense predicció en temps real per a aquesta parada",
     "no-matching-live-predictions": "sense predicció en temps real per a aquesta línia aquí",
     "live-not-requested": "no consultat en temps real",
+    "offline": "temps real no consultat (sense connexió)",
+    "static-feed-expired": "horari caducat, així que no es poden encreuar les dades en temps real",
+    "no-feed-for-scope": "cap font no cobreix aquestes parades o línies",
+    "operator-has-no-resolution": "les dades en temps real no corresponen a l'horari",
+    "trips-not-resolvable": "les dades en temps real no corresponen a l'horari",
+    "http-status": "la font en temps real ha retornat un error",
+    "operator-excluded": "operador exclòs d'aquesta resposta",
   },
   whyOther: (code) => `sense dades fiables en temps real: ${code}`,
   noLiveData: "sense dades en temps real",
@@ -354,6 +397,12 @@ function weekdayRanges(days: number[], names: readonly string[], join: (a: strin
 const EN_DAYS = Object.freeze(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
 const ES_DAYS = Object.freeze(["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]);
 const CA_DAYS = Object.freeze(["dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge"]);
+
+/** A reason code worded as the board words it, for answer text; the code itself stays in structuredContent. */
+export function reasonText(code: string | null | undefined, language?: string): string {
+  const P = boardPhrases(language);
+  return code && Object.hasOwn(P.why, code) ? P.why[code]! : P.noLiveData;
+}
 
 export function boardPhrases(language: string | undefined): BoardPhrases {
   const primary = (language ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";

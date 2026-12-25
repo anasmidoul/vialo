@@ -14,7 +14,13 @@ export interface TripRealtimeState {
    * Delay (seconds) to apply from a given stop_sequence onward. Sorted by stopSequence ascending.
    * A delay applies to that stop and propagates downstream until the next entry.
    */
-  delays: Array<{ stopSequence: number; arrivalDelay: number | null; departureDelay: number | null }>;
+  delays: Array<{
+    stopSequence: number;
+    arrivalDelay: number | null;
+    departureDelay: number | null;
+    /** The update is too old to carry forward to later stops (src/realtime/carry.ts); it applies at its own stop only. */
+    outdated?: true;
+  }>;
   /** stop_sequences the vehicle will not serve. */
   skippedStopSequences: number[];
   operatorId: string;

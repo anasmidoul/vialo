@@ -143,7 +143,7 @@ describe("Metro stations in answers (Madrid fixture)", () => {
 
   it("service_alerts at a Metro station says Metro has no alert source: unknown, never 'no disruption'", async () => {
     const { text } = await call("service_alerts", { stop_id: "est_90_9958" });
-    expect(text).toContain('Metro de Madrid: no alert feed available (operator-has-no-realtime) — unknown, not "no disruption".');
+    expect(text).toContain('Metro de Madrid: no alert feed available (no live source) — unknown, not "no disruption".');
   });
 
   it("a bus interchange that is also a Metro station (merged row, Metro entrances) reports Metro alerts as unknown too", async () => {
@@ -151,7 +151,7 @@ describe("Metro stations in answers (Madrid fixture)", () => {
     const ops = (s.operators as Array<{ operatorId: string }>).map((o) => o.operatorId);
     expect(ops).toContain("crtm-interurbanos");
     expect(ops).toContain("metro-madrid");
-    expect(text).toContain('Metro de Madrid: no alert feed available (operator-has-no-realtime) — unknown, not "no disruption".');
+    expect(text).toContain('Metro de Madrid: no alert feed available (no live source) — unknown, not "no disruption".');
   });
 
   it("no Metro in planning: no connection touches a Metro station or entrance", () => {

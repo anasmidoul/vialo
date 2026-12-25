@@ -17,6 +17,7 @@ import type { ToolContext } from "../context.js";
 import { failure, guarded, ok } from "../respond.js";
 import { purchaseInfo } from "./fares.js";
 import { consentParam, stopsDeps } from "./stops.js";
+import { reasonText } from "../../stops/phrases.js";
 
 /** Name candidates closer than this to the first one are treated as one place (e.g. metro + FGC + Rodalies at Pl. Catalunya). */
 const SAME_PLACE_M = CO_LOCATED_M;
@@ -257,13 +258,13 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
             [
               ...realtimeOperators.filter(relevant).map(
                 (o) =>
-                  `${o.operatorId} ${o.coverage}${o.reason ? ` (${o.reason})` : ""}${o.source ? ` — ${o.source}` : ""}` +
+                  `${o.operatorId} ${o.coverage}${o.reason ? ` (${reasonText(o.reason)})` : ""}${o.source ? ` — ${o.source}` : ""}` +
                   (o.feedId
                     ? ` [feed ${o.feedId}${o.feedTimestamp ? `, feed time ${o.feedTimestamp}` : ""}${o.fetchedAt ? `, fetched ${o.fetchedAt}` : ""}` +
                       `${o.ageSeconds !== null ? `, ${o.ageSeconds} s old` : ""}${o.fromCache ? ", cached" : ""}]`
                     : ""),
               ),
-              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} ${o.coverage} (${o.reason})`),
+              ...noTripFeed.filter(relevant).map((o) => `${o.operatorId} ${o.coverage} (${reasonText(o.reason)})`),
             ].join(", ") || "none"
           }.`
         : "Real-time not applied (timetable only).";
@@ -277,20 +278,21 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
       if (s.region.alertsInJourneys && plan.alternatives.length) {
         const legs = plan.alternatives.flatMap((x) => x.itinerary.legs.flatMap((l) => (l.mode === "transit" && l.operatorId ? [l] : [])));
         const snaps: Array<RtSnapshot<RtAlert>> = [];
-        const unchecked: string[] = [];
+        const noSource: string[] = [];
         for (const op of [...new Set(legs.map((l) => l.operatorId!))]) {
           const own = legs.filter((l) => l.operatorId === op);
           const feeds = operatorAlertFeeds(s.region, op);
           const ids = feeds.length <= 1 ? [undefined] : relevantAlertFeeds(s.region, op, { stopIds: own.flatMap((l) => [l.fromStopId, l.toStopId]), routeIds: own.map((l) => l.routeId) }).map((f) => f.id);
-          if (!feeds.length) unchecked.push(op);
+          if (!feeds.length) noSource.push(op);
           else for (const f of ids) snaps.push(await s.realtime.alerts(op, f));
         }
-        for (const x of snaps) if (x.coverage !== "live" && !unchecked.includes(x.operatorId)) unchecked.push(x.operatorId);
+        const notLive = [...new Set(snaps.flatMap((x) => (x.coverage === "live" ? [] : [x.operatorId])))];
         const stop = (id: string) => s.store.getStop(id);
         const found = journeyAlerts(plan.alternatives.map((x) => x.itinerary), snaps, { name: (id) => stop(id)?.name ?? null, parent: (id) => stop(id)?.parentStation ?? null }, s.region.languages);
         alertNotes = [
           ...journeyAlertLines(found, plan.alternatives.length),
-          ...(unchecked.length ? [`Alerts could not be checked for ${unchecked.join(", ")} (no live alert source here).`] : []),
+          ...(noSource.length ? [`Alerts could not be checked for ${noSource.join(", ")} (no live alert source here).`] : []),
+          ...(notLive.length ? [`Alerts could not be checked for ${notLive.join(", ")} (the alert feed gave no current data).`] : []),
         ];
         alertData = {
           alerts: found,

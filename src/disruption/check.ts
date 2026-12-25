@@ -50,6 +50,7 @@ import { describeExpired, relevantExpired, type ExpiredTimetable } from "../stor
 import type { StaticStore } from "../store/types.js";
 import { namesNoLineStopOrTrain, operatorAlertFeeds, relevantAlertFeeds } from "../realtime/alert-feeds.js";
 import { alertText, collapse, quoteDescription } from "../realtime/alert-text.js";
+import { reasonText } from "../stops/phrases.js";
 
 export { ALERT_DESCRIPTION_MAX_CHARS, alertText, quoteDescription } from "../realtime/alert-text.js";
 
@@ -396,14 +397,14 @@ export async function checkJourney(input: CheckInput, deps: CheckDeps): Promise<
   const lines: string[] = [];
   const caveats = assessment.legs
     .filter((l) => !LIVE_STATUSES.has(l.status))
-    .map((l) => `${legLabel(original, l.legIndex)}: ${l.status === "no-data" ? "no live data" : "scheduled only"} — ${l.reason ? `${l.reason}: ` : ""}${l.detail}`);
+    .map((l) => `${legLabel(original, l.legIndex)}: ${l.status === "no-data" ? "no live data" : "scheduled only"} — ${l.detail}`);
   const alertCaveats = () =>
     [
       ...[...alertSnaps.entries()]
         .filter(([, s]) => s.coverage !== "live")
         .map(([k, s]) => {
           const [op, f] = k.split("|");
-          return `Alerts could not be checked for ${op}${f ? ` (${f})` : ""}: ${s.note.reason ?? s.coverage} — ${s.note.detail}`;
+          return `Alerts could not be checked for ${op}${f ? ` (${f})` : ""}: ${reasonText(s.note.reason)} — ${s.note.detail}`;
         }),
       ...operators.filter((op) => snapsOf(original, op).length === 0).map((op) => `Alerts could not be checked for ${op}: none of its alert feeds covers this journey's legs.`),
       ...(alternative ? opsOf(alternative.itinerary).filter((op) => snapsOf(alternative!.itinerary, op).length === 0) : []).map(

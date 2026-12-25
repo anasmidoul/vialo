@@ -14,9 +14,10 @@ import type { PlannerConfig } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { overlayInputs } from "../realtime/overlay.js";
 import type { StaticStore } from "../store/types.js";
-import { delayDetail, ESTIMATE_REASON } from "./connections.js";
+import { delayDetail, ESTIMATE_REASON, OUTDATED_UPDATE_DETAIL } from "./connections.js";
 import { noTripFeedReason, platformChangeDetail, type TripFeedRegion } from "./csa.js";
 import type { Itinerary, TransitLeg } from "./types.js";
+import { reasonText } from "../stops/phrases.js";
 
 /** |delay| below this is reported as on time. */
 export const ON_TIME_TOLERANCE_SECONDS = 60;
@@ -122,7 +123,7 @@ function assessLeg(
       return { ...base, status: "scheduled-only", reason: "operator-has-no-trip-feed", detail: noFeed };
     }
     if (op && op.coverage === "no-data") {
-      return { ...base, status: "no-data", reason: op.reason ?? "operator-feed-no-data", detail: `No live data from ${leg.operatorId}${op.reason ? ` (${op.reason})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled.` };
+      return { ...base, status: "no-data", reason: op.reason ?? "operator-feed-no-data", detail: `No live data from ${leg.operatorId}${op.reason ? ` (${reasonText(op.reason)})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled.` };
     }
     if (op && op.coverage !== "live") {
       // The operator's feed itself was not usable (clock skew, stale, expired timetable…): say why.
@@ -130,7 +131,7 @@ function assessLeg(
         ...base,
         status: "scheduled-only",
         reason: op.reason ?? "operator-scheduled-only",
-        detail: `Live data from ${leg.operatorId} is not usable${op.reason ? ` (${op.reason})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled only.`,
+        detail: `Live data from ${leg.operatorId} is not usable${op.reason ? ` (${reasonText(op.reason)})` : ""}${op.detail ? `: ${op.detail}` : ""}; times are scheduled only.`,
       };
     }
     return {
@@ -156,8 +157,8 @@ function assessLeg(
   const aDet = delayDetail(st, leg.toStopSequence, "arr", rows);
   const dd = dDet?.delay ?? null;
   const ad = aDet?.delay ?? null;
-  const departureEstimate = dDet && dDet.basis !== "exact" ? ESTIMATE_REASON[dDet.basis] : null;
-  const arrivalEstimate = aDet && aDet.basis !== "exact" ? ESTIMATE_REASON[aDet.basis] : null;
+  const departureEstimate = dDet && dDet.delay !== null && dDet.basis !== "exact" ? ESTIMATE_REASON[dDet.basis] : null;
+  const arrivalEstimate = aDet && aDet.delay !== null && aDet.basis !== "exact" ? ESTIMATE_REASON[aDet.basis] : null;
   const refEstimate = ad !== null ? arrivalEstimate : departureEstimate;
   const est = refEstimate
     ? ` (estimate, not an exact prediction: ${refEstimate === ESTIMATE_REASON["carried-forward"] ? "the delay reported at an earlier stop is assumed to persist" : "the feed gave only the other (arrival/departure) delay for this stop"})`
@@ -173,6 +174,9 @@ function assessLeg(
     predictedArrivalSeconds: ad === null ? null : Math.max(leg.scheduledArrivalSeconds + ad, leg.scheduledDepartureSeconds + (dd ?? 0)),
   };
   const ref = ad ?? dd;
+  if (ref === null && (dDet?.basis === "carried-update-outdated" || aDet?.basis === "carried-update-outdated")) {
+    return { ...live, status: "scheduled-only", reason: "carried-update-outdated", detail: OUTDATED_UPDATE_DETAIL };
+  }
   if (ref === null) {
     return { ...live, status: "scheduled-only", reason: "no-prediction-for-leg-stops", detail: "The trip is in the live feed, but with no prediction for this leg's stops; times are scheduled." };
   }

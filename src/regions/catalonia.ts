@@ -35,6 +35,12 @@ export const catalonia: RegionConfig = {
       st: "sant", sta: "santa",
       est: "estacio", estacion: "estacio",
       rbla: "rambla",
+      // Spanish names of places signed in Catalan: "Plaza de España", "Aeropuerto T1", "San Cugat", "Arco de Triunfo".
+      espana: "espanya", cataluna: "catalunya", aeropuerto: "aeroport", universidad: "universitat",
+      gerona: "girona", lerida: "lleida", tarrasa: "terrassa", villafranca: "vilafranca", villanueva: "vilanova",
+      san: "sant", francia: "franca", norte: "nord", centro: "centre", playa: "platja", puerto: "port",
+      arco: "arc", triunfo: "triomf", paralelo: "parallel", valle: "vall", ciudadela: "ciutadella", villa: "vila",
+      jaime: "jaume", glorias: "glories",
     },
     // Optional in a query, rank-only, so "Plaça Catalunya" also finds a stop named "Catalunya".
     // (`pla` is ambiguous — "Pla de ..." is a common Catalan toponym — but folding it to placa only
@@ -44,6 +50,7 @@ export const catalonia: RegionConfig = {
       "les", "els", "l", "d", "i", "y", "a", "en", "s",
     ],
   },
+  cityNames: ["Barcelona"],
 
   staticFeeds: [
     {
@@ -63,6 +70,9 @@ export const catalonia: RegionConfig = {
       // ROD_ stops (and their fare areas) are kept.
       excludeAgencyIds: ["ROD_1071"],
       hasFares: true,
+      // Figueres L2 (2026-12-18 feed): each run is published on the normal route and on a provisional diversion
+      // (stops "PROVISIONAL MUNTANER 7", "PROVISIONAL SALVADOR DALI 116"), same service, start and end.
+      runsPublishedPerRoute: true,
       filterRationale:
         "Rodalies (agency ROD_1071) trips excluded: ATM's copy is partial and its trip ids do not match Renfe real-time; replaced by the Renfe Cercanías feed.",
     },

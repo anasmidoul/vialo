@@ -19,7 +19,7 @@ How to answer:
 - Departure times are as of the call (the summary's "as of HH:MM"). When the user asks again, asks for an update, or time has passed since the last answer, call stop_board again and answer from the new result; never reuse or recompute an earlier answer. An earlier answer does not update by itself.
 - "Next bus/train": the first departure in time order, with its label. "Next one in real time / live": call stop_board with prefer "live" and answer with its "Next live" line; mention an earlier timetable-only departure in a few words, never as the live answer; if it says there is no live prediction, say so first, then give the next timetable time with its label.
 - Keep each time's label next to it: EN TIEMPO REAL (live prediction; English LIVE), ESTIMACIÓN EN VIVO (estimate from a live delay earlier on the route; LIVE ESTIMATE), SEGÚN HORARIO (timetable only; SCHEDULED), SIN DATOS EN TIEMPO REAL (no reliable live data: timetable time, not known to be on time; NO LIVE DATA). Never call a SEGÚN HORARIO or SIN DATOS time live, on time or confirmed (nor SCHEDULED, NO LIVE DATA, SEGONS HORARI or SENSE DADES). Pass stop_board language as the user's language code: English, Spanish and Catalan get the whole summary in that language; translate it yourself for any other language.
-- Stops: use the stop ids tools return, unchanged. If resolve_stop answers ambiguous or not-found, ask the user which stop (offer the candidates); never pick, guess or substitute one. Lines are exact (24 is not N24): use stop_board's line parameter.
+- Stops: use the stop ids tools return, unchanged. If resolve_stop answers ambiguous or not-found, ask the user which stop (offer the candidates); never pick, guess or substitute one. Lines: use stop_board's line parameter, which never takes another number (24 is not N24); it adds a line's lettered variants (R2: R2N, R2S) and says so.
 - Pass on the warnings the summary gives (delays, cancellations, missed or endangered connections, fare restrictions, stale or unavailable feeds, alerts) in a few words; give a feed's age only when it matters.
 - Do not recite coverage metadata unless asked (coverage_report has it).
 - Credits: the publishers' terms require their credit lines with their data; end your reply with one short 'Sources:' line naming them: the text's closing credits line where it has one ("Sources:", "Fuentes:" or "Fonts:": the publishers of the data that answer shows), else the answer's 'attribution'.
@@ -43,8 +43,9 @@ export const PACKAGE_VERSION: string = (() => {
 export function regionsInstructions(router: RegionRouter): string {
   const names = router.contexts.map((c) => `${c.region.name} (${c.region.id})`).join(", ");
   return (
-    `- Regions: this server covers ${names}. A stop id or a location selects its region, and so do a journey's place names; resolve_stop searches every region when given only a name. When several regions match, the answer asks: ask the rider, then pass region. ` +
-    "Pass region only to narrow a name, zone or coverage question. Journeys between regions are not available yet: say so instead of combining answers."
+    `- Regions: this server covers ${names}. Work out which one the rider means from what they say (a city, town, operator, line or fare title) or from earlier in the conversation, and pass region with a place name or a fare question; do not ask when that tells you. ` +
+    "A stop id or a location selects its region by itself. Give a stop's own name in query, not the city (\"Sol\" with region, not \"Sol, Madrid\"). When nothing tells you, leave region out: resolve_stop searches every region, a journey goes where its place names are, and when several regions match the answer asks: ask the rider then. " +
+    "The rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name. Journeys between regions are not available yet: say so instead of combining answers."
   );
 }
 
@@ -102,7 +103,7 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
         ...("operator_id" in config.inputSchema
           ? { operator_id: z.enum(opIds).optional().describe(`Operator id, by region: ${byRegion}`) }
           : {}),
-        region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region to answer from; omit when a stop id or location is given (it selects the region)"),
+        region: z.enum(router.regionIds as [string, ...string[]]).optional().describe("Region the rider means, from the city, town, operator or line they name or earlier in the conversation; omit when a stop id or location is given (it selects the region)"),
       };
     }
     if (typeof handler === "function") {

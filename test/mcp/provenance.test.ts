@@ -110,7 +110,7 @@ describe("real catalonia config (90 % resolution floor) on the slice", () => {
     const strict = await connect(dir, catalonia);
     const plan = await call(strict, "plan_journey", CASES[0]![1]);
     expect(plan.s.realtimeOperators.find((o: Structured) => o.operatorId === "renfe-rodalies")).toMatchObject({ coverage: "scheduled-only", reason: "low-resolution-rate" });
-    expect(plan.text).toContain("renfe-rodalies scheduled-only (low-resolution-rate)");
+    expect(plan.text).toContain("renfe-rodalies scheduled-only (live feed matches too few timetable trips to trust)");
     const legs = plan.s.plan.alternatives[plan.s.plan.recommended].itinerary.legs as Structured[];
     expect(legs.filter((l) => l.mode === "transit").every((l) => l.realtime.status === "scheduled-only")).toBe(true);
     // The canceled trip is NOT avoided: without trusted live data the plan is timetable-only.
@@ -119,5 +119,10 @@ describe("real catalonia config (90 % resolution floor) on the slice", () => {
     const chk = await call(strict, "check_journey_disruptions", CASES[1]![1]);
     expect(chk.s.report.status).toBe("cannot-assess");
     expect(chk.s.report.assessment.legs.map((l: Structured) => l.reason)).toEqual(["low-resolution-rate"]);
+    // The text words the reason; the code stays in structuredContent.
+    const detail = chk.s.report.assessment.legs[0].detail as string;
+    expect(detail).toContain("(live feed matches too few timetable trips to trust)");
+    // No code in either answer's text (the JSON after it keeps them).
+    for (const t of [chk.text, plan.text]) expect(t.split("\n{")[0]).not.toContain("low-resolution-rate");
   });
 });

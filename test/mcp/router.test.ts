@@ -60,8 +60,9 @@ describe("several regions in one server", () => {
       ["check_journey_disruptions", { from_stop_id: "ROD_71801", to_stop_id: "ROD_71708", date: "2026-12-11", time: "21:30" }],
       ["service_alerts", { stop_id: "ROD_71801" }],
       ["fare_quote", { from_stop_id: "ROD_71801", to_stop_id: "ROD_71708" }],
-      ["recommend_fare_title", { trips_per_month: 40, zones: 1 }],
-      ["coverage_report", { region: "catalonia" }], // without region it adds a line naming Madrid (router-names.test.ts)
+      // Without region these two add a line naming Madrid (router-names.test.ts).
+      ["recommend_fare_title", { trips_per_month: 40, zones: 1, region: "catalonia" }],
+      ["coverage_report", { region: "catalonia" }],
     ];
     for (const [name, args] of calls) {
       const { region: _omit, ...catArgs } = args;
