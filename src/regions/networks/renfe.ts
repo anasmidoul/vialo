@@ -219,7 +219,13 @@ export const renfeNetwork: NetworkModule = {
       // CRTM concessions in Madrid): a trip verified as the same bus on every day it runs is left to the regional copy
       // (stop ids with fare zones, the consortium's timetable). Partial copies stay whole. Rule and counts in
       // docs/operators/ouigo-alsa.md.
-      duplicateTrips: { lineLabel: "^ALSA - (.+)$" },
+      duplicateTrips: {
+        lineLabel: "^ALSA - (.+)$",
+        // A line the two files number differently, checked trip by trip in that doc (every trip passes the rule).
+        labelAliases: {
+          "92104": "2", // ALSA_2614 "L2 Picon Del Cura-Urb.Los Berrocales" = CRTM urbanos 9__2__104_ "2" (Paracuellos de Jarama)
+        },
+      },
     }),
   ],
 

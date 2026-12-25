@@ -111,9 +111,11 @@ export interface StaticFeedConfig {
    * stop of the trip in the same order (each within 150 m, times within 10 min), letting riders board and alight
    * wherever this trip does, and running on every day this trip runs from the day before ingestion on. Anything less (a
    * stop, a day, a boarding or a time the others lack) loads the trip whole. Counted in tripsFiltered, with a warning.
-   * Applied wherever the trip runs, never by area.
+   * Applied wherever the trip runs, never by area. `labelAliases` maps a label as read by `lineLabel` (exact text) to
+   * the label the other feed gives the same line, for a line the two publishers number differently; the rest of the
+   * rule still applies to every trip. Each entry is checked against both files first (docs/operators/ouigo-alsa.md).
    */
-  duplicateTrips?: { lineLabel: string };
+  duplicateTrips?: { lineLabel: string; labelAliases?: Record<string, string> };
   /**
    * The feed may be missing (e.g. its only source needs a credential this deployment lacks): when no
    * source is usable, ingestion skips it and records why in the store meta instead of failing.
