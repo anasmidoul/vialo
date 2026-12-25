@@ -320,6 +320,9 @@ export const renfeNetwork: NetworkModule = {
       },
       purchaseChannel: { label: "renfe.com", url: "https://www.renfe.com" },
       noRealtimeReason: null,
+      // One route per origin–destination pair ("AVE" Madrid–Barcelona, "AVE" Madrid–Figueres…): lines_at_stop lists one
+      // line per product (AVE, AVLO, Alvia, Intercity…), never 18 "AVE".
+      groupLinesByShortName: true,
     },
     // Cercanías by network: each núcleo keeps its own live-data gates (a Madrid outage never marks
     // Rodalies unreliable) on the one national feed, scoped by the núcleo code that starts trip ids.
