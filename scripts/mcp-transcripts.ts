@@ -107,6 +107,7 @@ if (mode === "first-use") {
   await call("Metro journey disruption check, L1 → L5 via Plaça de Sants (live metro alerts; no trip-level live data)", "check_journey_disruptions", { from_stop_id: "TMB_1.111", to_stop_id: "TMB_1.519" });
 } else {
 await call("What can this server tell me? (coverage)", "coverage_report", {});
+await call("How do I top up my Burgos bus card? (its web top-up is out of service: says so)", "transport_card", { card: "burgos-bonobur" });
 await call("Ambiguous stop code → candidates", "resolve_stop", { query: "324" });
 await call("Stop code disambiguated by operator", "resolve_stop", { query: "324", operator_id: "tmb" });
 await call("Unknown stop code → not-found, no guess", "resolve_stop", { query: "999999" });

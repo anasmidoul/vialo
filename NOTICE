@@ -15,14 +15,15 @@ figures computed by this project from the ingested data: per-municipality stop a
 and operator names (docs/coverage/), and timetable-matching rates for Rodalies, FGC and AMB
 (src/regions/catalonia.coverage-baseline.json, docs/). Whether those need more than the
 attribution below is an open question (docs/data-licensing.md, section 7).
-Every answer of the server lists the credit lines below for the sources it used ("attribution").
+Every answer built from these sources lists the credit lines below for the ones it used
+("attribution").
 
 The test fixtures come from downloads of 2026-12-11; the figures in the docs come from stores
 ingested between 2026-12-11 and 2026-12-13 (each document names its store); ICGC: 2026-12-13. The terms were first read on 2026-12-11
 and 2026-12-12 and re-read on 2026-12-14 (docs/data-licensing.md records what each page says).
-Source update dates are kept: each answer's static provenance carries every
-feed's version and source last-modified date, and every real-time answer carries the feed's own
-timestamp. No publisher below endorses, sponsors or takes part in this project.
+Source update dates are kept: the static provenance of each answer from the timetables carries
+every feed's version and source last-modified date, and every real-time answer carries the feed's
+own timestamp. No publisher below endorses, sponsors or takes part in this project.
 
 
 1. ATM aggregated GTFS (incl. GTFS-Fares v2) — Consorci de l'Autoritat del Transport Metropolità

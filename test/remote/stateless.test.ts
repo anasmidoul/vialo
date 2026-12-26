@@ -25,7 +25,7 @@ import { sliceRegion } from "../stops/helpers.js";
 import { call, connect, INIT, MCP_HEADERS, raw, startServer, type Running } from "./helpers.js";
 
 const NOW_MS = (RENFE_TU_TS + 30) * 1000;
-const TOOLS = ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board"];
+const TOOLS = ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board", "transport_card"];
 const PLAN = { from_stop_id: "ROD_71708", to_stop_id: "ROD_79004", date: "2026-12-11", time: "21:46" };
 const PROTO = { ...MCP_HEADERS, "Mcp-Protocol-Version": "2025-11-25" };
 
@@ -74,7 +74,7 @@ describe("stateless Streamable HTTP: protocol", () => {
     expect(a.app.sessionCount()).toBe(0);
   });
 
-  it("lists the same ten tools, with the same schemas, as the in-memory transport", async () => {
+  it("lists the same tools, with the same schemas, as the in-memory transport", async () => {
     const { client } = await connect(a.url);
     const tools = (await client.listTools()).tools;
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -86,7 +86,7 @@ describe("stateless Streamable HTTP: protocol", () => {
     expect((await raw(a.port, { method: "POST", headers: MCP_HEADERS, body: JSON.stringify(INIT) })).status).toBe(200);
     const list = await raw(b.port, { method: "POST", headers: PROTO, body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) });
     expect(list.status).toBe(200);
-    expect(message(list.body).result!.tools).toHaveLength(10);
+    expect(message(list.body).result!.tools).toHaveLength(11);
     const plan = await raw(b.port, { method: "POST", headers: PROTO, body: toolCall(3, "plan_journey", { ...PLAN, apply_realtime: false }) });
     expect(plan.status).toBe(200);
     expect(message(plan.body).result!.structuredContent!.plan).toBeTruthy();
@@ -106,7 +106,7 @@ describe("stateless Streamable HTTP: protocol", () => {
   });
 });
 
-describe("stateless Streamable HTTP: all ten tools answer exactly as over the in-memory transport", () => {
+describe("stateless Streamable HTTP: every tool answers exactly as over the in-memory transport", () => {
   const cases: Array<[string, Record<string, unknown>]> = [
     ["coverage_report", {}],
     ["lines_at_stop", { stop_id: "ROD_71802" }],
@@ -125,6 +125,14 @@ describe("stateless Streamable HTTP: all ten tools answer exactly as over the in
     expect(h).toEqual(l);
     expect(h.isError).toBe(false);
     expect(h.s.attribution.length).toBeGreaterThan(0);
+    await client.close();
+  });
+
+  it("transport_card (no credits line: it reads no timetable)", async () => {
+    const { client } = await connect(a.url);
+    const [h, l] = await Promise.all([call(client, "transport_card", { card: "Salamanca bus" }), call(local, "transport_card", { card: "Salamanca bus" })]);
+    expect(h).toEqual(l);
+    expect(h.s.status).toBe("found");
     await client.close();
   });
 
@@ -284,7 +292,7 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
     expect(run({ TRANSIT_MCP_REGIONS: "catalonia, madrid", TRANSIT_MCP_REGION: "catalonia" })[1]).toBe("node dist/src/ingest.js --region catalonia [stations=]");
   });
 
-  it("serves /mcp (all ten tools, real store) and /health, also when handed over as /api/mcp by a rewrite", async () => {
+  it("serves /mcp (every tool, real store) and /health, also when handed over as /api/mcp by a rewrite", async () => {
     const port = await serve(createVercelHandler(baseEnv()));
     const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(TOOLS);
@@ -324,11 +332,11 @@ describe("Vercel entry (src/vercel.ts, as api/mcp.js builds it)", () => {
       ["madrid", "unavailable"],
     ]);
     expect(body.problems).toContain("madrid: no static store has been ingested yet");
-    // Catalonia still answers; every tool takes an optional region.
+    // Catalonia still answers; every tool but transport_card (all of Spain) takes an optional region.
     const { client } = await connect(new URL(`http://127.0.0.1:${port}/mcp`));
     const tools = (await client.listTools()).tools;
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS);
-    for (const t of tools) expect((t.inputSchema.properties as Record<string, { enum?: string[] }>).region?.enum).toEqual(["catalonia", "madrid"]);
+    for (const t of tools.filter((t) => t.name !== "transport_card")) expect((t.inputSchema.properties as Record<string, { enum?: string[] }>).region?.enum).toEqual(["catalonia", "madrid"]);
     expect((await call(client, "plan_journey", PLAN)).isError).toBe(false);
     // region names the region; Madrid's coverage comes from its config, its stops need its store.
     expect((await call(client, "coverage_report", { region: "madrid" })).text).toMatch(/Coverage for Comunidad de Madrid/);

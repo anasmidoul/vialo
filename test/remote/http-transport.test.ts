@@ -15,7 +15,7 @@ import { sliceRegion } from "../stops/helpers.js";
 import { call, connect, INIT, loopbackFetch, MCP_HEADERS, raw, startServer, type Running, type Structured } from "./helpers.js";
 
 const NOW_MS = (RENFE_TU_TS + 30) * 1000;
-const TOOLS = ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board"];
+const TOOLS = ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board", "transport_card"];
 
 let ctx: AppContext;
 let srv: Running;
@@ -50,7 +50,7 @@ describe("Streamable HTTP: protocol", () => {
     await client.close();
   });
 
-  it("lists the same ten tools, with the same schemas and annotations, as the in-memory transport", async () => {
+  it("lists the same tools, with the same schemas and annotations, as the in-memory transport", async () => {
     const overHttp = (await http.listTools()).tools;
     expect(overHttp.map((t) => t.name).sort()).toEqual(TOOLS);
     expect(overHttp).toEqual((await local.listTools()).tools);
@@ -65,7 +65,7 @@ describe("Streamable HTTP: protocol", () => {
   });
 });
 
-describe("Streamable HTTP: all ten tools answer exactly as over the in-memory transport", () => {
+describe("Streamable HTTP: every tool answers exactly as over the in-memory transport", () => {
   const both = async (name: string, args: Record<string, unknown> = {}) => {
     // Warm the shared real-time cache first, so neither answer differs only in `fromCache`.
     await call(local, name, args);
@@ -115,6 +115,12 @@ describe("Streamable HTTP: all ten tools answer exactly as over the in-memory tr
     const byZones = await both("recommend_fare_title", { trips_per_month: 40, zones: 2 });
     expect(byZones.s.error.code).toBe("unknown-zone-count");
     await both("recommend_fare_title", { trips_per_month: 40, from_stop_id: "ROD_71802", to_stop_id: "ROD_71708" });
+  });
+
+  it("transport_card (no credits line: it reads no timetable)", async () => {
+    const [h, l] = await Promise.all([call(http, "transport_card", { card: "Salamanca bus" }), call(local, "transport_card", { card: "Salamanca bus" })]);
+    expect(h).toEqual(l);
+    expect(h.s.status).toBe("found");
   });
 
   it("an invalid argument is rejected by the SDK's schema validation, as on stdio", async () => {

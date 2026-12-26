@@ -20,8 +20,14 @@ This record is about what **this repository** may carry. The server itself does 
 data: whoever runs it downloads the timetables (`npm run ingest`) and fetches the live feeds from
 the publishers, under the publishers' terms, for their own deployment. So an operator whose
 fixtures are kept out of the public tree (ATM, FGC, TMB, AMB) still works at runtime, and every
-answer credits its sources. Whether a particular deployment meets each publisher's terms is for
-its deployer to check; Vialo being free and non-commercial does not by itself settle that.
+answer built from their data credits its sources. Whether a particular deployment meets each
+publisher's terms is for its deployer to check; Vialo being free and non-commercial does not by
+itself settle that.
+
+**Transport cards** (`src/regions/cards.ts`): facts about each card, read on public pages of
+operators, councils and the press and written in our own words, with the names of menus and buttons
+as the pages have them. No timetable, fare table or image of theirs is copied. How they are checked:
+[cards.md](cards.md).
 
 ## Summary
 
@@ -264,9 +270,10 @@ aggregate counts only (`docs/madrid.md`, `src/regions/madrid.coverage-baseline.j
 The terms ask that the source (and the update date) be cited where the data is shown. An MCP
 server cannot see where its answers end up, so:
 
-1. Every tool answer carries `attribution`: the credit lines (NOTICE wording) of every feed of the
-   timetable store the answer was computed with (store-wide: an answer may draw on stop names,
-   lines or fares of any of them), and of each operator whose real-time payload was fetched for
+1. Every tool answer but `transport_card`'s, which uses none of these sources, carries
+   `attribution`: the credit lines (NOTICE wording) of every feed of the timetable store the
+   answer was computed with (store-wide: an answer may draw on stop names, lines or fares of
+   any of them), and of each operator whose real-time payload was fetched for
    it, even when that payload was then judged stale or unmatched. Error answers the server builds
    carry them too; arguments the MCP SDK rejects before the tool runs (schema validation) get the
    SDK's plain error, with no credits, because no data was used.

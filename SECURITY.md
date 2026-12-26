@@ -12,7 +12,8 @@ In scope:
 
 - the MCP server and tools in `src/` (for example input validation, handling of untrusted GTFS / GTFS-RT feed data, path handling of the data directory and replay directory, resource exhaustion);
 - the ingest and helper scripts in `scripts/`;
-- leaks of credentials (`TMB_APP_ID` / `TMB_APP_KEY`, tokens) or of a user's location, which must never be stored or logged.
+- leaks of credentials (`TMB_APP_ID` / `TMB_APP_KEY`, tokens) or of a user's location, which must never be stored or logged;
+- a page named in the card list (`src/regions/cards.ts`) that is not the operator's, or no longer is: riders sign in and pay there.
 
 Out of scope:
 

@@ -1,6 +1,6 @@
 # Vialo on Vercel Functions
 
-This guide covers running the remote MCP endpoint (`/mcp`) on Vercel without a server to maintain. It uses the same server code as the Docker deployment ([remote-mcp.md](remote-mcp.md)) and stdio, with the same 10 tools and schemas. The [Docker deployment](remote-mcp.md#deploying-it-publicly) still works unchanged.
+This guide covers running the remote MCP endpoint (`/mcp`) on Vercel without a server to maintain. It uses the same server code as the Docker deployment ([remote-mcp.md](remote-mcp.md)) and stdio, with the same tools and schemas. The [Docker deployment](remote-mcp.md#deploying-it-publicly) still works unchanged.
 
 ## How it works
 
@@ -17,7 +17,7 @@ This design gives the following guarantees:
 - **Immutable, versioned snapshots.** Each deployment has exactly one store, read-only. Concurrent requests read the same file, and no ingest ever runs while serving.
 - **Atomic publication.** A new snapshot goes live when Vercel switches production to the new deployment. Requests already running finish on the old deployment.
 - **A failed ingest publishes nothing.** If the feeds cannot be fetched or fail validation, the build fails and production keeps serving the last good deployment. Instant rollback works as for any Vercel deployment.
-- **Stale data is reported.** If refreshes keep failing, `/health` reports `degraded` once the store is older than `TRANSIT_MCP_STORE_MAX_AGE_HOURS` (72 h). Every answer still carries its feed dates.
+- **Stale data is reported.** If refreshes keep failing, `/health` reports `degraded` once the store is older than `TRANSIT_MCP_STORE_MAX_AGE_HOURS` (72 h). Every answer from the timetables still carries its feed dates.
 
 **The server is stateless.** Consecutive requests from one client may reach different instances, so `src/vercel.ts` always sets `TRANSIT_MCP_HTTP_STATELESS=1`:
 
@@ -140,7 +140,7 @@ same day's Production calls (Catalonia only) are the comparison.
 
 ```bash
 curl -s https://<host>/health                     # status ok, store version, feed dates
-node <client> https://<host>/mcp                  # initialize, tools/list (10), tools/call
+node <client> https://<host>/mcp                  # initialize, tools/list (11), tools/call
 ```
 
 Check these as well:

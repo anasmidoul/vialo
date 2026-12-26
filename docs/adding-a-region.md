@@ -128,7 +128,8 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
   time, access radius, maximum transfers and search window.
 - **`realtimeCoverageBaseline`:** the measured file from step 3, or absent.
 - **`attribution`:** the credit line each publisher's terms ask for, with the static feed ids and
-  real-time operator ids it covers; every answer lists the lines of the sources it used.
+  real-time operator ids it covers; every answer built from them lists the lines of the
+  sources it used.
   `validateRegion` rejects an entry that names a feed or operator the region does not have, so a
   region derived from another one (for example with a feed removed) must filter its `attribution` too.
 

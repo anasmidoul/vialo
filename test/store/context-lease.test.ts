@@ -103,7 +103,7 @@ describe("AppContext store leases", () => {
     await ctx.use(async (s) => expect(s.storeVersion).toBe(second));
   });
 
-  it("every MCP tool handler runs inside exactly one store lease (all tools from listTools)", async () => {
+  it("every MCP tool handler but transport_card's runs inside exactly one store lease (all tools from listTools)", async () => {
     const { dir } = await setup();
     const ctx = new AppContext({ region, dataDir: dir, realtime: { env: {}, offline: true } });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- reach the private manager
@@ -122,6 +122,10 @@ describe("AppContext store leases", () => {
       // An error RESULT is fine (minimal args); a protocol-level validation error would mean the
       // handler never ran, which callTool surfaces as a thrown error instead.
       expect(r.content, t.name).toBeDefined();
+      if (t.name === "transport_card") {
+        expect(acquire, "transport_card reads no store").not.toHaveBeenCalled();
+        continue;
+      }
       expect(acquire, `${t.name}: leases taken`).toHaveBeenCalledTimes(1);
       // ...and released: the current handle has no outstanding refs once the call returns.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- reach the private handle
