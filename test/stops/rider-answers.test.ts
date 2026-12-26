@@ -524,7 +524,7 @@ describe("through the MCP server: the new optional inputs reach the board", () =
     const client = await mcp();
     const tools = Object.fromEntries((await client.listTools()).tools.map((t) => [t.name, t.inputSchema as { properties: Record<string, unknown>; required?: string[] }]));
     expect(Object.keys(tools).sort()).toEqual(
-      ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board"].sort(),
+      ["check_journey_disruptions", "coverage_report", "fare_quote", "lines_at_stop", "nearby", "plan_journey", "recommend_fare_title", "resolve_stop", "service_alerts", "stop_board", "transport_card"].sort(),
     );
     expect(Object.keys(tools.stop_board!.properties).sort()).toEqual(["detail", "language", "limit", "line", "prefer", "stop_id", "towards", "window_minutes"]);
     expect(tools.stop_board!.required).toEqual(["stop_id"]);

@@ -1,6 +1,6 @@
 /**
  * The two real entry points, as processes: the stdio server (src/index.ts, unchanged behaviour) and the
- * Streamable HTTP server (src/http.ts) start from the same environment, list the same 10 tools with the
+ * Streamable HTTP server (src/http.ts) start from the same environment, list the same tools with the
  * same schemas, answer the same call the same way, and exit cleanly. A bad HTTP config exits 2.
  */
 import { spawn, type ChildProcess } from "node:child_process";
@@ -36,7 +36,7 @@ function startHttp(extra: Record<string, string> = {}): { child: ChildProcess; r
 }
 
 describe("entry points", () => {
-  it("stdio and HTTP expose the same 10 tools and the same answer; both shut down cleanly", async () => {
+  it("stdio and HTTP expose the same tools and the same answer; both shut down cleanly", async () => {
     const stdio = new Client({ name: "entry-test", version: "1" });
     const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", "tsx", resolve("src/index.ts")], env, stderr: "pipe" });
     await stdio.connect(transport);
@@ -44,7 +44,7 @@ describe("entry points", () => {
     const remote = await connect(new URL(await http.ready));
 
     const [a, b] = await Promise.all([stdio.listTools(), remote.client.listTools()]);
-    expect(a.tools).toHaveLength(10);
+    expect(a.tools).toHaveLength(11);
     expect(b.tools).toEqual(a.tools);
     const [ra, rb] = await Promise.all([
       stdio.callTool({ name: "coverage_report", arguments: {} }),

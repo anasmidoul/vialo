@@ -1,0 +1,80 @@
+# Transport cards (`transport_card`)
+
+A rider asks about their own card: how much is left, when it expires, how to top it up. The tool
+[`transport_card`](../src/mcp/tools/cards.ts) has cards of every community of Spain, also where Vialo has no timetables yet.
+Some smaller towns are still missing (Lucena, Tomelloso, Villena): there it says that it does not know the card. It needs no data
+store and calls no operator: its answers come from the reviewed list in [`src/regions/cards.ts`](../src/regions/cards.ts).
+
+## Two kinds of card
+
+| | The rider signs in and sees the card | The rider tops it up |
+|---|---|---|
+| **Without NFC** | On the operator's website, where it has accounts | By a link, on the operator's page; then the step that puts the money on the card, if there is one |
+| **With NFC** | On the operator's website, where it has accounts | Not through Vialo: in the official app with an NFC phone, or in person |
+
+Many cards are topped up only in person, a few only inside the operator's phone app, and a few are free. The answer says which.
+
+## Who does what
+
+- **The rider** signs in and pays, on the operator's own page: signs in where the assistant can read the page, if they want it
+  to, and pays in their own browser or phone.
+- **The assistant** opens the page (when it has a browser on the rider's computer), reads what the rider asked for, gives the
+  link to pay on, and says what to do after paying. The tool tells it never to ask for or type a password, PIN or card number,
+  and never to pay. Claude may show its own sign-in form for the page: check that it names the operator's site.
+- **Vialo** only says which page, what it shows and which steps follow. It asks for no password, card number or account page, and
+  its log keeps the tool's name, never what was typed in `card`.
+
+What the assistant reads on an account page becomes part of the rider's conversation with that assistant. The rider answers for
+the terms of the operator's site, including any limit on automated access.
+
+## Using it with Claude
+
+Not tried in the Claude apps yet.
+
+**On the computer** (Claude Desktop on a paid plan, which includes a built-in browser): "How much is left on my Salamanca bus
+card?" Claude calls the tool, opens the operator's page beside the conversation, and the rider signs in there. The sign-in stays
+in that browser until the site ends it or the rider clears it (the browser's three-dot menu, "Clear browsing data"); until then
+Claude can open the account again in later conversations. Pay in your own browser, as Anthropic advises: a link opened from the
+conversation opens in Claude's.
+
+**From the phone:** the same conversation works from the Claude app while the computer is awake with Claude Desktop open. If the
+site has ended the sign-in, the rider signs in again on the computer.
+
+Where the message box still shows "Chat" and "Cowork", choose "Cowork" first, on the computer and on the phone.
+
+**Without a computer:** the rider gets the link and the steps, and can paste or photograph what the page shows, with card and ID
+numbers covered.
+
+Claude can keep a connector's tool list for up to about six hours: a new tool appears by then, or at once after "Refresh tools
+list" in the connector's three-dot menu.
+
+## How an entry is checked
+
+1. Someone reads the operator's own public pages: how the card is topped up, whether an account is needed, what the page asks
+   for, what must happen after paying, what the account shows. Without signing in, filling in a form or typing a card number.
+   Where the operator's site cannot be read, the entry rests on the council, the press or search results, and `unconfirmed` says so.
+2. A second reader opens the pages again and tries to prove the entry wrong.
+3. What no official page says is written in `unconfirmed`, or marked as read in the press where it stands, and the answer
+   repeats it. `checked` is the day of the reading.
+4. `tried` is the day someone followed the steps with a real card. Until then the answer says that nobody has.
+
+Fares are left out: they change every year, and the operator's page shows them.
+
+## Correcting or adding a card
+
+Edit [`src/regions/cards.ts`](../src/regions/cards.ts) and run `npx vitest run test/mcp/cards.test.ts`.
+
+- Use official pages, the deepest address that is stable, without session data. No internal addresses found in a page's code.
+  Where none can be read, use a council note or the press and say so in `unconfirmed`.
+- Many operators' legal notices ask for permission before linking to their site. Name those sites without `https://` and say the
+  way in words: `metro-sevilla.es (Saldo y recarga)`.
+- `after` is what costs riders money: every step, waiting time and deadline between paying and travelling.
+- `account` and `lookup` are web pages that show something of the card. Any other official way to see it (an app, a machine, the
+  reader on the bus) goes in `balance`.
+- `places` and `aliases` are how a rider's words find the card. Put every official spelling, no generic word alone. A card valid in
+  a whole province, island or fare area lists its towns of about 10,000 people or more, from the operator's own list where it has one.
+- Change `checked` only after reading the pages again, and `tried` only after using a real card.
+
+A quick way to help: use your own card once, and open an issue saying which step was different. Issues are public: leave out card
+and ID numbers, receipts and screenshots of your account. If a page is not the operator's, report it privately
+([SECURITY.md](../SECURITY.md)).

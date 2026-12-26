@@ -6,6 +6,7 @@ import { briefView } from "./brief.js";
 import { z } from "zod";
 import type { ToolContext } from "./context.js";
 import { RegionRouter } from "./router.js";
+import { registerCardTools } from "./tools/cards.js";
 import { registerCoverageTools } from "./tools/coverage.js";
 import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
@@ -13,7 +14,7 @@ import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
-fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full").
+fares, journeys, real-time disruptions and stop departures; and about transport cards of all Spain (transport_card: where to see and top up a card). Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full"; transport_card: the summary alone, no credits).
 How to answer:
 - Be brief, in the user's language: the answer first, no general explanation of operators or sources, no ids, no JSON, no repeated metadata. Departures: one short opening line ("Next buses at Centre Miquel Martí i Pol:"), then one line per departure as the summary gives them, line → destination · minutes · label ("L77 → Gavà Mar · 11 min · EN TIEMPO REAL"; for "when does it pass…" the clock time in place of the minutes), then at most one short sentence, only when useful (a line without live data, a stale feed, an alert, a cancellation). Give more departures only when asked or useful.
 - Departure times are as of the call (the summary's "as of HH:MM"). When the user asks again, asks for an update, or time has passed since the last answer, call stop_board again and answer from the new result; never reuse or recompute an earlier answer. An earlier answer does not update by itself.
@@ -45,13 +46,14 @@ export function regionsInstructions(router: RegionRouter): string {
   return (
     `- Regions: this server covers ${names}. Work out which one the rider means from what they say (a city, town, operator, line or fare title) or from earlier in the conversation, and pass region with a place name or a fare question; do not ask when that tells you. ` +
     "A stop id or a location selects its region by itself. Give a stop's own name in query, not the city (\"Sol\" with region, not \"Sol, Madrid\"). When nothing tells you, leave region out: resolve_stop searches every region, a journey goes where its place names are, and when several regions match the answer asks: ask the rider then. " +
-    "The rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name. Journeys between regions are not available yet: say so instead of combining answers."
+    "The rest of Spain is not covered yet, except transport cards (transport_card): for a place elsewhere say so, and never answer with a stop or street here that only shares its name. Journeys between regions are not available yet: say so instead of combining answers."
   );
 }
 
 export function createServer(ctx: ToolContext): McpServer {
   const instructions = ctx instanceof RegionRouter ? `${SERVER_INSTRUCTIONS}\n${regionsInstructions(ctx)}` : SERVER_INSTRUCTIONS;
   const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions });
+  registerCardTools(server); // before leaseEveryTool: it needs no store, region or timetable credits
   leaseEveryTool(server, ctx);
   registerFareTools(server, ctx);
   registerStopTools(server, ctx);
@@ -62,11 +64,11 @@ export function createServer(ctx: ToolContext): McpServer {
 }
 
 /**
- * Run every tool handler inside ctx.runLeased(), so a store refresh (daily re-ingest) can never
- * close the static store underneath an in-flight call, whatever the tool awaits. The request's
- * cancellation signal is passed along so a cancelled call releases its lease (see runLeased for the
- * lease cap). Each answer also gets its source credits (attribution.ts). Done once here instead of
- * in each tool file.
+ * Run the handler of every tool registered after it inside ctx.runLeased(), so a store refresh
+ * (daily re-ingest) can never close the static store underneath an in-flight call, whatever the
+ * tool awaits. The request's cancellation signal is passed along so a cancelled call releases its
+ * lease (see runLeased for the lease cap). Each answer also gets its source credits
+ * (attribution.ts). Done once here instead of in each tool file.
  */
 /** Feeds of the store leased for this call; [] when none has been ingested. */
 function storeFeedIds(ctx: ToolContext): string[] {
@@ -93,7 +95,7 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
     const handler = a[a.length - 1];
     const router = ctx instanceof RegionRouter ? ctx : null;
     const config = a[1] as { inputSchema?: Record<string, unknown> } | undefined;
-    // Several regions: every tool takes an optional region (one-region servers keep their schemas unchanged).
+    // Several regions: every tool but transport_card takes an optional region (one-region servers keep their schemas unchanged).
     if (router && config?.inputSchema) {
       // operator_id (resolve_stop) was described from the default region alone: list every region's, refuse others.
       const opIds = [...new Set(router.contexts.flatMap((c) => c.region.operators.map((o) => o.id)))] as [string, ...string[]];

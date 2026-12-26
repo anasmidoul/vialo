@@ -7,7 +7,7 @@ router) and how national rail and cross-region journeys fit into it.
 **Status (2026-12-25):**
 - Production serves Catalonia and Madrid (`TRANSIT_MCP_REGIONS=catalonia,madrid`). Without the variable a deployment
   serves one region, as before.
-- National rail (`feat/spain-rail`) is not integrated yet: see [National rail](#national-rail-feat-spain-rail).
+- National rail (`feat/spain-rail`) is not integrated yet: see [National rail](#national-rail-featspain-rail).
 
 ## Design
 
@@ -22,8 +22,9 @@ mcp.vialoo.es/mcp
 - **One database per region**, never merged. A merged database would make every Catalonia journey scan Madrid's
   connections too (4.30 M + 4.33 M instead of 4.30 M), roughly doubling the CPU of `plan_journey`, which is the
   call that limits the Hobby plan.
-- **Tools are unchanged.** Every handler still reads its region through `ctx.get()` and `ctx.region`. The router
-  implements the same `ToolContext` interface and runs each call inside the chosen region's context.
+- **Tools are unchanged.** Every handler but `transport_card`'s, which needs no region, still reads its region through
+  `ctx.get()` and `ctx.region`. The router implements the same `ToolContext` interface and runs each call inside the
+  chosen region's context.
 - **With one region nothing changes:** the process builds a plain `AppContext`, as before. Tool schemas,
   instructions, answers and `/health` are identical; the tests in `test/mcp/router.test.ts` and
   `test/remote/stateless.test.ts` check this.
@@ -32,7 +33,7 @@ mcp.vialoo.es/mcp
 
 | The call contains | Region |
 |---|---|
-| `region` (an enum of the served regions, added to every tool's input only when several are served) | That region. A stop id or a point of another served region contradicts it: error `region-mismatch`, naming the stop's or point's region. |
+| `region` (an enum of the served regions, added only when several are served, to every tool's input but `transport_card`'s, which answers for all of Spain) | That region. A stop id or a point of another served region contradicts it: error `region-mismatch`, naming the stop's or point's region. |
 | Stop ids (`stop_id`, `from_stop_id`, itinerary legs…) | The region whose store has the stop. The default region is checked first, so another region's store opens only when needed. |
 | A point (`lat`/`lon`, `from_lat`/`from_lon`, walk-leg coordinates) | The region whose `bbox` contains it |
 | An `operator_id` that only one region has | That region |

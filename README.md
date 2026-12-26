@@ -1,6 +1,6 @@
 # Vialo
 
-**Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport **in Spain**: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions. Every answer says how much of it is live, scheduled or unknown, and where it came from.
+**Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport **in Spain**: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions, and about seeing and topping up a transport card. Every answer built from timetables or live feeds says how much of it is live, scheduled or unknown, and where it came from.
 
 The goal is all of Spain in one server. It is being built region by region: **Catalonia and the Community of Madrid are the first two**, and national rail comes next. What works today:
 
@@ -8,7 +8,7 @@ The goal is all of Spain in one server. It is being built region by region: **Ca
 |---|---|---|
 | **Catalonia** | In service | The public endpoint, `https://mcp.vialoo.es/mcp`, or your own server (the default region) |
 | **Community of Madrid** | In service; Metro de Madrid has no usable timetable | The same public endpoint, or your own server: `TRANSIT_MCP_REGION=madrid`, or both regions with `TRANSIT_MCP_REGIONS=catalonia,madrid` ([below](#madrid)) |
-| **Rest of Spain** | **In development**, on the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain): Renfe's trains in the whole country first. Not in `main`, not on the public endpoint | To try or help with it, see [All of Spain](#all-of-spain) |
+| **Rest of Spain** | Transport cards in service ([docs/cards.md](docs/cards.md)). Everything else **in development**, on the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain): Renfe's trains in the whole country first. Not in `main`, not on the public endpoint | To try or help with it, see [All of Spain](#all-of-spain) |
 
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
 - **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB or any other transport provider. None of them endorses it.
@@ -17,12 +17,13 @@ The npm package, the command and the MCP server name are `transit-mcp`, and its 
 
 ## What it solves
 
-An assistant asked "how do I get there, how much is it, and is it running?" usually has to guess. Vialo gives it ten tools over the official open timetables, the public live feeds and the official fare tables, and makes it say plainly what the data does not cover:
+An assistant asked "how do I get there, how much is it, and is it running?" usually has to guess. Vialo gives it tools over the official open timetables, the public live feeds and the official fare tables, and makes it say plainly what the data does not cover:
 
 - **Journeys** across the operators in a region's timetable (rail, metro, tram, buses), compared on time, transfers and, where official fares exist, price.
 - **Fares** from official open fare tables, and the cheapest travel title for a monthly pattern. So far that means the Barcelona integrated fare system.
 - **Disruptions, on demand**: a planned journey checked against live trip updates and alerts, with a re-plan when it is affected.
 - **Stops**: departure boards labelled live or scheduled, lines at a stop, nearby transport, alerts.
+- **Transport cards, in every community of Spain**: whether yours is topped up online, with an NFC phone or only in person; the official page where you see your balance or pay, when there is one; and what to do after paying ([docs/cards.md](docs/cards.md)).
 
 ## In two minutes: what is live, what is not
 
@@ -127,11 +128,13 @@ The plan is one server for the whole country, not one per city. On the branch [`
 | **iryo** | No official open data | No |
 | **Prices and seats** | No official open data; Vialo says so and gives no price | No |
 
-It also adds an eleventh tool, `train_status`: where a Renfe train is, how late it is running, and which trains are delayed or cancelled now. Design, stages and measurements: [docs/spain.md](https://github.com/anasmidoul/vialo/blob/feat/spain/docs/spain.md) and the [operator by operator matrix](https://github.com/anasmidoul/vialo/blob/feat/spain/docs/coverage-matrix.md), both on that branch.
+It also adds a tool, `train_status`: where a Renfe train is, how late it is running, and which trains are delayed or cancelled now. Design, stages and measurements: [docs/spain.md](https://github.com/anasmidoul/vialo/blob/feat/spain/docs/spain.md) and the [operator by operator matrix](https://github.com/anasmidoul/vialo/blob/feat/spain/docs/coverage-matrix.md), both on that branch.
 
 City and regional networks outside Catalonia and Madrid (València, Sevilla, Bilbao, Zaragoza and the rest) are **not** started. What decides the order is open data: a region needs an official timetable whose licence allows reuse. A region is configuration, not a fork: [docs/adding-a-region.md](docs/adding-a-region.md) explains how to add one, and [contributions](CONTRIBUTING.md) are welcome.
 
-## The ten tools
+<a name="the-ten-tools"></a><!-- www.vialoo.es links here by this name -->
+
+## The tools
 
 | Tool | Answers |
 |---|---|
@@ -145,6 +148,7 @@ City and regional networks outside Catalonia and Madrid (València, Sevilla, Bil
 | `check_journey_disruptions` | Is my journey affected right now, and what should I take instead? |
 | `fare_quote` | How much is this journey on each title? |
 | `recommend_fare_title` | Which title should I buy for my monthly travel? |
+| `transport_card` | Where do I see my card's balance and top it up? (cards of every community of Spain) |
 
 Arguments, result format and disruption statuses: [Tool reference](#tool-reference).
 
@@ -177,7 +181,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 ## Known limitations
 
-- **Not all of Spain yet:** Catalonia and the Community of Madrid, and no journeys between them. For the rest of the country, use `feat/spain` or wait for it.
+- **Not all of Spain yet:** stops, journeys and live data only in Catalonia and the Community of Madrid, and no journeys between them. Only `transport_card` goes beyond them. For the rest of the country, use `feat/spain` or wait for it.
 - **Metro de Madrid has no timetable**, so Madrid journeys never use it, and say so; the real best journey may be by Metro.
 - **Live coverage is partial** (see the tables above). Most intercity and urban bus operators outside the Barcelona area publish no open real-time data, so their answers are scheduled-only, and a disruption check on them returns `cannot-assess` or `partially-unknown`.
 - **TRAM live data is not integrated.** TMB has no trip-level real-time; its bus alerts are not used as live.
@@ -190,7 +194,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 ## Not included, by design
 
-- Ticket purchase, payment or account management. Buy titles at the official channel (https://t-mobilitat.cat).
+- Selling tickets, taking payments or opening anyone's account. For a transport card Vialo names the operator's own page and the steps; the rider signs in and pays there ([docs/cards.md](docs/cards.md)).
 - Collecting credentials, reading cards or NFC.
 - Background monitoring, polling or notifications. An MCP server answers when asked.
 - Location tracking. A location is used for one request, only when the user explicitly shares it, and is never stored.
@@ -253,7 +257,7 @@ Static data changes daily. Re-run `npm run ingest`: a new store version is built
 
 ### Remote server (Streamable HTTP)
 
-Vialo can also run as a remote MCP server, so that people can add it to Claude as a **custom connector** by pasting a URL instead of installing anything. The tools are the same 10, with the same answers; only the transport differs.
+Vialo can also run as a remote MCP server, so that people can add it to Claude as a **custom connector** by pasting a URL instead of installing anything. The tools and the answers are the same; only the transport differs.
 
 ```bash
 npm run build
@@ -262,7 +266,7 @@ docker compose up --build          # same, in a container with a persistent volu
 docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build   # public: Vialo + Caddy (automatic HTTPS)
 ```
 
-The project runs one at `https://mcp.vialoo.es/mcp`, with Catalonia only and no guarantee of availability: a small free deployment with a request limit per address. To run your own and reach it from Claude you need a public HTTPS host on port 443: Claude connects from Anthropic's cloud, not from your computer. Deployment, configuration (`TRANSIT_MCP_HTTP_*`), security, data refresh, health checks and the Claude connector steps are in [docs/remote-mcp.md](docs/remote-mcp.md). Access is anonymous, with limits per session, per address and server-wide that are sized for Claude's shared infrastructure, or uses an optional static bearer token. OAuth is not implemented.
+The project runs one at `https://mcp.vialoo.es/mcp`, with Catalonia and Madrid and no guarantee of availability: a small free deployment with a request limit per address. To run your own and reach it from Claude you need a public HTTPS host on port 443: Claude connects from Anthropic's cloud, not from your computer. Deployment, configuration (`TRANSIT_MCP_HTTP_*`), security, data refresh, health checks and the Claude connector steps are in [docs/remote-mcp.md](docs/remote-mcp.md). Access is anonymous, with limits per session, per address and server-wide that are sized for Claude's shared infrastructure, or uses an optional static bearer token. OAuth is not implemented.
 
 ## Configuration
 
@@ -272,7 +276,7 @@ See [.env.example](.env.example) (`cp -n .env.example .env` to start one; `.env`
 |---|---|---|---|
 | `TRANSIT_MCP_DATA_DIR` | `./data` (relative to the current directory) | server, ingest | Where downloads and store versions live. Give an absolute path when an MCP client starts the server. |
 | `TRANSIT_MCP_REGION` | `catalonia` | server, ingest | Region configuration: `catalonia` or `madrid` ([docs/madrid.md](docs/madrid.md)). |
-| `TRANSIT_MCP_REGIONS` | unset: `TRANSIT_MCP_REGION` alone | server, Vercel build | Several regions in one server, comma-separated, default first (e.g. `catalonia,madrid`): each tool call is answered by the region it names ([docs/multi-region.md](docs/multi-region.md)). Not set on the public endpoint. |
+| `TRANSIT_MCP_REGIONS` | unset: `TRANSIT_MCP_REGION` alone | server, Vercel build | Several regions in one server, comma-separated, default first (e.g. `catalonia,madrid`): each tool call is answered by the region it names ([docs/multi-region.md](docs/multi-region.md)). The public endpoint sets `catalonia,madrid`. |
 | `TRANSIT_MCP_MADRID_INTERURBANOS_GTFS_PATH`, `…_URBANOS_GTFS_PATH`, `…_METRO_LIGERO_GTFS_PATH`, `…_EMT_GTFS_PATH` | unset: CRTM and EMT downloads | ingest (Madrid) | Use local copies of the Madrid feeds. |
 | `TRANSIT_MCP_MADRID_METRO_STATIONS_PATH` | unset | ingest (Madrid, required) | Folder of the Metro stations feed, generated with `npx tsx src/regions/madrid-metro-stations.ts <dir>` (the Vercel build does it itself). |
 | `EMT_EMAIL` + `EMT_PASSWORD`, or `EMT_CLIENT_ID` + `EMT_PASS_KEY`; optional `EMT_API_KEY` | unset: no EMT arrival calls | server (Madrid), `verify:emt` | **Secret.** EMT MobilityLabs credentials for stop arrivals; unverified, never shown as live ([docs/emt-credentials.md](docs/emt-credentials.md)). |
@@ -303,15 +307,16 @@ Taken from the tools' zod schemas (`src/mcp/tools/*.ts`). Arguments not marked "
 | `check_journey_disruptions` | either `itinerary` (an itinerary returned by `plan_journey`, passed unchanged, 1–20 legs) or `from_*` / `to_*` with `date` and `time` as in `plan_journey`; `location_consent`, `rider_categories` |
 | `fare_quote` | `from_stop_id`, `to_stop_id` (both required), `route_id`, `rider_categories` |
 | `recommend_fare_title` | `trips_per_month` (required; integer 1–400), `zones` (integer ≥ 1) or `from_stop_id` + `to_stop_id`, `travel_days_per_month` (integer 1–31), `rider_categories` |
+| `transport_card` | `card` (required; string, 1–120 chars: city, operator or card name, or an id from an earlier answer; never a card number) |
 
-- **Region.** A server with several regions adds an optional `region` to every tool. Without it, the stop id, the point or the place names say which region answers.
+- **Region.** A server with several regions adds an optional `region` to every tool except `transport_card`, which answers for the whole country. Without it, the stop id, the point or the place names say which region answers.
 - **Location.** Coordinates are used only with `location_consent: true`, meaning the user explicitly shared that location for this request. This applies to `nearby`, `service_alerts`, `plan_journey` and `check_journey_disruptions` (for an `itinerary`, its coordinates are reused only with consent). A location is used once and never stored or logged. Coordinates are never sent to any operator. When TMB keys are configured, `nearby` asks TMB's API for arrivals at the TMB stops it found, so TMB receives those stop codes (which reveal roughly where the user is).
 - **Dates, times and itineraries are validated, never normalized.** An impossible date (2026-02-30, month 13), a time with minutes ≥ 60 or hours ≥ 48, or a date not in YYYY-MM-DD form is rejected with `bad-date` or `bad-time`; it is never moved to another day or time. A supplied `itinerary` is checked too: each leg's service date must be a real date, its scheduled times must be the timetable's for that trip and stops, and its times must agree with each other (`bad-itinerary`). `date` or `time` sent beside an `itinerary` is rejected (`bad-input`), because the itinerary carries its own. Other conflicting arguments are rejected with `bad-input` too, never resolved silently: more than one of `*_stop_id`, `*_query` and `*_lat`/`*_lon` for the same side, `zones` together with stop ids in `recommend_fare_title`, and `stop_id` together with coordinates in `service_alerts`.
 - **Rider categories.** Pass `rider_categories` only after the user has confirmed them. Omit it if you have not asked, since categories are never inferred. `[]` means none apply.
 
 ### Results
 
-Every tool returns one text block (a short rider-facing summary, then every other field as compact JSON) and the same object as MCP `structuredContent` (`summary` plus tool-specific fields). All tools are annotated read-only; those that may fetch live feeds are marked open-world. Answers that involve real-time data carry a coverage label, overall and per operator (`live`, `scheduled-only` or `no-data`, with a reason). They also carry provenance: the real-time source, fetch time and feed timestamp, plus the static store version. On the stop tools these are `coverage`, `perOperator`, `realtimeProvenance` and `staticProvenance`. There are two conventions. The journey and fare tools (`plan_journey`, `check_journey_disruptions`, `fare_quote`, `recommend_fare_title`) report a problem they detect themselves (an unknown stop, an ambiguous place, an invalid date, time or itinerary, conflicting arguments) by setting `isError` and carrying `error.code` and `error.message` in `structuredContent`. The stop tools (`resolve_stop`, `lines_at_stop`, `stop_board`, `nearby`, `service_alerts`) answer with a `status` field instead and do not set `isError`: `resolved`, `ambiguous` or `not-found` for `resolve_stop`; `ok` or `not-found` for a stop; `location-permission-required`, `invalid-location` or `out-of-region` for a location they cannot use. Every tool except `coverage_report` sets `isError` with code `no-static-data` when nothing has been ingested, and so does any tool given conflicting arguments (`bad-input`). Arguments that do not match a tool's input schema (a missing required field, a wrong type, a number out of range) are rejected by the MCP SDK before the tool runs: the client gets `isError` with a plain-text message starting `MCP error -32602: Input validation error`, and no `structuredContent`.
+Every tool returns one text block (a short rider-facing summary, then every other field as compact JSON) and the same object as MCP `structuredContent` (`summary` plus tool-specific fields). All tools are annotated read-only; those that may fetch live feeds are marked open-world. Answers that involve real-time data carry a coverage label, overall and per operator (`live`, `scheduled-only` or `no-data`, with a reason). They also carry provenance: the real-time source, fetch time and feed timestamp, plus the static store version. On the stop tools these are `coverage`, `perOperator`, `realtimeProvenance` and `staticProvenance`. There are two conventions. The journey and fare tools (`plan_journey`, `check_journey_disruptions`, `fare_quote`, `recommend_fare_title`) report a problem they detect themselves (an unknown stop, an ambiguous place, an invalid date, time or itinerary, conflicting arguments) by setting `isError` and carrying `error.code` and `error.message` in `structuredContent`. The stop tools (`resolve_stop`, `lines_at_stop`, `stop_board`, `nearby`, `service_alerts`) answer with a `status` field instead and do not set `isError`: `resolved`, `ambiguous` or `not-found` for `resolve_stop`; `ok` or `not-found` for a stop; `location-permission-required`, `invalid-location` or `out-of-region` for a location they cannot use. `transport_card` answers the same way, as text without JSON: `found`, `choose` (several cards may fit, or one that may not be the rider's) or `not-found`. Every tool except `coverage_report` and `transport_card` sets `isError` with code `no-static-data` when nothing has been ingested, and so does any tool given conflicting arguments (`bad-input`). Arguments that do not match a tool's input schema (a missing required field, a wrong type, a number out of range) are rejected by the MCP SDK before the tool runs: the client gets `isError` with a plain-text message starting `MCP error -32602: Input validation error`, and no `structuredContent`.
 
 ### Disruption statuses
 
@@ -346,7 +351,7 @@ A change of train without a walk needs at least 2 minutes (`minTransferSeconds`)
 ## Architecture
 
 ```
-src/config, src/regions   region configuration (feeds, operators, fare semantics, planner settings)
+src/config, src/regions   region configuration (feeds, operators, fare semantics, planner settings); cards.ts: the transport cards of Spain
 src/store                 streaming GTFS → SQLite ingestion; StaticStore queries (R*Tree, FTS, connections)
 src/fares                 generic GTFS-Fares v2 engine + title recommendation
 src/realtime              operator adapters → one normalized model; entity resolution; coverage
@@ -357,12 +362,12 @@ src/mcp                   MCP tools (thin) over the modules above
 src/remote                Streamable HTTP server (src/http.ts): sessions, limits, health, scheduled refresh
 ```
 
-Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [several regions in one server](docs/multi-region.md), [Madrid](docs/madrid.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md), [remote MCP](docs/remote-mcp.md).
+Decisions and details: [ADR 0001 — stack](docs/adr/0001-stack.md), [ADR 0002 — journey planner](docs/adr/0002-journey-planner.md), [fare interpretation](docs/fares.md), [entity resolution](docs/entity-resolution.md), [real-time sources](docs/realtime-sources.md), [stops](docs/stops.md), [adding a region](docs/adding-a-region.md), [several regions in one server](docs/multi-region.md), [Madrid](docs/madrid.md), [transport cards](docs/cards.md), [performance baselines](docs/perf-baselines.md), [release checklist](docs/release-checklist.md), [remote MCP](docs/remote-mcp.md).
 
 ## Data provenance and freshness
 
 - The repository ships **no timetable data**. `npm run ingest` downloads the ATM aggregated GTFS (which carries the timetables of the integrated operators and the fare tables) and the Renfe Cercanías GTFS, and builds a local SQLite store. Each store version is a hash of its inputs.
-- Every answer carries **static provenance**: the store version and each feed's version and source last-modified date.
+- Every answer from the timetables carries **static provenance**: the store version and each feed's version and source last-modified date.
 - Every live value carries **real-time provenance**: operator, feed, fetch time, the feed's own timestamp and its age. Stale feeds are labelled as not current, never as live. TMB publishes no data timestamp, so TMB answers state TMB's response time instead.
 - Timetables change. Re-run `npm run ingest` (daily is reasonable); a running server switches to the new store on its next call.
 - The coverage figures above are for store `90687bd97997` (downloads of 2026-12-11). Regenerate them for your own store with `npm run coverage:geo -- --fetch` (downloads the ICGC municipal boundaries once, CC BY 4.0).
@@ -394,7 +399,7 @@ npm run coverage:geo -- --fetch             # regenerate docs/coverage/ for your
 
 The maintainer also runs real-data checks that this repository cannot carry (ATM, FGC, TMB and AMB fixtures, real keyed captures, and recordings of a specific full store). They are not needed to build, test or run the server.
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, lint, `test:evidence` and build on ubuntu-latest with Node 22.14.0, 22, 24 and 26. The suite covers both transports: stdio, and Streamable HTTP through the official SDK client (all 10 tools, sessions, limits, security, refresh under load). A separate job builds the Docker image and checks that its `/health` answers.
+CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, lint, `test:evidence` and build on ubuntu-latest with Node 22.14.0, 22, 24 and 26. The suite covers both transports: stdio, and Streamable HTTP through the official SDK client (every tool, sessions, limits, security, refresh under load). A separate job builds the Docker image and checks that its `/health` answers.
 
 ## Contributing
 
@@ -417,6 +422,6 @@ The full terms, required wording and download dates are in [NOTICE](NOTICE). No 
 - **EMT Madrid** timetable and service alerts, under the [EMT terms of use](https://mobilitylabs.emtmadrid.es/sip/terms-of-use). Powered by EMT de Madrid (www.emtmadrid.es).
 - **Municipal boundaries** (coverage report only) — Font: Institut Cartogràfic i Geològic de Catalunya (ICGC), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Update dates are kept: every answer's provenance carries the feed version or timestamp.
+Update dates are kept: the provenance of every answer built from these sources carries the feed version or timestamp.
 
-**If you deploy this server for other people:** every answer carries an `attribution` list with the credit lines of the sources behind it (every feed of the timetable store it was computed with, and each operator whose real-time feed it fetched), and the provenance of each answer built from data carries the update dates. Show those lines wherever your users see the answers. Also show the full wording from [NOTICE](NOTICE), including "Powered by MITRAMS" with its link to https://www.transportes.gob.es/, on a page your users can reach (for example an about page). TMB keys are issued per application: register your own. The FGC portal's licence metadata and FGC's legal notice disagree ([docs/data-licensing.md](docs/data-licensing.md)). Whether your use meets each publisher's terms is for you to check.
+**If you deploy this server for other people:** every answer but `transport_card`'s, which uses none of these sources, carries an `attribution` list with the credit lines of the sources behind it (every feed of the timetable store it was computed with, and each operator whose real-time feed it fetched), and the provenance of each answer built from data carries the update dates. Show those lines wherever your users see the answers. Also show the full wording from [NOTICE](NOTICE), including "Powered by MITRAMS" with its link to https://www.transportes.gob.es/, on a page your users can reach (for example an about page). TMB keys are issued per application: register your own. The FGC portal's licence metadata and FGC's legal notice disagree ([docs/data-licensing.md](docs/data-licensing.md)). Whether your use meets each publisher's terms is for you to check.

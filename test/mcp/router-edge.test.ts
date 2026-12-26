@@ -225,10 +225,11 @@ describe("router through the MCP protocol", () => {
     expect(router.region.id).toBe("catalonia");
   });
 
-  it("only router mode adds `region` (to every tool) and the Regions instructions line", async () => {
+  it("only router mode adds `region` (to every tool but transport_card, which answers for all of Spain) and the Regions instructions line", async () => {
     const tools = (await both.listTools()).tools;
-    expect(tools).toHaveLength(10);
-    for (const t of tools) {
+    expect(tools).toHaveLength(11);
+    expect(tools.find((t) => t.name === "transport_card")!.inputSchema.properties).not.toHaveProperty("region");
+    for (const t of tools.filter((t) => t.name !== "transport_card")) {
       expect((t.inputSchema.properties as Record<string, { enum?: string[] }>).region?.enum).toEqual(["catalonia", "madrid"]);
       expect(t.inputSchema.required ?? []).not.toContain("region");
     }

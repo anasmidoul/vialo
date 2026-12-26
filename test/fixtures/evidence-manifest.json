@@ -68,6 +68,11 @@
       "evidence": "every answer credits the feeds of its store and the operators fetched; echoed client input is not read; region attribution config is validated"
     },
     {
+      "file": "test/mcp/cards.test.ts",
+      "minTests": 400,
+      "evidence": "transport_card over the real card list: every community, consistent entries, https links without session data, each card found by its names and places, no page named for an unknown card, and never a password, card number or payment for the assistant to handle"
+    },
+    {
       "file": "test/realtime/fetch-hardening.test.ts",
       "minTests": 6,
       "evidence": "credentialed requests refuse redirects (TMB adapter and keyed static downloads wired); response size cap bounds GTFS-RT decode; translation language keys bounded"
@@ -100,7 +105,7 @@
     {
       "file": "test/remote/http-transport.test.ts",
       "minTests": 22,
-      "evidence": "Streamable HTTP via the official SDK client (synthetic Renfe fixture): initialize + protocol negotiation, all 10 tools equal to the in-memory server, concurrent clients, session delete/expiry, client abort, invalid requests and status codes, graceful shutdown"
+      "evidence": "Streamable HTTP via the official SDK client (synthetic Renfe fixture): initialize + protocol negotiation, all tools equal to the in-memory server, concurrent clients, session delete/expiry, client abort, invalid requests and status codes, graceful shutdown"
     },
     {
       "file": "test/remote/http-security.test.ts",
@@ -115,7 +120,7 @@
     {
       "file": "test/remote/entrypoints.test.ts",
       "minTests": 2,
-      "evidence": "stdio and HTTP entry processes list the same 10 tools and give the same answer; SIGTERM exits 0; unsafe HTTP config exits 2"
+      "evidence": "stdio and HTTP entry processes list the same tools and give the same answer; SIGTERM exits 0; unsafe HTTP config exits 2"
     },
     {
       "file": "test/remote/limits.test.ts",
@@ -130,7 +135,7 @@
     {
       "file": "test/remote/stateless.test.ts",
       "minTests": 27,
-      "evidence": "stateless Streamable HTTP for serverless hosts (synthetic Renfe fixture): no session id, all 10 tools equal to the in-memory server, a request answered by another instance than its initialize, 40 concurrent calls on two instances naming one data snapshot, GET/DELETE 405, per-instance rate limit, invalid requests; the Vercel entry (src/vercel.ts): /mcp, /health and /api/mcp rewrites, FGC/AMB live data off by default in api/mcp.js, host allowlist with Vercel host names, stale store degraded, missing store 503, startup failure 503 without details"
+      "evidence": "stateless Streamable HTTP for serverless hosts (synthetic Renfe fixture): no session id, all tools equal to the in-memory server, a request answered by another instance than its initialize, 40 concurrent calls on two instances naming one data snapshot, GET/DELETE 405, per-instance rate limit, invalid requests; the Vercel entry (src/vercel.ts): /mcp, /health and /api/mcp rewrites, FGC/AMB live data off by default in api/mcp.js, host allowlist with Vercel host names, stale store degraded, missing store 503, startup failure 503 without details"
     },
     {
       "file": "test/stops/rider-answers.test.ts",

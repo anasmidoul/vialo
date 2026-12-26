@@ -1,7 +1,7 @@
 /**
- * Tool response helpers. Every tool returns a natural-language `summary` first (what an agent
- * relays to a rider) followed by the full structured result, which carries coverage, reasons and
- * provenance. Expected failures become honest structured answers, not protocol errors.
+ * Tool response helpers. Every tool but transport_card returns a natural-language `summary` first
+ * (what an agent relays to a rider) followed by the full structured result, which carries coverage,
+ * reasons and provenance. Expected failures become honest structured answers, not protocol errors.
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { UserFacingError } from "../core/types.js";

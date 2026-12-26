@@ -5,9 +5,9 @@ Vialo runs in two ways from the same code:
 - **stdio** (`npm start`, `dist/src/index.js`): the MCP client starts the server on your machine. This is unchanged from V1.
 - **Streamable HTTP** (`npm run start:http`, `dist/src/http.js`): a long-running server that answers MCP at **`/mcp`**. People can then add Vialo to Claude, or to any MCP client that speaks Streamable HTTP, by pasting a URL.
 
-Both modes expose the same 10 tools, with the same schemas, answers and attribution. They serve Catalonia by default; Madrid, alone or beside it, is a setting ([multi-region.md](multi-region.md)). The rest of Spain is in development.
+Both modes expose the same tools, with the same schemas, answers and attribution. They serve Catalonia by default; Madrid, alone or beside it, is a setting ([multi-region.md](multi-region.md)). The rest of Spain is in development, except transport cards (`transport_card`).
 
-The project runs a public server at `https://mcp.vialoo.es/mcp`, with Catalonia only. Every other URL below, such as `https://mcp.vialo.dev/mcp` or `mcp.example.org`, is a placeholder for your own deployment.
+The project runs a public server at `https://mcp.vialoo.es/mcp`, with Catalonia and Madrid. Every other URL below, such as `https://mcp.vialo.dev/mcp` or `mcp.example.org`, is a placeholder for your own deployment.
 
 ## Contents
 
@@ -29,7 +29,7 @@ The project runs a public server at `https://mcp.vialoo.es/mcp`, with Catalonia 
 
 ```
 src/mcp/runtime.ts       one shared core: region + data dir → AppContext (store, real-time service, fares)
-src/mcp/server.ts        createServer(ctx): the 10 tools, used by BOTH transports
+src/mcp/server.ts        createServer(ctx): the tools, used by BOTH transports
 src/index.ts             stdio entry:  createServer(ctx) ↔ StdioServerTransport
 src/http.ts              HTTP entry:   config, refresh scheduler, signals
 src/remote/http-server.ts  node:http server: checks, sessions, /mcp, /health
@@ -200,7 +200,7 @@ Check each provider's current prices and terms yourself; they change.
 - **Storage.** `/data` (or `TRANSIT_MCP_DATA_DIR`) holds `downloads/` and `store/<region>/<version>/transit.sqlite`, plus `store/<region>/current.json`, which points at the live version. The server opens the store read-only. Nothing a tool receives can read or write files or the database: tools only run fixed, parameterized queries.
 - **First ingest.** With `TRANSIT_MCP_INGEST_ON_START=1`, the server starts at once and, if there is no store, ingests in the background. Until it finishes, `/health` answers 503 and tools answer "no static data". You can also run it yourself: `docker exec <container> node dist/src/ingest.js --prune`.
 - **Disk over time.** Each online ingest downloads into a new folder `downloads/<feed>/<UTC time>/`. With `--prune`, which the scheduler always passes, only the newest download per feed and the two newest store versions are kept, so disk use stays flat. A zip or folder you put in `downloads/` by hand is never deleted.
-- **Refresh.** `TRANSIT_MCP_REFRESH_INTERVAL_HOURS=24` re-ingests daily in a child process. The new store is built next to the live one and becomes live with an atomic rename of `current.json`. Calls already running finish on the store they started with: each tool call holds a lease, and an old store is closed only when its last lease ends. New calls use the new store. Tests check this under concurrent HTTP traffic with zero failed calls. `--prune` keeps the two newest versions.
+- **Refresh.** `TRANSIT_MCP_REFRESH_INTERVAL_HOURS=24` re-ingests daily in a child process. The new store is built next to the live one and becomes live with an atomic rename of `current.json`. Calls already running finish on the store they started with: each call that reads the store holds a lease, and an old store is closed only when its last lease ends. New calls use the new store. Tests check this under concurrent HTTP traffic with zero failed calls. `--prune` keeps the two newest versions.
 - **No overlapping ingests.** Each ingest holds `store/<region>/ingest.lock`, created atomically. A second ingest exits with code 75 ("busy") and changes nothing, whether it comes from the scheduler, `docker exec` or another replica on the same volume. A lock whose process is gone, or that is more than 6 hours old, is taken over. A half-built file left by a crash is removed by the next ingest.
 - **Failures.** A failed or timed-out ingest (45-minute limit) leaves the live store untouched. `/health` then reports `degraded` with `last scheduled refresh: failed`, and the next interval tries again.
 - **Backup and recovery.** The store is derived data: the public feeds rebuild it byte-for-byte (the store version is a hash of the inputs). Recovery means running an ingest again. Backing up the volume only saves the ingest time. If you do back it up, copy a whole `store/<region>/<version>/` directory and `current.json` while no ingest is running.
@@ -278,7 +278,7 @@ Clients that only speak stdio keep using `dist/src/index.js` locally.
 
 ## Limitations
 
-- Two regions exist, Catalonia and the Community of Madrid; the rest of Spain is in development (see the [README](../README.md#all-of-spain)).
+- Two regions exist, Catalonia and the Community of Madrid; the rest of Spain is in development, except transport cards (see the [README](../README.md#all-of-spain)).
 - Live data depends on each operator's feed. TMB live data needs the operator's own TMB registration.
 - Throughput is bounded by one process and one CPU core (about 5 journey plans per second measured on a laptop). The concurrency cap makes overload fail fast rather than slow.
 - One process, one volume. Rate limits and sessions live in memory, so they are per instance and reset on restart. Several replicas need sticky sessions, since a session lives on the instance that created it, and their limits add up. The ingest lock does protect a shared volume.
