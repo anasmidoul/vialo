@@ -256,14 +256,16 @@ For monitoring, poll `https://<your host>/health` from any uptime checker. Alert
 
 Requirements: your server is public over HTTPS on port 443 (above). Custom connectors are available on Claude's Free (one custom connector), Pro, Max, Team and Enterprise plans; on Team and Enterprise an owner may have to add it for the organization.
 
-1. In Claude (web or Desktop), open **Customize → Connectors**, click **+ Add**, then **Add custom connector**.
-2. Enter a name (e.g. `Vialo`) and the full URL **including the path**: `https://<your-host>/mcp`. `https://mcp.vialo.dev/mcp` is only an example; no such server is run by this project.
-3. Sign-in method: **No sign-in** for an anonymous server. If you set `TRANSIT_MCP_HTTP_AUTH_TOKEN`, choose the API key / static header option and enter `Authorization: Bearer <token>` (wording depends on your Claude version).
-4. Save. In a chat, enable it from **+ → Connectors**, then ask, for example, "Next trains from Barcelona Sants to Estació de França?".
+1. Open https://claude.ai/customize/connectors (in the Claude app: **Customize → Connectors**), click **+ Add**, then **Add custom connector**.
+2. Enter the full URL **including the path**, `https://<your-host>/mcp`, and click **Continue**. Check the name (e.g. `Vialo`).
+3. Sign-in method: **No sign-in** for an anonymous server. If you set `TRANSIT_MCP_HTTP_AUTH_TOKEN`, choose the API key / static header option and enter `Authorization: Bearer <token>` (wording depends on your Claude version). Click **Add**.
+4. In a chat, enable it from **+ → Connectors**, then ask, for example, "Next trains from Barcelona Sants to Estació de França?".
+
+These steps follow Anthropic's help page "Get started with custom connectors using remote MCP", read on 2026-12-27.
 
 Claude uses Streamable HTTP (the legacy SSE transport is deprecated) and the tools capability, which is all Vialo needs. Claude limits a tool result to about 150,000 characters and a tool call to 240 seconds. Vialo's answers are far below both.
 
-**What was verified, and what was not:** the server was tested with the official MCP SDK client over Streamable HTTP, on the protocol version Claude currently negotiates. It was not tested from claude.ai itself, because that needs a public HTTPS deployment, which this work does not create.
+**What was verified:** the server was tested with the official MCP SDK client over Streamable HTTP, on the protocol version Claude currently negotiates, and the project's own public server, `https://mcp.vialoo.es/mcp`, has been used from claude.ai as a custom connector since December 2026.
 
 ## Other MCP clients
 

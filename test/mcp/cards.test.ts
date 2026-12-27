@@ -93,7 +93,7 @@ describe("the card list", () => {
     const how = (h: TransportCard["topUp"]["how"]) => ids(CARDS.filter((c) => c.topUp.how === h));
     expect(how("nfc")).toEqual(["alava-bat", "alicante-tram-fgv", "barcelona-amb-t-metropolitana", "barcelona-t-mobilitat", "castello-tucs-mobilis", "castilla-la-mancha-madrid-crtm", "madrid-crtm", "malaga-emt", "valencia-suma-mobilis"]);
     expect(how("app")).toEqual(["benidorm-llorente-bus", "elche-avanza-auesa", "lanzarote-intercity-bus", "ponferrada-smt", "renfe-cercanias-renfe-tu"]);
-    expect(how("paused")).toEqual(["burgos-bonobur", "zaragoza-avanza-tarjeta-bus"]);
+    expect(how("paused")).toEqual(["zaragoza-avanza-tarjeta-bus"]);
     expect(how("none")).toEqual(["castilla-y-leon-buscyl", "extremadura-tarjeta-movilidad"]);
   });
 });
@@ -252,7 +252,7 @@ describe("the answer", () => {
   });
 
   it("an online top-up that is out of service: says so, and gives no page to pay on now", async () => {
-    const { text } = await ask("burgos-bonobur");
+    const { text } = await ask("zaragoza-avanza-tarjeta-bus");
     expect(text).toMatch(/Top-up: in person for now: its online top-up is out of service\./);
     expect(text).toMatch(/- When the online top-up works again: /);
     expect(text).not.toMatch(/- Top up:|- To top up:/);

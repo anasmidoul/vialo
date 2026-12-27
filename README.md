@@ -1,29 +1,84 @@
 # Vialo
 
-**Vialo** is an open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for public transport **in Spain**: it lets an AI assistant answer questions about stops, departures, journeys, fares and disruptions, and about seeing and topping up a transport card. Every answer built from timetables or live feeds says how much of it is live, scheduled or unknown, and where it came from.
+**Public transport in Spain, inside your AI assistant.** Add Vialo to Claude once, then ask in your own words: when the next train leaves, how to get somewhere, whether your line has problems, and how to see and top up your transport card.
 
-The goal is all of Spain in one server. It is being built region by region: **Catalonia and the Community of Madrid are the first two**, and national rail comes next. What works today:
+Vialo is a free, open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server. It answers from official open data and says plainly what it does not know: a time is called live only when an official live feed says so, and a missing price is reported as missing, never guessed.
 
-| Area | State | How to use it |
+## What you can ask
+
+**Your transport card, anywhere in Spain**
+
+- "How do I top up my Salamanca bus card?"
+- "How much money is left on my Barik, and where do I check it?"
+- "I paid my Bonobur online. What do I do now?"
+
+**Getting around in Catalonia and the Community of Madrid**
+
+- "When is the next train from Atocha to Alcalá de Henares?"
+- "How do I get from Sants to Girona tomorrow morning?"
+- "Are there any problems on my journey right now?"
+- "Which buses stop at Plaça de Catalunya, and when do they come?"
+
+**Prices in the Barcelona area**
+
+- "How much is a trip from Badalona to the airport?"
+- "I go to work 20 days a month: which pass is cheapest?"
+
+More examples, with the answers they gave: [Example prompts](#example-prompts).
+
+## Where it works today
+
+Vialo is being built for all of Spain, one region at a time. Today:
+
+| What | Where |
+|---|---|
+| **Transport cards**: how yours is topped up, the official page where you see it and pay, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities |
+| **Stops, departures, journeys, alerts and disruption checks** | **Catalonia** and the **Community of Madrid** (no Metro de Madrid times: its timetable is not published) |
+| **Live times** | Rodalies and Cercanías trains, and AMB buses in the Barcelona area; the rest by timetable, and every answer says which |
+| **Prices and the cheapest pass** | The Barcelona integrated fare area |
+| **Coming next** | Renfe's trains across Spain and the buses of Castilla y León, in development, not live yet |
+
+For a city outside these areas, Vialo says it has no timetable there yet, instead of making one up. Details per operator: [In two minutes](#in-two-minutes-what-is-live-what-is-not).
+
+## Use it in Claude
+
+No install needed. Vialo runs at `https://mcp.vialoo.es/mcp`, free, with no account.
+
+1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors) (in the Claude app: **Customize → Connectors**).
+2. Click **+ Add**, then **Add custom connector**.
+3. Paste `https://mcp.vialoo.es/mcp` and click **Continue**. Check the name (for example `Vialo`), choose **No sign-in**, and click **Add**.
+4. In a chat, click **+** (bottom left) → **Connectors**, and turn Vialo on.
+
+It then works in Claude on the web, on the computer and in the phone apps. The free plan allows one custom connector; on Team and Enterprise plans an owner adds it. Other MCP assistants can use the same address (Streamable HTTP). The public server is a small free deployment with a request limit and no guarantee of availability; to run your own, see [Quick start](#quick-start).
+
+## Your transport card
+
+There are two kinds of card, and Vialo tells you which one yours is:
+
+| | See what is on it | Top it up |
 |---|---|---|
-| **Catalonia** | In service | The public endpoint, `https://mcp.vialoo.es/mcp`, or your own server (the default region) |
-| **Community of Madrid** | In service; Metro de Madrid has no usable timetable | The same public endpoint, or your own server: `TRANSIT_MCP_REGION=madrid`, or both regions with `TRANSIT_MCP_REGIONS=catalonia,madrid` ([below](#madrid)) |
-| **Rest of Spain** | Transport cards in service ([docs/cards.md](docs/cards.md)). Everything else **in development**, on the branch [`feat/spain`](https://github.com/anasmidoul/vialo/tree/feat/spain): Renfe's trains in the whole country first. Not in `main`, not on the public endpoint | To try or help with it, see [All of Spain](#all-of-spain) |
+| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Zaragoza and many more) | On the operator's website, signed in or with the card number | On the operator's page: Claude gives you the link, you pay, and Claude tells you the step that puts the money on the card (often: hold it to the reader on the bus) |
+| **NFC cards** (T-mobilitat in Barcelona, Madrid's public transport card and a few others) | On the operator's website, where it has accounts | Only in the official app with an NFC phone, or in person |
+
+Some cards are topped up only in person, and a few only in the operator's app; the answer says so.
+
+**You sign in and pay; Claude and Vialo never do.** Vialo only names the official page and the steps. Claude is told never to ask for or type a password, PIN or card number, and never to press "pay". Vialo never sees your account, and its log keeps the tool's name, never what you typed. In Claude Desktop with its built-in browser, Claude can open the page for you; you sign in there, and Claude reads what you asked for.
+
+The steps come from the operators' own public pages, read in December 2026. Nobody has followed them with a real card yet, so check each page before paying. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
+
+## Privacy
+
+- No account with Vialo, and no sign-in to use it.
+- Your location is used only when you share it, for that one question, and never stored.
+- Vialo never asks for, sees or stores passwords, card numbers or payments.
+- The server logs which tool ran and how long it took, never what you asked. Like any website, its host also sees the address a request comes from (for Claude, Anthropic's).
+
+## About
 
 - **What it is:** a free, non-commercial, MIT-licensed project. Being non-commercial does not by itself grant any right to the publishers' data: each source stays under its own terms ([Data sources and attribution](#data-sources-and-attribution)).
-- **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB or any other transport provider. None of them endorses it.
+- **What it is not:** an official product of ATM, TMB, Renfe, FGC, AMB, CRTM, EMT or any other transport provider. None of them endorses it.
 
-The npm package, the command and the MCP server name are `transit-mcp`, and its environment variables start with `TRANSIT_MCP_`; these technical names are unchanged.
-
-## What it solves
-
-An assistant asked "how do I get there, how much is it, and is it running?" usually has to guess. Vialo gives it tools over the official open timetables, the public live feeds and the official fare tables, and makes it say plainly what the data does not cover:
-
-- **Journeys** across the operators in a region's timetable (rail, metro, tram, buses), compared on time, transfers and, where official fares exist, price.
-- **Fares** from official open fare tables, and the cheapest travel title for a monthly pattern. So far that means the Barcelona integrated fare system.
-- **Disruptions, on demand**: a planned journey checked against live trip updates and alerts, with a re-plan when it is affected.
-- **Stops**: departure boards labelled live or scheduled, lines at a stop, nearby transport, alerts.
-- **Transport cards, in every community of Spain**: whether yours is topped up online, with an NFC phone or only in person; the official page where you see your balance or pay, when there is one; and what to do after paying ([docs/cards.md](docs/cards.md)).
+The rest of this page is for developers and contributors. The npm package, the command and the MCP server name are `transit-mcp`, and its environment variables start with `TRANSIT_MCP_`; these technical names are unchanged.
 
 ## In two minutes: what is live, what is not
 
@@ -200,6 +255,10 @@ To see full sessions through a real MCP client on your own ingested store, run `
 - Location tracking. A location is used for one request, only when the user explicitly shares it, and is never stored.
 
 ## Quick start
+
+Only want to use it? You do not need any of this: [add the public server to Claude](#use-it-in-claude).
+
+To run your own server:
 
 Requirements: Node ≥ 22.14 (`.nvmrc` selects the latest Node 22; the full workflow was run on macOS with 22.14.0, 22.24.0, 24.22.1, 24.24.0 and 26.15.0), network access for the first ingest, about 600 MB of free disk space and about 300 MB of RAM during ingestion. No credentials are needed.
 
