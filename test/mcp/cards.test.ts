@@ -1,6 +1,6 @@
 /**
- * transport_card (src/mcp/tools/cards.ts) over the real card list (src/regions/cards.ts): the list itself, which card a
- * rider's words point to, and what an assistant is told to do. No network: the operators' pages were read by hand
+ * transport_card (src/mcp/tools/cards.ts) over the real card list (src/regions/cards.ts): the list itself, which cards a
+ * rider's words may mean, and what an assistant is told to do. No network: the operators' pages were read by hand
  * (docs/cards.md), these tests only keep the entries consistent.
  */
 import { mkdtempSync } from "node:fs";
@@ -11,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AppContext } from "../../src/mcp/context.js";
 import { createServer } from "../../src/mcp/server.js";
-import { findCards } from "../../src/mcp/tools/cards.js";
+import { cardsById, findCards } from "../../src/mcp/tools/cards.js";
 import { CARDS, NATIONAL, type TransportCard } from "../../src/regions/cards.js";
 import { catalonia } from "../../src/regions/catalonia.js";
 
@@ -20,11 +20,8 @@ const COMMUNITIES = [
   "Extremadura", "Galicia", "La Rioja", "Comunidad de Madrid", "Región de Murcia", "Navarra", "País Vasco", "Ceuta", "Melilla",
 ];
 const ids = (cards: TransportCard[]) => cards.map((c) => c.id).sort();
-/** The id, when one card is a sure answer. */
-const found = (words: string) => {
-  const { cards, sure } = findCards(words);
-  return cards.length === 1 && sure ? cards[0]!.id : "";
-};
+const flat = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const list = (words: string) => ids(findCards(words));
 const links = (c: TransportCard) => [c.topUp.at, c.account?.at, c.lookup?.at].flatMap((s) => s?.match(/https?:\/\/[^\s),]+/g) ?? []);
 
 let client: Client;
@@ -52,10 +49,11 @@ describe("the card list", () => {
     const { how, at, signIn, offers, have, after, elsewhere } = c.topUp;
     expect(c.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect(c.checked).toMatch(/^20\d\d-\d\d-\d\d$/);
-    expect(c.validOn, "names its transport: the matching reads it").toMatch(/bus|coach|metro|tram|light rail|train|cercan/i);
+    expect(c.validOn, "names its transport in the words the matching reads").toMatch(/\b(bus|buses|coach|coaches|metro|trams?|trains?)\b/i);
     if (how === "web" || how === "app" || how === "paused") {
       expect(at, "a top-up by phone or computer needs its page or app").toBeTruthy();
-      expect(typeof signIn, "a page says whether it needs the account").toBe(how === "app" ? "undefined" : "boolean");
+      if (how === "app") expect(signIn).toBeUndefined();
+      else if (signIn === undefined) expect(c.unconfirmed, "a page says whether it needs the account").toMatch(/asks for an account was not seen/);
     } else {
       expect(at ?? signIn ?? offers ?? have ?? after, "nothing to pay online: no page and no steps").toBeUndefined();
     }
@@ -68,15 +66,18 @@ describe("the card list", () => {
   });
 
   it.each(CARDS.map((c) => [c.id, c] as const))("%s: found by its id, its name and every place and nickname", (_id, c) => {
-    expect(found(c.id)).toBe(c.id);
+    expect(ids(cardsById(c.id))).toEqual([c.id]);
     for (const words of [c.name, ...c.places, ...c.aliases]) {
-      expect(ids(findCards(words).cards), words).toContain(c.id);
-      expect(ids(findCards(`${words}, ${c.community}`).cards), `${words}, ${c.community}`).toContain(c.id);
+      expect(cardsById(words), words).toEqual([]);
+      expect(list(words)).toContain(c.id);
+      expect(list(`${words}, ${c.community}`), c.community).toContain(c.id);
     }
+    // Also with a community that is not the town's: riders and assistants mix them up.
+    const wrong = c.community === "Cantabria" ? "Melilla" : "Cantabria";
+    for (const place of c.places.filter((p) => p !== NATIONAL)) expect(list(`bus de ${place}, ${wrong}`)).toContain(c.id);
   });
 
   it("each page belongs to its card: the site's name has one of the card's own words", () => {
-    const flat = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
     for (const c of CARDS.filter((c) => c.id !== "abono-unico")) { // sold by Renfe
       const everyday = /^(app|metro|tram|tren|bus|autobus(es)?|bono(s|bus)?|tarjetas?|targeta|recargas?|transportes?|urbanos?|virtual)$/;
       const own = flat([c.id, c.name, ...c.places, ...c.aliases].join(" ")).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !everyday.test(w));
@@ -97,133 +98,134 @@ describe("the card list", () => {
   });
 });
 
-describe("which card a rider's words point to", () => {
+describe("the cards a rider's words may mean", () => {
   it.each([
-    ["my Salamanca bus card", "salamanca-de-transportes"],
-    ["[larioja-metropolitano].", "larioja-metropolitano"], // its words alone do not find it
-    ["tarjeta Barik", "bizkaia-barik"],
-    ["Bilboko metro txartela", "bizkaia-barik"],
-    ["TITC", "cantabria-titc"],
-    ["T-usual", "barcelona-t-mobilitat"],
-    ["Hola Barcelona card", "barcelona-hola"],
-    ["metro de Madrid", "madrid-crtm"],
-    ["abono transporte de Madrid", "madrid-crtm"],
-    ["San Fernando de Henares, Madrid", "madrid-crtm"],
-    ["Palma EMT bus, Mallorca, Illes Balears", "mallorca-tib"],
-    ["Vinaròs, Comunitat Valenciana", "terres-ebre-hife-bono-virtual"],
-    ["ten+ Tenerife", "tenerife-ten-mas"],
-    ["tarjeta ten más", "tenerife-ten-mas"],
-    ["Barik 60 euros", "bizkaia-barik"], // an amount is not the pass of 60 euros
-    // The operator or the kind of transport tells the cards of one city apart.
+    ["my Salamanca bus card", ["castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "salamanca-de-transportes"]],
+    ["tarjeta Barik", ["bizkaia-barik"]],
+    ["Bilboko metro txartela", ["bizkaia-barik"]],
+    ["tarjeta ten más", ["tenerife-ten-mas", "tenerife-ten-mas-movil"]],
+    ["SUMA10", ["valencia-suma-mobilis"]], // one word for them, two for us
+    ["TUS", ["sabadell-t-sabadell", "santander-tus"]],
+    ["T-10/30 Tarragona", ["tarragona-atm"]], // sold in several cities: the town decides
+    ["tarjeta oro Pamplona", ["pamplona-tuc"]], // a pass name the town's card does not have as said
+    // Towns: old spellings, short names, homonyms.
+    ["Tarrasa", ["barcelona-t-mobilitat"]],
+    ["mi tarjeta de Hospitalet caducada", ["barcelona-amb-t-metropolitana", "barcelona-t-mobilitat"]],
+    ["San Fernando", ["andalucia-consorcios", "madrid-crtm"]], // the one of Cádiz, and "de Henares"
+    ["San Fernando, Andalucía", ["andalucia-consorcios"]],
+    ["Vélez-Málaga", ["andalucia-consorcios"]], // not Málaga's own card
+    ["San Javier, Región de Murcia", ["cartagena-alsa-bonobus", "lorca-limusa", "murcia-alcantarilla-santomera-beniel-monbus", "murcia-bono-murcia", "murcia-interbus-bono-digital", "murcia-interbus-tarjeta"]],
+    ["Santa Cruz, Canarias", ["la-palma-tilp", "tenerife-ten-mas"]], // not Santa Cruz de Bezana, in Cantabria
+    ["Hellín, Albacete", ["albacete-vectalia"]],
+    ["bus urbano de Leganés", ["madrid-crtm"]],
+    ["Medina del Campo, Valladolid", ["castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "valladolid-auvasa"]], // not the train pass that leaves it out
+    ["targeta de Lleida amb NFC", ["lleida-atm", "lleida-moventis"]], // "with", not the AMB of Barcelona
+    ["tarjeta de persona mayor, Zaragoza", ["zaragoza-avanza-tarjeta-bus", "zaragoza-lazo", "zaragoza-tarjeta-ciudadana"]], // not Isla Mayor, in Sevilla
+    ["Monbus Galicia", ["galicia-mobt", "galicia-tmg", "monbus-bonos"]], // not Monbus's city cards elsewhere
+    ["Tafalla, Navarra", ["interbus-bonos-navarra-toledo"]], // its only card is a coach pass, not listed under Navarra
+    // Town and community.
+    ["T-mobilitat, Cataluña", ["barcelona-t-mobilitat"]],
+    ["Salamanca, España (Spain)", ["castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "salamanca-de-transportes"]],
+    ["tarjeta caducada de León, Castilla y León", ["castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "leon-alesa"]],
+    ["Palma, Illes Balears", ["la-palma-tilp", "mallorca-tib"]],
+    ["bus de Miranda de Ebro, País Vasco", ["alava-bat", "bizkaia-barik", "castilla-y-leon-buscyl", "gipuzkoa-mugi", "miranda-de-ebro-bus-miranda"]], // it is in Castilla y León
+    // Trains and coaches between cities.
+    ["bus Bilbao-Vitoria", ["alava-bat", "bizkaia-barik", "la-union-burundesa-bono-virtual"]],
+    ["bus Madrid-Salamanca", ["abono-unico", "abonos-autobuses-estatales", "avanza-bono-madrid-segovia", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "madrid-crtm", "salamanca-de-transportes"]], // no train pass
+    ["autobús interurbano Pamplona", ["interbus-bonos-navarra-toledo", "la-union-burundesa-bono-virtual", "pamplona-tuc"]],
+    ["bus ALSA Burgos", ["abonos-autobuses-estatales", "burgos-bonobur", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano"]],
+    ["Avanza Segovia", ["abonos-autobuses-estatales", "avanza-bono-madrid-segovia", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "segovia-avanza"]],
+    ["Renfe Madrid", ["abono-unico", "madrid-crtm", "renfe-bono-ave", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]],
+    ["abono de tren", ["abono-unico", "renfe-bono-ave", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]],
+    ["Barik 60 euros", ["abono-unico", "bizkaia-barik"]], // an amount, or the pass of 60 euros
+  ])("%s", (words, expected) => {
+    expect(list(words)).toEqual(expected);
+  });
+
+  it.each([
+    ["abono joven Renfe Madrid", ["madrid-crtm", "renfe-cercanias-renfe-tu"]],
+    ["abono joven Hospitalet", ["barcelona-amb-t-metropolitana", "barcelona-t-mobilitat"]],
+    ["coach Pamplona", ["interbus-bonos-navarra-toledo", "la-union-burundesa-bono-virtual", "pamplona-tuc"]],
+    ["bus Santa Pola-Alicante", ["alicante-tam-mobilis", "elche-santa-pola-elx-rodalia"]],
+    ["bus Talavera-Toledo", ["interbus-bonos-navarra-toledo", "talavera-urbanos", "toledo-unauto"]],
+    ["bus Santander-Oviedo, Navarra", ["abonos-autobuses-estatales", "asturias-conecta", "cantabria-titc"]], // neither town is there
+    ["Iruña-Tudela", ["interbus-bonos-navarra-toledo", "pamplona-tuc", "renfe-regional-avant", "tudela-urbano"]],
+    ["high-speed pass Cuenca", ["cuenca-luc", "renfe-bono-ave"]],
+    ["Cercanías Girona", ["girona-atm", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]], // these lines need a Regional pass
+    ["Barik, Castro Urdiales, Cantabria", ["bizkaia-barik", "cantabria-titc"]],
+    ["Monbus Cataluña", ["barcelona-t-mobilitat", "monbus-bonos"]],
+    ["bus de La Unión, Región de Murcia", ["la-union-burundesa-bono-virtual", "murcia-interbus-tarjeta"]], // a town and a company
+  ])("%s: with the cards that matter, among others", (words, expected) => {
+    expect(list(words)).toEqual(expect.arrayContaining(expected));
+  });
+
+  it.each([
+    ["metro de Málaga", "malaga-metro"],
     ["Sevilla TUSSAM", "sevilla-tussam"],
-    ["metro de Sevilla", "sevilla-metro"],
     ["SUMA Valencia", "valencia-suma-mobilis"],
     ["bus Alacant", "alicante-tam-mobilis"],
-    // The same pass name is sold in several cities: the city decides.
-    ["T-mes Olot", "girona-atm"],
-    ["T-10/30 Tarragona", "tarragona-atm"],
-    ["abono 30 días Pamplona", "pamplona-tuc"],
-    ["tarjeta oro Pamplona", "pamplona-tuc"], // a pass name its only card does not have
-    ["Avant Toledo", "renfe-regional-avant"], // a card of all Spain, whatever the town
-    ["Palma, Illes Balears", "mallorca-tib"], // not La Palma, in Canarias
-    ["bonobús de León, Castilla y León", "leon-alesa"], // the community's own name is not one more town
-    ["Illescas, Castilla-La Mancha", "castilla-la-mancha-madrid-crtm"], // Madrid's card, two of whose fare zones are outside it
-    ["Larioja-Metropolitano", "larioja-metropolitano"],
-    ["intercity bus Leganés", "madrid-crtm"],
-    ["bus de Vélez-Málaga", "andalucia-consorcios"], // not Málaga's own card
-    ["bus de Roquetas de Mar, Almería", "andalucia-consorcios"],
-  ])("%s", (words, id) => {
-    expect(found(words)).toBe(id);
+    ["bus de Tarragona a Reus", "tarragona-atm"], // the one of both towns
+    ["Avant Toledo", "renfe-regional-avant"],
+    ["abono único Asturias", "abono-unico"],
+    ["Barik Cantabria", "bizkaia-barik"],
+    ["bono AVE Madrid-Sevilla", "renfe-bono-ave"],
+    ["bus Madrid-Segovia", "avanza-bono-madrid-segovia"],
+  ])("%s: the card with more of the words first", (words, id) => {
+    expect(findCards(words)[0]!.id).toBe(id);
+    expect(findCards(words).length).toBeGreaterThan(1);
   });
 
-  it.each([
-    ["bus de Palma", ["la-palma-tilp", "mallorca-tib"]],
-    ["tarjeta Móbilis", ["alicante-tam-mobilis", "castello-tucs-mobilis", "torrevieja-costa-azul-interurbano", "valencia-emt", "valencia-suma-mobilis", "vall-uixo-avsa-bono10"]],
-    ["abono mensual Renfe", ["abono-unico", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]],
-    ["Santa Cruz, Canarias", ["la-palma-tilp", "tenerife-ten-mas"]], // not Santa Cruz de Bezana, in Cantabria
-  ])("%s: several, the assistant must ask", (words, expected) => {
-    expect(ids(findCards(words).cards)).toEqual(expected);
-  });
-
-  it("a community lists its cards, also for a town none of them names", () => {
+  it("a community lists all its cards, also for a town none of them names", () => {
     const of = (community: string) => ids(CARDS.filter((c) => c.community === community));
-    expect(findCards("Catalunya")).toMatchObject({ sure: true });
-    expect(ids(findCards("Catalunya").cards)).toEqual(of("Cataluña"));
-    expect(ids(findCards("bus de Asturias").cards)).toEqual(of("Asturias"));
-    expect(findCards("bus de Barbastro, Aragón").sure).toBe(false);
-    expect(ids(findCards("bus de Barbastro, Aragón").cards)).toEqual(of("Aragón"));
-    expect(ids(findCards("bus, Castilla y León").cards)).toEqual(of("Castilla y León"));
-    expect(ids(findCards("tarjeta ciudadana, Castilla y León").others)).toEqual(["ponferrada-smt"]); // the same pass name in another of its cities
-    // The city of León, whose name the community carries, only when it is named besides.
-    expect(ids(findCards("Ledesma, Castilla y León").cards)).toEqual(of("Castilla y León"));
-    expect(ids(findCards("Salamanca, Castilla y León").cards)).toEqual(ids(findCards("Salamanca").cards));
-    expect(ids(findCards("León, Castilla y León").cards)).toEqual(ids(findCards("León").cards));
-  });
-
-  it("a town or name the card does not have: never a sure answer", () => {
-    for (const words of ["Hellín, Albacete", "San Fernando, Madrid", "Lisboa metro Barcelona", "Castilla"]) expect(found(words), words).toBe("");
-  });
-
-  it("a pass name never hides the card of the town the rider names", () => {
-    const towns = [...new Set(CARDS.flatMap((c) => c.places))].filter((p) => ![...COMMUNITIES, NATIONAL].includes(p));
-    for (const pass of ["abono 30 días", "tarjeta joven", "T-jove", "T-10/30", "tarjeta oro", "bono social"]) {
-      const lost = towns.filter((town) => !findCards(`${pass} de ${town}`).cards.some((c) => c.places.includes(town)));
-      expect(lost, pass).toEqual([]);
-    }
-    expect(towns.filter((town) => !findCards(`${town}, España`).cards.some((c) => c.places.includes(town)))).toEqual([]);
-  });
-
-  it("a card named by its own name is never left out for the pass or the town said with it", () => {
-    for (const [words, id] of [["abono joven Renfe Madrid", "renfe-cercanias-renfe-tu"], ["abono Avant joven Toledo", "renfe-regional-avant"], ["Barik Renfe Cercanías", "bizkaia-barik"], ["bus gratis Salamanca", "castilla-y-leon-buscyl"]] as const) {
-      const { cards, others } = findCards(words);
-      expect(ids([...cards, ...others]), words).toContain(id);
-      expect(found(words), words).toBe("");
+    for (const [words, community] of [
+      ["Catalunya", "Cataluña"], ["bus de Asturias", "Asturias"], ["bus, Castilla y León", "Castilla y León"], ["Comunidad Autónoma de la Región de Murcia", "Región de Murcia"], ["España", NATIONAL],
+      ["Ledesma, Castilla y León", "Castilla y León"], ["bus de Barbastro, Aragón", "Aragón"], ["Lucena, Andalucía", "Andalucía"],
+      ["Caldes de Malavella, Cataluña", "Cataluña"], // the list has another Caldes
+    ] as const) {
+      expect(list(words), words).toEqual(of(community));
     }
   });
 
-  it.each([
-    ["train pass Pamplona", ["pamplona-tuc", "renfe-regional-avant"]],
-    ["abono de tren, Comunidad de Madrid", ["madrid-crtm", "renfe-cercanias-renfe-tu"]],
-    ["abono de tren", ["renfe-cercanias-renfe-tu", "renfe-regional-avant"]],
-    // A transport the town's own card is not valid on.
-    ["intercity bus Huesca", ["huesca-urbano"]],
-    ["intercity bus Valldoreix", ["sant-cugat-moventis"]], // "not trains, metro or intercity buses"
-    ["bus metropolitano de Zaragoza", ["zaragoza-lazo"]],
-    ["bus metropolitano de Granada", ["andalucia-consorcios"]],
-    ["bus de Calp", ["alicante-tram-fgv"]],
-    ["abono joven bonificado Zaragoza", ["zaragoza-lazo"]],
-    // "Town, province" is no route between the two.
-    ["Talavera, Toledo", ["talavera-urbanos"]],
-    ["Marbella, Málaga", ["marbella-avanza"]],
-    ["bus de Elche, Alicante", ["elche-avanza-auesa"]],
-    ["bus de Torrevieja, Alicante", ["torrevieja-avanza"]],
-    // A card named by its own name, with a community that is not its own.
-    ["Barik, Castro Urdiales, Cantabria", ["bizkaia-barik", "cantabria-titc"]],
-    ["Barik Cantabria", ["bizkaia-barik", "cantabria-titc"]],
-    ["bus de La Unión, Región de Murcia", ["murcia-interbus-tarjeta"]],
-    ["metro de Málaga, Vélez-Málaga", ["andalucia-consorcios", "malaga-metro"]],
-    ["Las Palmas", ["gran-canaria-autgc", "las-palmas-bonoguagua"]],
-    ["Chiclana, Cádiz", ["chiclana-bus"]],
-    ["Sant Cugat, Barcelona", ["sant-cugat-moventis"]],
-    ["Salamanca, España (Spain)", ["salamanca-de-transportes"]],
-    ["autobuses municipales", []],
-  ])("%s: not sure, and no card of it left out", (words, expected) => {
-    const { cards, others } = findCards(words);
-    expect(found(words)).toBe("");
-    expect(ids([...cards, ...others])).toEqual(expect.arrayContaining(expected));
+  it("a pass name never hides the card of the place the rider names, and a town never lists half the country", () => {
+    const places = [...new Set(CARDS.flatMap((c) => c.places))].filter((p) => p !== NATIONAL);
+    for (const said of ["abono 30 días de", "tarjeta joven de", "T-jove de", "T-10/30 de", "tarjeta oro de", "bono social de", "Avanza", "España,"]) {
+      expect(places.filter((place) => !findCards(`${said} ${place}`).some((c) => c.places.includes(place))), said).toEqual([]);
+    }
+    expect(places.filter((place) => !COMMUNITIES.includes(place) && findCards(place).length > 7)).toEqual([]);
   });
 
-  it("one shared word is not a match", () => {
-    expect(ids(findCards("Santa Coloma").cards)).not.toContain("tenerife-ten-mas"); // Santa Cruz de Tenerife
-    const everyday = ["tarjeta metropolitana", "bono 10 viajes tranvía", "abono infantil gratuito", "app tarjeta ciudadana", "tarjeta monedero metropolitana"];
-    for (const words of ["Lisboa", "tarjeta", "mi bonobús", "the metro card", "ten trip card", "+", "España", ...everyday]) expect(found(words), words).toBe("");
-    for (const words of ["Lisboa", "tarjeta", "mi bonobús", "the metro card", "ten trip card"]) expect(findCards(words).cards, words).toEqual([]);
+  it("words that name no card or place of the list give none", () => {
+    for (const words of ["Lisboa", "Lucena", "tarjeta", "mi bonobús", "the metro card", "ten trip card", "saldo de mi abono", "¿cuál es el saldo de mi tarjeta?", "tarjeta de persona mayor", "la tarjeta de mi comunidad", ""]) expect(list(words), words).toEqual([]);
+    expect(list("Santa Coloma")).not.toContain("tenerife-ten-mas"); // Santa Cruz de Tenerife
   });
 });
 
 describe("the answer", () => {
+  it("the rider's words: the cards that may be theirs, also when it is only one, and each id leads to its card", async () => {
+    for (const words of ["tarjeta Barik", "bonobús de Salamanca", "Zaragoza"]) {
+      const { s, text } = await ask(words);
+      expect(text).toBe(s.summary);
+      expect(s.status, words).toBe("choose");
+      expect(ids(s.cards as TransportCard[]), words).toEqual(list(words));
+      expect(text).toMatch(/^Cards that may be the rider's\. Call again with the id of theirs[^]*ask them first\. If none is from their town or operator[^]*"España" the passes for trains and coaches between cities[^]*never guess a page:\n- /);
+      expect(text).not.toMatch(/How to help the rider|https:/);
+      for (const c of s.cards) {
+        expect(text).toContain(`[${c.id}]`);
+        expect((await ask(c.id)).s, c.id).toMatchObject({ status: "found", cards: [{ id: c.id }] });
+      }
+    }
+    expect((await ask("Zaragoza")).text).toMatch(/\n- Tarjeta Lazo[^\n]* \[zaragoza-lazo\]: city buses, tram[^\n]*\. Top-up: online, without NFC\./);
+  });
+
+  it("an id is read however the assistant writes it; with several, it lists those", async () => {
+    for (const card of ["[larioja-metropolitano].", "Larioja-Metropolitano", "larioja-metropolitano, La Rioja"]) {
+      expect((await ask(card)).s, card).toMatchObject({ status: "found", cards: [{ id: "larioja-metropolitano" }] });
+    }
+    expect((await ask("zaragoza-lazo or madrid-crtm")).s).toMatchObject({ status: "choose", cards: [{ id: "zaragoza-lazo" }, { id: "madrid-crtm" }] });
+  });
+
   it("without NFC: where to sign in, the page to pay on, and what puts the money on the card", async () => {
-    const { s, text } = await ask("bonobús de Salamanca");
+    const { s, text } = await ask("salamanca-de-transportes");
     expect(s).toMatchObject({ status: "found", cards: [{ id: "salamanca-de-transportes", topUp: "web" }] });
     expect(text).toBe(s.summary);
     expect(text).toMatch(/Top-up: online, without NFC\./);
@@ -234,7 +236,7 @@ describe("the answer", () => {
   });
 
   it("with NFC: the account to read, and no page to pay on", async () => {
-    const { s, text } = await ask("T-mobilitat");
+    const { s, text } = await ask("barcelona-t-mobilitat");
     expect(s).toMatchObject({ status: "found", cards: [{ id: "barcelona-t-mobilitat", topUp: "nfc" }] });
     expect(text).toMatch(/Top-up: by phone only with NFC/);
     expect(text).toMatch(/- See it: the rider signs in at https:\/\/t-mobilitat\.cat\//);
@@ -249,34 +251,6 @@ describe("the answer", () => {
     expect(text).not.toMatch(/How to help the rider/);
   });
 
-  it("several cards: asks which one, and each id leads to its card", async () => {
-    const { s, text } = await ask("Zaragoza");
-    expect(s.status).toBe("choose");
-    expect(s.cards.length).toBeGreaterThan(1);
-    for (const c of s.cards) {
-      expect(text).toContain(`[${c.id}]`);
-      expect((await ask(c.id)).s).toMatchObject({ status: "found", cards: [{ id: c.id }] });
-    }
-    expect(text).toMatch(/ask them first/);
-    expect(text).toMatch(/If none is from the rider's town or operator[^]*never guess a page:/);
-    // Several sure cards do not hide the town's own one.
-    expect(ids((await ask("Renfe Madrid")).s.cards as TransportCard[])).toEqual(["abono-unico", "madrid-crtm", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]);
-  });
-
-  it("one card of a town with several: names the others, until the assistant asks by id", async () => {
-    const { s, text } = await ask("bus de Málaga");
-    expect(s).toMatchObject({ status: "found", cards: [{ id: "malaga-emt" }] });
-    expect(text).toMatch(/- Other cards used there: .*\[andalucia-consorcios\].*\[malaga-metro\]/);
-    expect((await ask("malaga-emt")).text).not.toMatch(/Other cards used there/);
-  });
-
-  it("a town nobody lists, beside one that is listed: offers the card without calling it the rider's", async () => {
-    const { s, text } = await ask("Hellín, Albacete");
-    expect(s).toMatchObject({ status: "choose", cards: [{ id: "albacete-vectalia" }] });
-    expect(text).toMatch(/may fit/);
-    expect(text).not.toMatch(/How to help the rider/);
-  });
-
   it("an online top-up that is out of service: says so, and gives no page to pay on now", async () => {
     const { text } = await ask("burgos-bonobur");
     expect(text).toMatch(/Top-up: in person for now: its online top-up is out of service\./);
@@ -284,11 +258,25 @@ describe("the answer", () => {
     expect(text).not.toMatch(/- Top up:|- To top up:/);
   });
 
+  it("says it when someone has followed the steps with a real card", async () => {
+    const c = CARDS.find((c) => c.id === "salamanca-de-transportes")!;
+    const before = c.tried;
+    c.tried = "2027-01-15";
+    try {
+      const { text } = await ask(c.id);
+      expect(text).toMatch(/; tried with a real card on 2027-01-15\./);
+      expect(text).not.toMatch(/not tried with a real card/);
+    } finally {
+      c.tried = before;
+    }
+  });
+
   it("no card: names the communities, no page, and never repeats what was typed", async () => {
     const { isError, s, text } = await ask("Lisboa 1234567890123");
     expect(isError).toBe(false);
     expect(s.status).toBe("not-found");
     for (const c of COMMUNITIES) expect(text).toContain(c);
+    expect(text).toMatch(/Melilla; or with "España" for the passes for trains and coaches between cities\./);
     expect(text).not.toMatch(/https?:|1234567890123/);
     expect((await ask("Salamanca 1234567890123")).text).not.toMatch(/1234567890123/);
     expect((await ask("BONOBÚS de Salamanca")).text).not.toMatch(/BONOBÚS/);
@@ -299,7 +287,9 @@ describe("the answer", () => {
   it("before it calls the tool, the assistant already reads what it is for and what never to do", async () => {
     expect(client.getInstructions()).toMatch(/transport cards of all Spain \(transport_card/);
     const tool = (await client.listTools()).tools.find((t) => t.name === "transport_card")!;
-    expect(tool.description).toMatch(/Never ask for or type a password, PIN or card number, and never pay\./);
+    expect(tool.description).toMatch(/with the rider's words: it lists the cards that may be theirs\. Then call it with the id of theirs/);
+    expect(tool.description).toMatch(/Never ask for or type a password, PIN, ID or card number, and never pay\./);
+    expect(JSON.stringify(tool.inputSchema)).toMatch(/then the id of the card from the list.*Never a card number/);
   });
 
   it.each(CARDS.map((c) => [c.id, c] as const))("%s: reads as sentences, keeps the rider's part to the rider", async (id, c) => {
@@ -308,6 +298,7 @@ describe("the answer", () => {
     expect(text).not.toMatch(/undefined|\[object|\.\.|\s\.|,,|€/);
     if (c.topUp.at || c.account || c.lookup) expect(text).toMatch(/Never ask for a password, PIN, CVV, ID or card number, never type them, and never press the button that pays/);
     if (c.topUp.at) expect(text).toMatch(c.topUp.after ? /- After paying: / : /- After paying: the operator does not say when the money reaches the card: do not count on it for the next trip\./);
+    if (c.topUp.at) expect(/, (signed in|without signing in)\./.test(text), "says whether the page needs the account").toBe(c.topUp.signIn !== undefined);
     expect(text.includes("- To see the card:"), "only when a page shows it").toBe(!!(c.account || c.lookup));
     expect(text.includes("- To top up:"), "only when the rider can pay online now").toBe(!!c.topUp.at && c.topUp.how !== "paused");
     if (c.account || c.lookup) expect(text).toMatch(/- Without that browser, [^]*- Ask the rider before changing anything in the account\./);

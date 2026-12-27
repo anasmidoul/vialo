@@ -7,7 +7,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { CARD_KINDS, CARD_WORDS, CARDS, NATIONAL, VALID_ON, type TransportCard } from "../../regions/cards.js";
+import { CARD_KINDS, CARD_WORDS, CARDS, NATIONAL, type TransportCard } from "../../regions/cards.js";
 import { compileVocabulary, isGenericToken, nameTokens } from "../../store/text.js";
 import { guarded } from "../respond.js";
 
@@ -20,86 +20,79 @@ const INDEX = CARDS.map((card) => ({
   names: [card.name, ...card.aliases].map(words),
   places: card.places.map(words),
   community: words(card.community),
-  rides: card.validOn.replace(/\bnot [^;)]*/g, ""), // "not trains or metro" is not a ride
+  rides: words(card.validOn.replace(/\b(not|except) [^;)]*/g, "")), // "not trains or metro" is not a ride
 }));
 type Entry = (typeof INDEX)[number];
 const TOWN_WORDS = new Set(INDEX.flatMap((x) => x.places).flat());
-const TITLE_WORDS = new Set(INDEX.flatMap((x) => x.names).flat().filter((w) => !TOWN_WORDS.has(w)));
+const COUNTRY = words(NATIONAL)[0]!;
+const national = (x: Entry) => x.card.community === NATIONAL;
+const holds = (name: string[], ws: string[]) => ws.length > 0 && ws.every((w) => name.includes(w));
+/** Each word is in some name of the card or in what it is valid on. */
+const mentions = (x: Entry, ws: string[]) => holds([...x.names.flat(), ...x.rides], ws);
 
-export interface Found {
-  cards: TransportCard[];
-  /** Nothing they said speaks against these cards: no unknown word, no word of a town they do not have, no transport they are not valid on, no name of one of the others. A pass name they do not have does not count. */
-  sure: boolean;
-  /** Other cards of the town they name, or whose own name they also said. */
-  others: TransportCard[];
+/** The cards whose id is in the text. */
+export function cardsById(query: string): TransportCard[] {
+  const said = query.toLowerCase().split(/[^a-z0-9-]+/);
+  return CARDS.filter((c) => said.includes(c.id));
 }
 
 /**
- * The cards a rider's words point to: an id; else the cards whose names and town have most of the words; else those with
- * a name or town that contains all the words; else, when they name a community, all its cards.
+ * The cards that may be the rider's: those of the town they say, those whose name they say and the passes between cities
+ * their words point to; and, when no card has their town, those of the community they say. It never settles on one: the
+ * same words can be a town, a company and a pass of several places, and the assistant, who knows the rest of the
+ * conversation, reads what each card is valid on.
  */
-export function findCards(query: string): Found {
-  const id = query.toLowerCase().replace(/^\W+|\W+$/g, "");
-  const byId = CARDS.filter((c) => c.id === id);
-  if (byId.length) return { cards: byId, sure: true, others: [] };
-
+export function findCards(query: string): TransportCard[] {
   const said = words(query);
-  const country = words(NATIONAL)[0]!;
-  while (said.length > 1 && said.includes(country)) said.splice(said.indexOf(country), 1); // after a town it tells nothing
+  while (said.length > 1 && said.includes(COUNTRY)) said.splice(said.indexOf(COUNTRY), 1); // after a town it tells nothing
 
   // Some communities have a city's name in theirs. Each of its words is taken once: a second one is the city.
-  const local = INDEX.filter((x) => x.community.every((w) => said.includes(w)));
-  const community = new Set(local.flatMap((x) => x.community));
+  const local = INDEX.filter((x) => holds(said, x.community));
   const left = [...said];
-  for (const w of community) left.splice(left.indexOf(w), 1);
-  const pool = local.length ? INDEX.filter((x) => local.includes(x) || x.card.community === NATIONAL) : INDEX;
+  for (const w of new Set(local.flatMap((x) => x.community))) left.splice(left.indexOf(w), 1);
+  const rest = left.filter((w) => !CARD_KINDS.has(w));
 
-  const telling = (names: string[][]) => new Set(names.flat().filter((w) => left.includes(w) && !CARD_KINDS.has(w)));
-  // The community completes a town's or a pass's name ("Corvera de Asturias"), but its own name is not one more town.
-  const whole = (names: string[][]) => names.filter((n) => n.every((w) => left.includes(w) || (community.has(w) && n.some((v) => !community.has(v)))) && telling([n]).size > 0);
-  const longest = (names: string[][]) => names.filter((n) => n.every((w) => left.indexOf(w) !== left.lastIndexOf(w)) || !names.some((o) => o.length > n.length && n.every((w) => o.includes(w))));
+  // The towns said whole (Vélez-Málaga, not Málaga) and those with a longer name ("San Fernando" is also "de Henares"); else those with the town words said ("Hospitalet").
+  const inside = local.length ? INDEX.filter((x) => local.includes(x) || national(x)) : INDEX;
+  const townsOf = (xs: Entry[]) => {
+    const whole = [...new Set(xs.flatMap((x) => x.places).filter((p) => holds(left, p)).map(String))].map((p) => p.split(","));
+    return whole.filter((p) => !whole.some((o) => o.length > p.length && holds(o, p)));
+  };
+  const at = (xs: Entry[], towns: string[][]) => xs.filter((x) => x.places.some((p) => towns.some((t) => holds(p, t))));
+  let towns = townsOf(inside);
+  const there = at(inside, towns.length ? towns : [rest.filter((w) => TOWN_WORDS.has(w))]);
+  const home = there.length > 0 && (towns.length > 0 || rest.every((w) => TOWN_WORDS.has(w))); // "Hospitalet", not "L'Hospitalet de l'Infant"
+  if (!there.some((x) => local.includes(x))) there.push(...at(INDEX, (towns = townsOf(INDEX)))); // it may not be in the community they said
 
-  // What only the card's own names explain counts first, then its town (one: "town, province" is one place), and "bus" and the like last.
+  // Named: all of a card's name, or all their words in one name when they say more than a town.
+  const tells = (w: string) => w !== "bus" && !towns.flat().includes(w);
+  const named = INDEX.filter((x) =>
+    x.names.some((n) => holds(left, n) || (rest.some(tells) && holds(n, rest) && inside.includes(x))) ||
+    [...x.names, ...x.places].some((n) => n.join("") === left.join("")),
+  );
+
+  // The passes between cities: by one word of their names ("ALSA Burgos"), or for a trip out of town ("bus Bilbao-Vitoria", "coach Pamplona").
+  const kinds = left.filter((w) => CARD_KINDS.has(w));
+  const trip = towns.length > 1 || kinds.includes("coach") || kinds.includes("interurbano");
+  const apart = new Set(there.map((x) => x.card.community)).size > 1;
+  const between = INDEX.filter((x) => national(x) && (
+    left.some((w) => tells(w) && !/^\d+$/.test(w) && x.names.flat().includes(w)) ||
+    (trip && kinds.every((w) => mentions(x, [w])) && (towns.some((t) => mentions(x, t)) || (apart && x.rides.includes(COUNTRY))))
+  ));
+
+  // The community's cards when no town of it is said; beside one they name, only those valid in all of it ("abono joven, Asturias").
+  const wide = local.filter((x) => x.places.some((p) => String(p) === String(x.community)));
+  const others = home ? [] : named.some((x) => local.includes(x)) ? wide : local;
+
+  const list = [...there, ...named, ...others, ...between];
+  // First those with more of the words in a name of their own, then in any name or town said whole.
   const score = (x: Entry) => {
-    const names = whole(x.names);
-    const town = whole(x.places).sort((a, b) => b.length - a.length).slice(0, 1);
-    const both = [...names, ...town];
-    const own = [...telling(names)].filter((w) => !telling(town).has(w)).length;
-    return own * 10_000 + telling(both).size * 100 + new Set(both.flat().filter((w) => left.includes(w))).size;
+    const names = new Set(x.names.filter((n) => holds(left, n)).flat());
+    const all = new Set([...names, ...x.places.filter((p) => holds(left, p)).flat()]);
+    return [...names].filter(tells).length * 100 + all.size;
   };
-  const scores = new Map(pool.map((x) => [x, score(x)]));
-  const top = Math.max(...scores.values());
-  // Whose own name they also said, whatever its community. "abono de tren" is one: Renfe's.
-  const alsoSaid = (x: Entry, known = new Set<string>()) =>
-    [...telling(whole(x.names))].some((w) => TITLE_WORDS.has(w) && !known.has(w)) ||
-    x.names.some((n) => n.every((w) => CARD_KINDS.has(w) && left.includes(w) && !known.has(w)));
-  if (top === 0) {
-    const rest = left.filter((w) => !CARD_KINDS.has(w));
-    const near = rest.length ? (local.length ? local : INDEX).filter((x) => [...x.names, ...x.places].some((n) => rest.every((w) => n.includes(w)))) : [];
-    const named = INDEX.filter((x) => alsoSaid(x));
-    const cards = near.length ? near : local.length ? local : named;
-    const others = named.filter((x) => !cards.includes(x));
-    return { cards: cards.map((x) => x.card), sure: rest.length === 0 && !others.length, others: others.map((x) => x.card) };
-  }
-
-  const towns = longest(whole(pool.flatMap((x) => x.places)));
-  const there = pool.filter((x) => x.places.some((p) => towns.includes(p)));
-  const best = pool.filter((x) => scores.get(x) === top);
-  // A pass name of another city does not hide the cards of the town the rider named.
-  const fits = best.some((x) => there.includes(x) || x.card.community === NATIONAL) ? best : pool.filter((x) => best.includes(x) || there.includes(x));
-  const known = new Set(fits.flatMap((x) => [...x.names, ...x.places]).flat());
-  // With no town: the cards of that community with the same pass name.
-  const samePass = (x: Entry) => local.includes(x) && left.every((w) => x.names.some((n) => n.includes(w)));
-  const others = INDEX.filter((x) => !fits.includes(x) && ((towns.length ? there.includes(x) : samePass(x)) || alsoSaid(x, known)));
-  const theirs = new Set(others.flatMap((x) => x.names).flat());
-  const everywhere = fits.every((x) => x.card.community === NATIONAL);
-  // A transport all of them are valid on, or a pass name none of them has. "bus" is in too many names to point to another card.
-  const fine = (w: string) => (w === "bus" || !theirs.has(w)) && (VALID_ON.has(w) ? fits.every((x) => VALID_ON.get(w)!.test(x.rides)) : TITLE_WORDS.has(w));
-  return {
-    cards: fits.map((x) => x.card),
-    sure: left.every((w) => known.has(w) || fine(w) || (everywhere && TOWN_WORDS.has(w))),
-    others: others.map((x) => x.card),
-  };
+  const scores = new Map(list.map((x) => [x, score(x)]));
+  return [...scores.keys()].sort((x, y) => scores.get(y)! - scores.get(x)!).map((x) => x.card);
 }
 
 const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
@@ -113,7 +106,7 @@ const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
 
 /** What the assistant does with the pages. */
 const steps = (visible: boolean, payable: boolean) => [
-  "How to help the rider (tell them only what they need at each step):",
+  'How to help the rider ("you" above; tell them only what each step needs):',
   "- Signing in and paying are the rider's part, on the operator's own page. Never ask for a password, PIN, CVV, ID or card number, never type them, and never press the button that pays.",
   ...(visible
     ? [
@@ -129,13 +122,12 @@ const steps = (visible: boolean, payable: boolean) => [
 
 const line = (label: string, text: string | undefined) => (text ? [`- ${label}: ${text}`] : []);
 
-function describe(c: TransportCard, others: TransportCard[]): string {
+function describe(c: TransportCard): string {
   const { topUp, account, lookup } = c;
   const signIn = topUp.signIn === undefined ? "" : topUp.signIn ? ", signed in" : ", without signing in";
   const visible = !!(account || lookup), payable = !!topUp.at && topUp.how !== "paused";
   return [
     `${c.name}, ${c.community}: ${c.validOn}. Top-up: ${TOP_UP[topUp.how]}.`,
-    ...(others.length ? [`- Other cards used there: ${others.map((o) => `${o.name} [${o.id}]`).join("; ")}. If the rider has one of them, call again with its id.`] : []),
     ...line("See it", account && `the rider signs in at ${account.at}. It shows ${account.shows}.${account.can ? ` There they can also ${account.can}.` : ""}${account.note ? ` ${account.note}` : ""}`),
     ...line("See it without an account", lookup && `${lookup.at} shows ${lookup.shows}, with ${lookup.have}.`),
     ...(visible ? [] : ["- See it: no web page that shows what is on this card was found."]),
@@ -164,34 +156,34 @@ export function registerCardTools(server: McpServer): void {
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "For any question about the rider's own transport card or pass, anywhere in Spain, also where this server has no timetables: how much is left, trips, expiry, last trips, topping up. " +
-        "Says whether the card is topped up online or needs NFC and, when they exist, the official page where the rider signs in and what it shows, the page to pay on, and what must happen after paying before the money is on the card. " +
-        "It does not read the card itself: the rider signs in and pays on the operator's page. Never ask for or type a password, PIN or card number, and never pay.",
+        "Call it with the rider's words: it lists the cards that may be theirs. Then call it with the id of theirs: it says how that card is topped up (online, in an app, with NFC or only in person) and, when they exist, the official page where the rider signs in and what it shows, the page to pay on, and what must happen after paying before the money is on the card. " +
+        "It does not read the card itself: the rider signs in and pays on the operator's page. Never ask for or type a password, PIN, ID or card number, and never pay.",
       inputSchema: {
         card: z
           .string()
           .min(1)
           .max(120)
-          .describe("City, operator or card name in the rider's words, or an id from an earlier answer. For a town add its autonomous community, not its province. Never a card number"),
+          .describe("City, operator or card name in the rider's words; then the id of the card from the list. For a town, its official name and its autonomous community, not its province; for a trip between two towns, both names. Never a card number"),
       },
     },
     guarded(async (a: { card: string }) => {
-      const { cards: fits, sure, others } = findCards(a.card);
-      if (fits.length === 1 && sure) return answer("found", describe(fits[0]!, others), fits);
-      const cards = [...fits, ...others];
+      const byId = cardsById(a.card);
+      if (byId.length === 1) return answer("found", describe(byId[0]!), byId);
+      const cards = byId.length ? byId : findCards(a.card);
       if (cards.length) {
         const list = cards.map((c) => `- ${c.name} [${c.id}]: ${c.validOn}. Top-up: ${TOP_UP[c.topUp.how]}.`).join("\n");
         return answer(
           "choose",
-          "These cards may fit. Call again with the id of the rider's card; when their words do not tell which one it is, ask them first. " +
-            "If none is from the rider's town or operator, their community's name alone lists all its cards; if theirs is not there either, say that Vialo does not know it, and never guess a page:\n" +
+          "Cards that may be the rider's. Call again with the id of theirs for its pages and steps; when their words do not tell which one it is, ask them first. " +
+            `If none is from their town or operator, their community's name alone lists all its cards, and "${NATIONAL}" the passes for trains and coaches between cities; if theirs is not there either, say that Vialo does not know it, and never guess a page:\n` +
             list,
           cards,
         );
       }
-      const communities = [...new Set(CARDS.map((c) => c.community))].join(", ");
+      const communities = [...new Set(CARDS.map((c) => c.community))].filter((c) => c !== NATIONAL).join(", ");
       return answer(
         "not-found",
-        `No card matches those words. Call again with the rider's community to see its cards: ${communities}. If none of them is the rider's, say that Vialo does not know that card, and never guess a page.`,
+        `No card matches those words. Call again with the rider's community to see its cards: ${communities}; or with "${NATIONAL}" for the passes for trains and coaches between cities. If none of them is the rider's, say that Vialo does not know that card, and never guess a page.`,
         [],
       );
     }),

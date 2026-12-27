@@ -118,7 +118,7 @@ describe("Streamable HTTP: every tool answers exactly as over the in-memory tran
   });
 
   it("transport_card (no credits line: it reads no timetable)", async () => {
-    const [h, l] = await Promise.all([call(http, "transport_card", { card: "Salamanca bus" }), call(local, "transport_card", { card: "Salamanca bus" })]);
+    const [h, l] = await Promise.all([call(http, "transport_card", { card: "salamanca-de-transportes" }), call(local, "transport_card", { card: "salamanca-de-transportes" })]);
     expect(h).toEqual(l);
     expect(h.s.status).toBe("found");
   });

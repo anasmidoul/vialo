@@ -130,7 +130,7 @@ describe("stateless Streamable HTTP: every tool answers exactly as over the in-m
 
   it("transport_card (no credits line: it reads no timetable)", async () => {
     const { client } = await connect(a.url);
-    const [h, l] = await Promise.all([call(client, "transport_card", { card: "Salamanca bus" }), call(local, "transport_card", { card: "Salamanca bus" })]);
+    const [h, l] = await Promise.all([call(client, "transport_card", { card: "salamanca-de-transportes" }), call(local, "transport_card", { card: "salamanca-de-transportes" })]);
     expect(h).toEqual(l);
     expect(h.s.status).toBe("found");
     await client.close();

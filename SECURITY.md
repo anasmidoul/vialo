@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub's **private vulnerability reporting**. It is a repository setting that must be enabled by hand when the repository is published (see [docs/release-checklist.md](docs/release-checklist.md)); until then the repository is not public and has no reporting channel. Once it is enabled: on this repository, open the **Security** tab and choose **Report a vulnerability**. Do not open a public issue for security problems.
+Please report vulnerabilities privately through GitHub's **private vulnerability reporting**: on this repository, open the **Security and quality** tab and choose **Report a vulnerability**. If that button is not there, open an issue that only asks for a private contact, without saying what the problem is. Never describe a security problem in a public issue.
 
 Include the affected version or commit, the steps to reproduce, and the impact you expect. We will acknowledge the report, keep you informed while we fix it, and credit you if you wish.
 

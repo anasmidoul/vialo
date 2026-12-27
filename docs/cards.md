@@ -2,25 +2,30 @@
 
 A rider asks about their own card: how much is left, when it expires, how to top it up. The tool
 [`transport_card`](../src/mcp/tools/cards.ts) has cards of every community of Spain, also where Vialo has no timetables yet.
-Some smaller towns are still missing (Lucena, Tomelloso, Villena): there it says that it does not know the card. It needs no data
+Two things are still missing: some smaller towns (Écija, Tomelloso, Villena), where it says that it does not know the card, and
+the passes that some cities sell only for their own buses (Mataró, Terrassa, Gandia), which the list mentions. It needs no data
 store and calls no operator: its answers come from the reviewed list in [`src/regions/cards.ts`](../src/regions/cards.ts).
 
 ## Two kinds of card
 
 | | The rider signs in and sees the card | The rider tops it up |
 |---|---|---|
-| **Without NFC** | On the operator's website, where it has accounts | By a link, on the operator's page; then the step that puts the money on the card, if there is one |
+| **Without NFC** | On the operator's website, where it has accounts | On the operator's page, by a link (or its address and the way in words); then the step that puts the money on the card, if there is one |
 | **With NFC** | On the operator's website, where it has accounts | Not through Vialo: in the official app with an NFC phone, or in person |
 
 Many cards are topped up only in person, a few only inside the operator's phone app, and a few are free. The answer says which.
+
+The assistant calls the tool twice: with the rider's words, for the list of cards that may be theirs, and then with the id of
+theirs, for its pages and steps. The list comes also when there is only one card in it: the same word can be a town, a company
+and a pass, so the assistant, or the rider when it has to ask, says which card it is.
 
 ## Who does what
 
 - **The rider** signs in and pays, on the operator's own page: signs in where the assistant can read the page, if they want it
   to, and pays in their own browser or phone.
 - **The assistant** opens the page (when it has a browser on the rider's computer), reads what the rider asked for, gives the
-  link to pay on, and says what to do after paying. The tool tells it never to ask for or type a password, PIN or card number,
-  and never to pay. Claude may show its own sign-in form for the page: check that it names the operator's site.
+  link to pay on, and says what to do after paying. The tool tells it never to ask for or type a password, PIN, ID or card
+  number, and never to pay. Claude may show its own sign-in form for the page: check that it names the operator's site.
 - **Vialo** only says which page, what it shows and which steps follow. It asks for no password, card number or account page, and
   its log keeps the tool's name, never what was typed in `card`.
 
@@ -35,15 +40,16 @@ Not tried in the Claude apps yet.
 card?" Claude calls the tool, opens the operator's page beside the conversation, and the rider signs in there. The sign-in stays
 in that browser until the site ends it or the rider clears it (the browser's three-dot menu, "Clear browsing data"); until then
 Claude can open the account again in later conversations. Pay in your own browser, as Anthropic advises: a link opened from the
-conversation opens in Claude's.
+conversation opens in Claude's. If you already use Claude in Chrome, Claude opens the page in your own Chrome instead: then pay on
+the phone or in another browser.
 
 **From the phone:** the same conversation works from the Claude app while the computer is awake with Claude Desktop open. If the
 site has ended the sign-in, the rider signs in again on the computer.
 
 Where the message box still shows "Chat" and "Cowork", choose "Cowork" first, on the computer and on the phone.
 
-**Without a computer:** the rider gets the link and the steps, and can paste or photograph what the page shows, with card and ID
-numbers covered.
+**When Claude has no browser on the computer** (the free plan, or only a phone): the rider gets the link and the steps, and can
+paste or photograph what the page shows, with card and ID numbers covered.
 
 Claude can keep a connector's tool list for up to about six hours: a new tool appears by then, or at once after "Refresh tools
 list" in the connector's three-dot menu.
@@ -62,7 +68,8 @@ Fares are left out: they change every year, and the operator's page shows them.
 
 ## Correcting or adding a card
 
-Edit [`src/regions/cards.ts`](../src/regions/cards.ts) and run `npx vitest run test/mcp/cards.test.ts`.
+Edit [`src/regions/cards.ts`](../src/regions/cards.ts) and run `npx vitest run test/mcp/cards.test.ts`. A card that is `app`,
+`nfc`, `paused` or `none` also goes in that test's list of reviewed cards.
 
 - Use official pages, the deepest address that is stable, without session data. No internal addresses found in a page's code.
   Where none can be read, use a council note or the press and say so in `unconfirmed`.
@@ -71,8 +78,16 @@ Edit [`src/regions/cards.ts`](../src/regions/cards.ts) and run `npx vitest run t
 - `after` is what costs riders money: every step, waiting time and deadline between paying and travelling.
 - `account` and `lookup` are web pages that show something of the card. Any other official way to see it (an app, a machine, the
   reader on the bus) goes in `balance`.
-- `places` and `aliases` are how a rider's words find the card. Put every official spelling, no generic word alone. A card valid in
-  a whole province, island or fare area lists its towns of about 10,000 people or more, from the operator's own list where it has one.
+- `name`, `places` and `aliases` are how a rider's words find the card. Put every official spelling, the names riders give it, the
+  operator and its app; no generic word alone. Only a name the rider says whole puts a card higher in the list, so what tells
+  two cards of a town apart belongs in `aliases`, as a short name.
+- A card valid in a whole province, island or fare area lists its towns of about 10,000 people or more, or all of them where the
+  operator publishes the list. A town whose name is an everyday word goes with its province ("Tarifa, Cádiz") or, when that is not
+  enough, is left out: Rota, Silla, Paradas, Torres and Rioja ("tarjeta rota" is a broken card).
+- `validOn` is what the list shows beside each card: say where it is NOT valid when riders would think it is. For the cards of
+  `España`, the passes between cities, it also finds the card ("bus Bilbao-Vitoria"): say "coaches (intercity buses)" or trains,
+  and name the towns; "of Spain" marks a pass valid in any town. The search skips what follows "not" or "except" up to the next
+  ";" or ")": name the towns before it.
 - Change `checked` only after reading the pages again, and `tried` only after using a real card.
 
 A quick way to help: use your own card once, and open an issue saying which step was different. Issues are public: leave out card

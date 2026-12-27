@@ -23,7 +23,7 @@ export interface TransportCard {
      * with the card held to it, or in person. paused: there is a web top-up, out of service. none: nothing to top up.
      */
     how: "web" | "app" | "nfc" | "in-person" | "paused" | "none";
-    /** web, paused: whether the page needs the rider's account. */
+    /** web, paused: whether the page needs the rider's account. Absent: nobody saw whether it asks for one, and `unconfirmed` says so. */
     signIn?: boolean;
     /** web, paused, app: the page and the way on it, in words where the site asks for permission to link; or the app. */
     at?: string;
@@ -55,35 +55,41 @@ export const NATIONAL = "España";
 
 /**
  * How a rider's words are read: spellings and languages that mean the same word, and words that do not tell cards apart.
- * "comunidad" and "region" stay out: "Murcia" is the city, "Región de Murcia" the community.
+ * "comunidad" is not one of these: "Murcia" is the city, "Región de Murcia" the community.
  */
 export const CARD_WORDS: StopNameVocabulary = {
   folds: {
-    autobus: "bus", autobuses: "bus", autobusos: "bus", buses: "bus", bonobus: "bus", guagua: "bus", guaguas: "bus", tranvia: "tram", tramvia: "tram", train: "tren",
+    autobus: "bus", autobuses: "bus", autobusos: "bus", buses: "bus", bonobus: "bus", guagua: "bus", guaguas: "bus", tranvia: "tram", tramvia: "tram", trams: "tram",
+    train: "tren", trains: "tren", trenes: "tren", trens: "tren", coaches: "coach", autocar: "coach", autocares: "coach", autocars: "coach", regionales: "regional",
+    city: "urbano", urban: "urbano", urbana: "urbano", urbanos: "urbano", urba: "urbano", urbans: "urbano", metropolitan: "metropolitano", metropolitana: "metropolitano",
+    intercity: "interurbano", interurban: "interurbano", interurbana: "interurbano", interurbanos: "interurbano", interurba: "interurbano", interurbans: "interurbano",
     catalunya: "cataluna", catalonia: "cataluna", andalusia: "andalucia", arago: "aragon", balears: "baleares", balearic: "baleares", canary: "canarias",
-    comunitat: "comunidad", euskadi: "vasco", basque: "vasco", nafarroa: "navarra", navarre: "navarra", galiza: "galicia", castile: "castilla",
+    comunitat: "comunidad", region: "comunidad", regio: "comunidad", euskadi: "vasco", basque: "vasco", nafarroa: "navarra", navarre: "navarra", galiza: "galicia", castile: "castilla",
+    asturies: "asturias", castella: "castilla", castela: "castilla", lleo: "leon", manxa: "mancha", basc: "vasco", unic: "unico", national: "nacional",
     seville: "sevilla", majorca: "mallorca", minorca: "menorca", saragossa: "zaragoza", alacant: "alicante", castello: "castellon", elx: "elche",
     gerona: "girona", lerida: "lleida", eivissa: "ibiza", orense: "ourense", bilbo: "bilbao", donosti: "donostia", spain: "espana",
-    corunna: "coruna", canaries: "canarias", balearics: "baleares", biscay: "bizkaia", community: "comunidad", valencian: "valenciana",
+    corunna: "coruna", canaries: "canarias", catalan: "cataluna", consortium: "consorcio", consorci: "consorcio", balearics: "baleares", biscay: "bizkaia", community: "comunidad", valencian: "valenciana",
     // Basque puts the case ending on the word: "Bilboko metroa".
-    autobusa: "bus", metroa: "metro", tranbia: "tram", bilboko: "bilbao", donostiako: "donostia", gasteizko: "gasteiz", iruneko: "iruna", irunea: "iruna",
+    autobusa: "bus", metroa: "metro", trena: "tren", tranbia: "tram", bilboko: "bilbao", donostiako: "donostia", gasteizko: "gasteiz", iruneko: "iruna", irunea: "iruna",
+    bizkaiko: "bizkaia", gipuzkoako: "gipuzkoa", arabako: "araba", nafarroako: "navarra", euskadiko: "vasco",
+    // Towns as people still write them. For the rest the tool asks for the official name.
+    sant: "san", st: "san", sta: "santa", bcn: "barcelona", barna: "barcelona", tarrasa: "terrassa", figueras: "figueres", vich: "vic", esplugas: "esplugues", sardanola: "cerdanyola",
+    torrente: "torrent", burjasot: "burjassot", carcagente: "carcaixent", crevillente: "crevillent", muchamiel: "mutxamel", baracaldo: "barakaldo", guecho: "getxo",
+    santurce: "santurtzi", lejona: "leioa", galdacano: "galdakao", renteria: "errenteria", zarauz: "zarautz", fuenterrabia: "hondarribia", guernica: "gernika",
+    pollensa: "pollenca", lluchmayor: "llucmajor", ciudadela: "ciutadella", sangenjo: "sanxenxo", villagarcia: "vilagarcia", arosa: "arousa", puenteareas: "ponteareas",
+    villanueva: "vilanova", villafranca: "vilafranca", cuart: "quart", aldaya: "aldaia", alacuas: "alaquas", alcoy: "alcoi", benifayo: "benifaio", masanasa: "massanassa", oriola: "orihuela",
+    bayona: "baiona", tuy: "tui", arteijo: "arteixo", riveira: "ribeira", alayor: "alaior", andraitx: "andratx", viella: "vielha", seo: "seu", urgel: "urgell",
   },
   genericTokens: [
-    "a", "al", "as", "d", "da", "de", "del", "do", "e", "el", "els", "en", "for", "i", "in", "l", "la", "las", "les", "los", "o", "os", "of", "para", "per", "the", "y",
+    "a", "al", "as", "d", "da", "de", "del", "do", "e", "el", "els", "en", "es", "son", "dos", "des", "for", "i", "in", "l", "la", "las", "les", "los", "o", "os", "of", "para", "per", "the", "y",
     "mi", "my", "meva", "meu", "tarjeta", "tarjetas", "targeta", "targetes", "tarxeta", "card", "pass", "abono", "abonos", "abonament", "bono", "bonos",
-    "txartela", "transporte", "transport", "garraio", "publico", "public", "urbano", "urbana", "urbanos", "saldo", "balance", "recarga", "recargar", "recarregar", "top", "up",
-    "isla", "islas", "illes", "islands", "pais", "country",
+    "txartela", "transporte", "transport", "garraio", "publico", "public", "saldo", "balance", "recarga", "recargar", "recarregar", "top", "up",
+    "isla", "islas", "illes", "islands", "pais", "country", "and", "san", "santa", "mayor",
   ],
 };
 
-/** Words that tell the cards of one city apart ("metro de Málaga") but never choose one alone. */
-export const CARD_KINDS = new Set(["bus", "metro", "tram", "tren"]);
-const BETWEEN_TOWNS = /intercity|interurban|metropolitan|regional|coach|all buses/i;
-/** Words for a kind of transport, and how `validOn` says it: a card that does not say it is no sure answer. */
-export const VALID_ON = new Map([
-  ["bus", /bus|coach/i], ["metro", /\bmetro\b/i], ["tram", /tram|light rail/i], ["tren", /train|cercan/i],
-  ...["intercity", "coach", "interurbana", "metropolitano", "metropolitana", "regional", "comarcal"].map((w) => [w, BETWEEN_TOWNS] as const),
-]);
+/** Kinds of transport: words that put one card of a town first ("metro de Málaga") but find none alone, except tren and coach, which are in names of the passes between cities. `validOn` has them in English. */
+export const CARD_KINDS = new Set(["bus", "metro", "tram", "tren", "coach", "urbano", "interurbano"]);
 
 export const CARDS: TransportCard[] = [
   // Andalucía
@@ -116,11 +122,16 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "andalucia-consorcios", name: "Tarjeta de Transporte Metropolitano (Consorcios de Transporte de Andalucía)", community: "Andalucía",
-    places: ["Sevilla", "Málaga", "Granada", "Cádiz", "Jerez de la Frontera", "Córdoba", "Huelva", "Almería", "Jaén", "Algeciras", "San Fernando", "El Puerto de Santa María", "Chiclana de la Frontera", "Puerto Real", "La Línea de la Concepción", "San Roque", "Dos Hermanas", "Alcalá de Guadaíra", "La Rinconada", "Mairena del Alcor", "Torremolinos", "Benalmádena", "Rincón de la Victoria", "Alhaurín de la Torre", "Vélez-Málaga", "Jerez", "Chiclana", "Adra", "Berja", "El Ejido", "Huércal de Almería", "Níjar", "Roquetas de Mar", "Vícar", "Arcos de la Frontera", "Barbate", "Los Barrios", "Chipiona", "Conil de la Frontera", "Medina Sidonia", "Sanlúcar de Barrameda", "Tarifa", "Vejer de la Frontera", "Aguilar de la Frontera", "Baena", "La Carlota", "Montilla", "Palma del Río", "Albolote", "Alhendín", "Armilla", "Atarfe", "Churriana de la Vega", "Las Gabias", "Huétor Vega", "Maracena", "Ogíjares", "Peligros", "Santa Fe", "Vegas del Genil", "La Zubia", "Aljaraque", "Almonte", "Ayamonte", "Bollullos Par del Condado", "Cartaya", "Gibraleón", "Isla Cristina", "Lepe", "Moguer", "La Palma del Condado", "Palos de la Frontera", "Punta Umbría", "San Juan del Puerto", "Andújar", "Mancha Real", "Martos", "Mengíbar", "Torredelcampo", "Torredonjimeno", "Alhaurín el Grande", "Álora", "Antequera", "Cártama", "Coín", "Fuengirola", "Mijas", "Pizarra", "Alcalá del Río", "La Algaba", "Arahal", "Bollullos de la Mitación", "Bormujos", "Brenes", "Las Cabezas de San Juan", "Camas", "Cantillana", "Carmona", "Castilleja de la Cuesta", "Coria del Río", "Espartinas", "Gelves", "Gines", "Guillena", "Lebrija", "Lora del Río", "Mairena del Aljarafe", "Los Palacios y Villafranca", "Pilas", "San Juan de Aznalfarache", "Sanlúcar la Mayor", "Tomares", "Utrera", "El Viso del Alcor"],
-    aliases: ["Tarjeta del Consorcio de Transportes de Andalucía", "Consorcio de Transporte Metropolitano", "Tarjeta Joven de Transporte de Andalucía", "Tarjeta Familia Numerosa del Consorcio", "Bono Gratuito Infantil del Consorcio", "Consorcio Málaga", "Monedero Virtual Consorcio Málaga", "CTMAM", "CTAS", "CTAGR", "CMTBC", "CTMCG"],
-    validOn: "buses of the nine Andalusian transport consortia and, depending on the area, city buses, metro, tram, Renfe Cercanías and the boats of the Bay of Cádiz",
+    places: ["Sevilla", "Málaga", "Granada", "Cádiz", "Jerez de la Frontera", "Córdoba", "Huelva", "Almería", "Jaén", "Algeciras", "San Fernando", "El Puerto de Santa María", "Chiclana de la Frontera", "Puerto Real", "La Línea de la Concepción", "San Roque", "Dos Hermanas", "Alcalá de Guadaíra", "La Rinconada", "Mairena del Alcor", "Torremolinos", "Benalmádena", "Rincón de la Victoria", "Alhaurín de la Torre", "Vélez-Málaga", "Jerez", "Chiclana", "La Puebla del Río", "Adra", "Berja", "El Ejido", "Huércal de Almería", "Níjar", "Roquetas de Mar", "Vícar", "Arcos de la Frontera", "Barbate", "Chipiona", "Conil de la Frontera", "Medina Sidonia", "Sanlúcar de Barrameda", "Vejer de la Frontera", "Aguilar de la Frontera", "Baena", "La Carlota", "Montilla", "Palma del Río", "Albolote", "Alhendín", "Armilla", "Atarfe", "Churriana de la Vega", "Las Gabias", "Huétor Vega", "Maracena", "Ogíjares", "Peligros", "Santa Fe", "Vegas del Genil", "La Zubia", "Aljaraque", "Almonte", "Ayamonte", "Bollullos Par del Condado", "Cartaya", "Gibraleón", "Isla Cristina, Huelva", "Lepe", "Moguer", "La Palma del Condado", "Palos de la Frontera", "Punta Umbría", "San Juan del Puerto", "Andújar", "Mancha Real", "Martos", "Mengíbar", "Torredelcampo", "Torredonjimeno", "Alhaurín el Grande", "Álora", "Antequera", "Cártama", "Coín", "Fuengirola", "Mijas", "Pizarra", "Alcalá del Río", "La Algaba", "Arahal", "Bollullos de la Mitación", "Bormujos", "Brenes", "Las Cabezas de San Juan", "Camas", "Cantillana", "Carmona", "Castilleja de la Cuesta", "Coria del Río", "Espartinas", "Gelves", "Gines", "Guillena", "Lebrija", "Lora del Río", "Mairena del Aljarafe", "Los Palacios y Villafranca", "Pilas", "San Juan de Aznalfarache", "Sanlúcar la Mayor", "Tomares", "Utrera", "El Viso del Alcor", "Tarifa, Cádiz", "Los Barrios, Cádiz", "Torre del Mar", "Matalascañas", "Alhama de Almería", "Balanegra", "Benahadux", "Carboneras", "Dalías", "Enix", "Felix", "Gádor", "La Mojonera", "Pechina", "Santa Fe de Mondújar", "Tabernas", "Viator", "Castellar de la Frontera", "Jimena de la Frontera", "San Martín del Tesorillo", "Adamuz", "Almodóvar del Río", "Bujalance", "Cañete de las Torres", "El Carpio", "Castro del Río", "Espejo", "Espiel", "Fernán-Núñez", "Fuente Carreteros", "Fuente Palmera", "Guadalcázar", "La Guijarrosa", "Hornachuelos", "Montemayor", "Montoro", "Obejo", "Pedro Abad", "Posadas", "La Rambla", "Santaella", "La Victoria", "Villa del Río", "Villafranca de Córdoba", "Villaharta", "Villaviciosa de Córdoba", "Agrón", "Alfacar", "Beas de Granada", "Cacín", "Cájar", "Calicasas", "Cenes de la Vega", "Chauchina", "Chimeneas", "Cijuela", "Cogollos de la Vega", "Colomera", "Cúllar Vega", "Deifontes", "Dílar", "Dúdar", "Dúrcal", "Escúzar", "Fuente Vaqueros", "Gójar", "Güéjar Sierra", "Güevéjar", "Íllora", "Iznalloz", "Jun", "Láchar", "La Malahá", "Moclín", "Monachil", "Moraleda de Zafayona", "Nigüelas", "Nívar", "Padul", "Pinos Genil", "Pinos Puente", "Pulianas", "Quéntar", "Valderrubio", "Ventas de Huelma", "Villamena", "Víznar", "Beas", "Bonares", "Hinojos", "Niebla", "Rociana del Condado", "San Bartolomé de la Torre", "Trigueros", "Villablanca", "Villarrasa", "Albanchez de Mágina", "Arjona", "Arjonilla", "Cárcheles", "Cazalilla", "Escañuela", "Espeluy", "Fuensanta de Martos", "Fuerte del Rey", "La Guardia de Jaén", "Jamilena", "Lahiguera", "Pegalajar", "Torreblascopedro", "Valdepeñas de Jaén", "Villanueva de la Reina", "Villardompardo", "Los Villares", "Villatorres", "Algarrobo", "Almogía", "Ardales", "Casabermeja", "Colmenar", "Riogordo", "Totalán", "Valle de Abdalajís", "Villanueva de la Concepción", "Albaida del Aljarafe", "Alcolea del Río", "Almensilla", "Aznalcázar", "Aznalcóllar", "Benacazón", "La Campana", "Carrión de los Céspedes", "Castilleja de Guzmán", "Castilleja del Campo", "Fuentes de Andalucía", "El Garrobo", "Gerena", "Huévar del Aljarafe", "Isla Mayor, Sevilla", "Olivares", "El Palmar de Troya", "Palomares del Río", "El Pedroso", "Salteras", "Santiponce", "Tocina", "Umbrete", "Valencina de la Concepción", "Villamanrique de la Condesa", "Villanueva del Ariscal", "Villanueva del Río y Minas", "Villaverde del Río"],
+    aliases: ["Tarjeta del Consorcio de Transportes de Andalucía", "Consorcio de Transporte Metropolitano", "Tarjeta Joven de Transporte de Andalucía", "Tarjeta Familia Numerosa del Consorcio", "Bono Gratuito Infantil del Consorcio", "Consorcio Málaga", "Monedero Virtual Consorcio Málaga", "CTMAM", "CTAS", "CTAGR", "CMTBC", "CTMCG", "Consorcio Campo de Gibraltar", "Tarjeta del Consorcio", "Consorcio de Transportes", "Trambahía"],
+    validOn: "metropolitan and intercity buses of the nine Andalusian transport consortia and, depending on the area, city buses, metro, tram, Renfe Cercanías trains and the boats of the Bay of Cádiz",
     topUp: { how: "in-person", elsewhere: "At the shops of the consortium network (tobacconists, kiosks) and, in some areas, at machines in metro, tram, train and bus stations. Minimum 5 euros." },
-    balance: "In Sevilla (ctas.es, Información y solicitudes > Consultas de recargas) and Cádiz (cmtbc.es, Informe de Consumo) the rider fills in a web form and gets a report of the top-ups, in Cádiz also of the trips. In Granada ask the bus driver for a \"consulta de saldo\": a printed slip with the last trips. The app Consorcio Málaga reads the balance on an Android phone with NFC.",
+    lookup: {
+      at: "a web form for Sevilla (https://ctas.es/tarjetas-y-tarifas/informacion-y-solicitudes, Consultas de recargas) or Cádiz (https://cmtbc.es/?op=consumo, Informe de Consumo)",
+      shows: "the top-ups of the dates you choose, in Cádiz also the trips, in a report (in Sevilla it comes by e-mail within 48 hours; the trips have a form of their own, ctas.es > Comprueba tus cancelaciones)",
+      have: "the card number, a name and a DNI or NIE number, which the rider types; in Sevilla also the home address, town, post code, phone and e-mail",
+    },
+    balance: "In Granada ask the bus driver for a \"consulta de saldo\": a printed slip with the last trips. The app Consorcio Málaga reads the balance on an Android phone with NFC.",
     notes: [
       "In 2026 children born since 1 January 2012 (Bono Gratuito Infantil, on the Tarjeta Joven) do not pay: ask at a sales point for the free top-up, up to 15 euros. In 2027 the state aid covers only children born since 1 January 2013, and the consortia have not published their 2027 rules yet: ask before you rely on it.",
       "The web top-ups of Metro de Sevilla and Metro de Málaga do not take this card.",
@@ -183,9 +194,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "costa-del-sol-avanza", name: "Tarjeta Avanza Costa del Sol", community: "Andalucía",
-    places: ["Estepona", "Marbella", "San Pedro de Alcántara", "Fuengirola", "Ojén", "Monda", "Guaro", "Coín", "Casares", "Ronda", "Tolox", "La Línea de la Concepción"],
-    aliases: ["Tarjeta Costa del Sol", "Avanza Costa del Sol", "bonobús de Estepona", "Tarjeta Avanza Estepona", "Avanza Málaga"],
-    validOn: "Avanza buses on the Costa del Sol outside the Málaga consortium area (such as L-60, L-70, L-77, L-79, L-80, L-82 and L-306) and the city buses of Estepona and Marbella",
+    places: ["Estepona", "Marbella", "San Pedro de Alcántara", "Fuengirola", "Ojén", "Monda", "Guaro", "Coín", "Casares", "Ronda", "Tolox", "La Línea de la Concepción", "Manilva", "Sabinillas"],
+    aliases: ["Tarjeta Costa del Sol", "Avanza Costa del Sol", "bonobús de Estepona", "Tarjeta Avanza Estepona", "Avanza Málaga", "Portillo"],
+    validOn: "Avanza intercity buses on the Costa del Sol outside the Málaga consortium area (such as L-60, L-70, L-77, L-79, L-80, L-82 and L-306) and the city buses of Estepona and Marbella",
     topUp: {
       how: "web",
       signIn: false,
@@ -332,7 +343,7 @@ export const CARDS: TransportCard[] = [
     id: "malaga-marbella-estepona-avanza", name: "Bono Málaga-Marbella y Bono Málaga-Estepona (Avanza)", community: "Andalucía",
     places: ["Málaga", "Marbella", "San Pedro de Alcántara", "Estepona"],
     aliases: ["Avanza Málaga Marbella", "Avanza Málaga Estepona"],
-    validOn: "direct Avanza buses Málaga-Marbella and, with the Estepona pass, semi-direct buses Málaga-Estepona",
+    validOn: "direct Avanza intercity buses Málaga-Marbella and, with the Estepona pass, semi-direct buses Málaga-Estepona",
     topUp: { how: "in-person", elsewhere: "At the Avanza ticket offices of Málaga, Marbella, San Pedro and Estepona." },
     notes: [
       "A pass or top-up is not refunded.",
@@ -519,7 +530,7 @@ export const CARDS: TransportCard[] = [
     id: "therpasa-abono-virtual", name: "Abono Virtual de Therpasa (Cinco Villas y Monegros)", community: "Aragón",
     places: ["Ejea de los Caballeros", "Tauste", "Sariñena", "Ejea"],
     aliases: ["Therpasa", "Autobuses Cinco Villas", "Monegros Movilidad", "Bono Virtual Therpasa", "bus Ejea-Zaragoza", "bus Tauste-Zaragoza", "bus Sariñena-Zaragoza"],
-    validOn: "the buses of Cinco Villas with Zaragoza and of Monegros with Huesca and Zaragoza, only between the two places you choose when you create the pass, in both directions; not Therpasa's Soria lines or the city buses of Zaragoza",
+    validOn: "the intercity buses of Cinco Villas with Zaragoza and of Monegros with Huesca and Zaragoza, only between the two places you choose when you create the pass, in both directions; not Therpasa's Soria lines or the city buses of Zaragoza",
     topUp: {
       how: "web",
       signIn: true,
@@ -543,7 +554,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "zaragoza-avanza-tarjeta-bus", name: "Tarjeta Bus and Abono 30, 90 and 365 (Avanza Zaragoza)", community: "Aragón",
     places: ["Zaragoza"],
-    aliases: ["Tarjeta Bus Zaragoza", "Avanza Zaragoza", "TUZSA", "Abono 30 Zaragoza", "Abono 90 Zaragoza", "Abono 365 Zaragoza", "autobús urbano de Zaragoza"],
+    aliases: ["Tarjeta Bus Zaragoza", "Avanza Zaragoza", "TUZSA", "Abono 30 Zaragoza", "Abono 90 Zaragoza", "Abono 365 Zaragoza", "autobús urbano de Zaragoza", "Abono 30 días Zaragoza"],
     validOn: "city buses and tram of Zaragoza",
     topUp: {
       how: "paused",
@@ -565,8 +576,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "zaragoza-lazo", name: "Tarjeta Lazo (Zaragoza, CTAZ)", community: "Aragón",
     places: ["Zaragoza", "Utebo", "Cuarte de Huerva", "Cadrete", "María de Huerva", "Villanueva de Gállego", "Villamayor de Gállego", "La Puebla de Alfindén", "Zuera", "San Mateo de Gállego", "Alagón", "Pinseque", "Sobradiel", "Torres de Berrellén", "Pedrola", "Figueruelas", "Fuentes de Ebro", "El Burgo de Ebro", "Muel", "Épila", "Alfajarín", "Pastriz", "Nuez de Ebro", "Villafranca de Ebro"],
-    aliases: ["Lazo", "lazo.app", "CTAZ", "Consorcio de Transportes de Zaragoza", "Interbús", "Punto Lazo"],
-    validOn: "city buses, tram, metropolitan buses and Renfe Cercanías of Zaragoza; also street parking",
+    aliases: ["Lazo", "lazo.app", "CTAZ", "Consorcio de Transportes de Zaragoza", "Interbús", "Punto Lazo", "Consorcio de Transportes del Área de Zaragoza"],
+    validOn: "city buses, tram, metropolitan buses and Renfe Cercanías trains of Zaragoza; also street parking",
     topUp: {
       how: "web",
       signIn: false,
@@ -609,7 +620,7 @@ export const CARDS: TransportCard[] = [
     id: "asturias-conecta", name: "Tarjeta CONECTA (Consorcio de Transportes de Asturias, CTA)", community: "Asturias",
     places: ["Oviedo", "Uviéu", "Gijón", "Xixón", "Avilés", "Mieres", "Langreo", "Llangréu", "Siero", "Lugones", "Llanera", "Castrillón", "Carreño", "Grado", "Llanes", "Asturias", "Aller", "Cangas del Narcea", "Corvera de Asturias", "Gozón", "Laviana", "Lena", "San Martín del Rey Aurelio", "Valdés", "Villaviciosa"],
     aliases: ["CONECTA", "CTA Asturias", "CTA CONECTA", "Abono CTA Asturias", "Consorcio de Transportes de Asturias", "TUA Oviedo"],
-    validOn: "city and interurban buses and commuter trains in all Asturias, including the city buses of Oviedo, Gijón and Avilés; not the shuttle to the Lagos de Covadonga or the long-distance buses to other provinces, even for a trip inside Asturias",
+    validOn: "city and interurban buses and commuter trains (Cercanías, FEVE) in all Asturias, including the city buses of Oviedo, Gijón and Avilés; not the shuttle to the Lagos de Covadonga or the long-distance buses to other provinces, even for a trip inside Asturias",
     topUp: {
       how: "web",
       signIn: true,
@@ -633,7 +644,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "gijon-tarjeta-ciudadana", name: "Tarjeta Ciudadana de Gijón/Xixón (city buses EMTUSA)", community: "Asturias",
     places: ["Gijón", "Xixón"],
-    aliases: ["Tarjeta Ciudadana de Gijón", "EMTUSA", "app Gijón", "Gijón EMTUSA", "abono transporte Gijón", "bonobús de Gijón"],
+    aliases: ["Tarjeta Ciudadana de Gijón", "EMTUSA", "app Gijón", "Gijón EMTUSA", "abono transporte Gijón", "bonobús de Gijón", "Tarjeta Joven EMTUSA"],
     validOn: "city buses of Gijón (EMTUSA)",
     topUp: {
       how: "web",
@@ -660,7 +671,7 @@ export const CARDS: TransportCard[] = [
   // Illes Balears
   {
     id: "eivissa-consell-alsa", name: "Targeta de transport d'Eivissa (Consell d'Eivissa, ALSA)", community: "Illes Balears",
-    places: ["Eivissa", "Ibiza", "Sant Antoni de Portmany", "Santa Eulària des Riu", "Sant Josep de sa Talaia", "Sant Joan de Labritja"],
+    places: ["Eivissa", "Ibiza", "Sant Antoni de Portmany", "Santa Eulària des Riu", "Sant Josep de sa Talaia", "Sant Joan de Labritja", "Santa Eulalia del Río", "Playa d'en Bossa"],
     aliases: ["tarjeta de transporte de Ibiza", "targeta de transport d'Eivissa", "T-General Eivissa", "T-General Ibiza", "T-Recarga Ibiza", "ALSA Ibiza", "TIB Ibiza", "TIB Eivissa", "bus de Ibiza"],
     validOn: "buses of Eivissa (Ibiza)",
     topUp: { how: "in-person", elsewhere: "On the bus, or at the ticket offices of the bus operator." },
@@ -682,9 +693,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "mallorca-tib", name: "Targeta Única / Targeta Intermodal (TIB, Mallorca)", community: "Illes Balears",
-    places: ["Palma", "Palma de Mallorca", "Mallorca", "Calvià", "Inca", "Manacor", "Marratxí", "Llucmajor", "Alcúdia", "Pollença", "Sóller", "Felanitx", "Santanyí", "Sa Pobla", "Artà", "Capdepera", "Andratx", "Campos", "Santa Margalida", "Son Servera"],
-    aliases: ["Targeta Única", "Tarjeta Única", "Targeta Intermodal", "Tarjeta Intermodal", "TIB", "TIB i tu", "tren de Mallorca", "metro de Palma", "EMT Palma", "Targeta Ciutadana", "Tarjeta Ciudadana de Palma", "bus de Palma", "bus de Mallorca"],
-    validOn: "TIB buses, trains and metro of Mallorca, and the EMT city buses of Palma",
+    places: ["Palma", "Palma de Mallorca", "Mallorca", "Calvià", "Inca", "Manacor", "Marratxí", "Llucmajor", "Alcúdia", "Pollença", "Sóller", "Felanitx", "Santanyí", "Sa Pobla", "Artà", "Capdepera", "Andratx", "Campos", "Santa Margalida", "Son Servera", "Magaluf", "Santa Ponça", "Cala Millor"],
+    aliases: ["Targeta Única", "Tarjeta Única", "Targeta Intermodal", "Tarjeta Intermodal", "TIB", "TIB i tu", "tren de Mallorca", "metro de Palma", "EMT Palma", "Targeta Ciutadana", "Tarjeta Ciudadana de Palma", "bus de Palma", "bus de Mallorca", "SFM", "Consorcio de Transportes de Mallorca"],
+    validOn: "TIB intercity buses, trains and metro of Mallorca, and the EMT city buses of Palma",
     topUp: {
       how: "web",
       signIn: false,
@@ -710,7 +721,7 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "menorca-consell", name: "Targeta de transport de Menorca: T-General, T-Jove i T-Més", community: "Illes Balears",
-    places: ["Maó", "Mahón", "Ciutadella de Menorca", "Ciutadella", "Alaior", "Es Mercadal", "Ferreries", "Es Migjorn Gran", "Sant Lluís", "Es Castell", "Menorca"],
+    places: ["Maó", "Mahón", "Ciutadella de Menorca", "Ciutadella", "Alaior", "Es Mercadal", "Ferreries", "Es Migjorn Gran", "Sant Lluís", "Es Castell, Menorca", "Menorca"],
     aliases: ["T-General Menorca", "T-Jove Menorca", "T-Més Menorca", "T-10 Menorca", "T-40 Menorca", "T-21 Menorca", "TMSA", "Bus Torres Menorca", "TIB Menorca", "bus de Menorca"],
     validOn: "intercity buses of Menorca",
     topUp: { how: "in-person", elsewhere: "On the bus. The card itself is asked for at the citizen offices (SAC) of the Consell Insular de Menorca." },
@@ -745,9 +756,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "gran-canaria-autgc", name: "TransGC, Wawa Joven, Bono Residente Canario and Bono Oro (AUTGC, Gran Canaria)", community: "Canarias",
-    places: ["Las Palmas de Gran Canaria", "Telde", "Maspalomas", "San Bartolomé de Tirajana", "Santa Lucía de Tirajana", "Vecindario", "Arucas", "Gáldar", "Agüimes", "Mogán", "Puerto Rico de Gran Canaria", "Teror", "Firgas", "Gran Canaria", "Las Palmas", "Ingenio", "Moya", "Santa Brígida", "Santa María de Guía", "Valsequillo", "Vega de San Mateo"],
+    places: ["Las Palmas de Gran Canaria", "Telde", "Maspalomas", "San Bartolomé de Tirajana", "Santa Lucía de Tirajana", "Vecindario", "Arucas", "Gáldar", "Agüimes", "Mogán", "Puerto Rico de Gran Canaria", "Teror", "Firgas", "Gran Canaria", "Las Palmas", "Ingenio", "Moya", "Santa Brígida", "Santa María de Guía", "Valsequillo", "Vega de San Mateo", "Playa del Inglés"],
     aliases: ["AUTGC", "TransGC", "Wawa Joven", "Bono Residente Canario Gran Canaria", "Bono Oro Gran Canaria", "Guaguas Global", "Global Gran Canaria", "TGC", "Telbus", "La Pardilla", "Guaguas Gumidafe", "Global"],
-    validOn: "all buses of Gran Canaria: Global, Guaguas Municipales, Gumidafe, La Pardilla and Telbus",
+    validOn: "all city and intercity buses of Gran Canaria: Global, Guaguas Municipales, Gumidafe, La Pardilla and Telbus",
     topUp: {
       how: "web",
       signIn: false,
@@ -780,7 +791,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "la-palma-tilp", name: "Título monedero y Bono Residente Canario de La Palma (TILP)", community: "Canarias",
     places: ["Santa Cruz de La Palma", "Los Llanos de Aridane", "La Palma", "El Paso, La Palma", "Breña Alta", "Breña Baja", "Tazacorte", "San Andrés y Sauces", "Fuencaliente"],
-    aliases: ["TILP", "Transportes Insular La Palma", "Bono Residente Canario La Palma", "tarjeta monedero TILP", "bono residente La Palma", "guaguas de La Palma"],
+    aliases: ["TILP", "Transportes Insular La Palma", "Bono Residente Canario La Palma", "tarjeta monedero TILP", "guaguas de La Palma"],
     validOn: "buses of La Palma (TILP)",
     topUp: { how: "in-person", elsewhere: "The purse card is asked for on the bus and takes 10, 20 or 30 euros. The resident pass is renewed at the TILP offices in Santa Cruz de La Palma and Los Llanos de Aridane (bus station)." },
     notes: [
@@ -892,9 +903,9 @@ export const CARDS: TransportCard[] = [
   // Cantabria
   {
     id: "cantabria-titc", name: "TITC, Tarjeta Interoperable de Transporte de Cantabria", community: "Cantabria",
-    places: ["Santander", "Torrelavega", "Castro Urdiales", "Camargo", "El Astillero", "Santa Cruz de Bezana", "Laredo", "Santoña", "Colindres", "Reinosa", "Piélagos", "Noja", "Cantabria", "Los Corrales de Buelna"],
+    places: ["Santander", "Torrelavega", "Castro Urdiales", "Camargo", "El Astillero", "Santa Cruz de Bezana", "Laredo", "Santoña", "Colindres", "Reinosa", "Piélagos", "Noja", "Cantabria", "Los Corrales de Buelna", "Polanco", "Cartes, Cantabria"],
     aliases: ["TITC", "tarjeta sin contacto de Cantabria", "Transporte de Cantabria", "tarjeta naranja de Cantabria", "tarjeta TC naranja", "TUCAMARGO", "TUASTILLERO", "CASTROBUS", "TUBEZANA", "LAREDOBUS", "TUNOJA"],
-    validOn: "regional buses of Cantabria, city buses (Santander, Torrelavega, Castro Urdiales and others) and the Santander-Pedreña-Somo boats",
+    validOn: "regional (intercity) buses of Cantabria, city buses (Santander, Torrelavega, Castro Urdiales and others) and the Santander-Pedreña-Somo boats",
     topUp: {
       how: "web",
       signIn: false,
@@ -935,7 +946,7 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "torrelavega-torrebus", name: "Tarjeta Torrebus (city buses of Torrelavega)", community: "Cantabria",
-    places: ["Torrelavega", "Cartes", "Polanco"],
+    places: ["Torrelavega", "Polanco", "Cartes, Cantabria"],
     aliases: ["Torrebus", "Torrebús", "Tarjeta Torrebus", "bonobús de Torrelavega"],
     validOn: "city buses of Torrelavega (Torrebus)",
     topUp: { how: "in-person", elsewhere: "At about 20 shops, mostly tobacconists, in Torrelavega, Cartes and Polanco. The regional TITC card also works on these buses and is topped up on the web, without NFC." },
@@ -1007,8 +1018,8 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "castilla-y-leon-buscyl", name: "Tarjeta Buscyl (Junta de Castilla y León)", community: "Castilla y León",
-    places: ["Castilla y León", "Valladolid", "Burgos", "León", "Salamanca", "Segovia", "Ávila", "Palencia", "Soria", "Zamora", "Ponferrada", "Aranda de Duero", "Miranda de Ebro", "Medina del Campo", "Laguna de Duero", "San Andrés del Rabanedo", "Arroyo de la Encomienda", "Santa Marta de Tormes", "Benavente", "Béjar", "Ciudad Rodrigo", "Astorga", "La Bañeza", "Cuéllar", "Guijuelo", "Miranda", "Aranda", "Villaquilambre", "El Espinar"],
-    aliases: ["Buscyl", "BUSCYL", "tarjeta Buscyl", "app Buscyl", "QR Buscyl", "bus gratis Castilla y León", "tarjeta de transporte de la Junta de Castilla y León"],
+    places: ["Castilla y León", "Valladolid", "Burgos", "León", "Salamanca", "Segovia", "Ávila", "Palencia", "Soria", "Zamora", "Ponferrada", "Aranda de Duero", "Miranda de Ebro", "Medina del Campo", "Laguna de Duero", "San Andrés del Rabanedo", "Arroyo de la Encomienda", "Santa Marta de Tormes", "Benavente", "Béjar", "Ciudad Rodrigo", "Astorga", "La Bañeza", "Cuéllar", "Guijuelo", "Miranda", "Aranda", "Villaquilambre", "El Espinar", "Valverde de la Virgen", "Carbajosa de la Sagrada", "Villamayor", "Cabrerizos", "Villares de la Reina", "Doñinos de Salamanca", "La Cistérniga", "Tudela de Duero", "Simancas", "Zaratán", "Boecillo", "Villalbilla de Burgos", "San Cristóbal de Segovia", "Palazuelos de Eresma", "La Lastrilla"],
+    aliases: ["Buscyl", "BUSCYL", "tarjeta Buscyl", "app Buscyl", "QR Buscyl", "bus gratis Castilla y León", "tarjeta de transporte de la Junta de Castilla y León", "Linecar"],
     validOn: "the Junta's metropolitan and intercity buses (not city buses)",
     topUp: { how: "none", elsewhere: "Registered residents (empadronados) ride free. Others can use the card as a purse, at the normal fare." },
     account: {
@@ -1204,14 +1215,14 @@ export const CARDS: TransportCard[] = [
   {
     id: "castilla-la-mancha-madrid-crtm", name: "Tarjeta Transporte Público de Madrid in Castilla-La Mancha (CRTM, zones E1 and E2)", community: "Castilla-La Mancha",
     places: ["Guadalajara", "Toledo", "Azuqueca de Henares", "Illescas", "Seseña", "Tarancón", "Ocaña", "Alovera", "Torrijos", "El Casar", "Yuncos", "Fuensalida", "Bargas", "Olías del Rey", "Casarrubios del Monte", "Argés", "Yeles", "Méntrida", "Torrejón del Rey", "El Viso de San Juan", "Ugena", "Yepes", "Esquivias", "Numancia de la Sagra", "Añover de Tajo", "Yuncler", "Carranque", "Chozas de Canales", "Nambroca", "Mocejón", "Camarena", "Ontígola", "Recas", "Pioz", "Cedillo del Condado"],
-    aliases: ["zona E1", "zona E2", "abono E1 de Madrid", "abono E2 de Madrid", "Abono Transportes de Madrid zona E", "CRTM Castilla-La Mancha"],
-    validOn: "with a pass that includes zone E1 or E2, the intercity buses between these towns and the Comunidad de Madrid that both regions have agreed, Cercanías (no other Renfe train), and the transport of Madrid in the zones of the pass",
+    aliases: ["zona E1", "zona E2", "abono E1 de Madrid", "abono E2 de Madrid", "Abono Transportes de Madrid zona E", "CRTM Castilla-La Mancha", "Abono Joven Castilla-La Mancha"],
+    validOn: "with a pass that includes zone E1 or E2, the intercity buses that both regions have agreed between the Comunidad de Madrid and towns near it in the provinces of Toledo, Guadalajara and Cuenca (not the city of Cuenca, nor Ciudad Real or Albacete), Cercanías trains (not the other trains of Renfe), and the transport of Madrid in the zones of the pass",
     topUp: { how: "nfc", elsewhere: "The same card as in Madrid, topped up the same way. With an NFC phone: the app Mi Tarjeta Transporte on Android, or the app Tarjeta Transporte on iPhone. Hold the card to the phone twice: to read the balance, and again after paying, to load it; then read it once more to check. Without NFC: machines in the Cercanías stations (in the region, Azuqueca and Guadalajara), Metro and light-rail stations, tobacconists and other authorised shops. No web page tops up the card. More about this card: madrid-crtm." },
     balance: "The app Mi Tarjeta Transporte (Android) or Tarjeta Transporte (iPhone) on an NFC phone, the machines in the stations and the authorised tobacconists show it.",
     notes: [
       "No pass is valid for a trip inside Castilla-La Mancha, nor on the direct Guadalajara-Toledo bus.",
       "Zones E1 and E2 need a 30-day pass that includes the zone, the Abono Joven (ages 15 to 25, all zones) or the tourist ticket of zone T (on a Tarjeta Multi). The 10-trip tickets, the free pass for ages 7 to 14 and the pass for people over 65 stop at zone C2. Yearly passes have not been sold to private riders since 2023.",
-      "Zone E2: Toledo, Tarancón, Ocaña, Torrijos, Fuensalida, Bargas, Olías del Rey, Argés, Yepes, Chozas de Canales, Nambroca, Mocejón and Recas. Zone E1: the other towns of this card. Smaller towns: look at the zone finder on crtm.es before you buy.",
+      "Zone E2: Toledo, Tarancón, Ocaña, Torrijos, Fuensalida, Bargas, Olías del Rey, Argés, Yepes, Chozas de Canales, Nambroca, Mocejón and Recas. Zone E1: Guadalajara, Azuqueca de Henares, Alovera, El Casar, Torrejón del Rey, Pioz, Illescas, Seseña, Esquivias, Yeles, Yuncos, Yuncler, Ugena, Carranque, Numancia de la Sagra, El Viso de San Juan, Cedillo del Condado, Casarrubios del Monte, Méntrida, Camarena, Añover de Tajo and Ontígola. Any other town: look at the zone finder on crtm.es before you buy.",
       "To get, renew or replace the card, residents of the towns on CRTM's list need a padrón certificate no older than three months (large families do not).",
       "A 30-day pass starts on the first trip, but an unused one starts by itself 10 days after loading.",
       "A wrong pass can only be put right within 24 hours of loading it, at a CRTM office (not the EMT, Valdemoro or Parla ones) or, if you bought it in the Metro, with the Metro staff.",
@@ -1303,7 +1314,6 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Toledo",
     topUp: {
       how: "web",
-      signIn: false,
       at: "https://unauto.es/ (Recarga on-line)",
       offers: "5, 10 or 20 euros on the Bono Bus, and monthly cards",
       have: "the number (UID) of the card as printed on the receipt of an earlier top-up, not the one printed on the card, and a bank card",
@@ -1322,8 +1332,8 @@ export const CARDS: TransportCard[] = [
   // Cataluña
   {
     id: "barcelona-amb-t-metropolitana", name: "T-metropolitana, targeta rosa (AMB), with the T-4", community: "Cataluña",
-    places: ["Barcelona", "L'Hospitalet de Llobregat", "Badalona", "Santa Coloma de Gramenet", "Cornellà de Llobregat", "Sant Boi de Llobregat", "Sant Cugat del Vallès", "El Prat de Llobregat", "Viladecans", "Castelldefels", "Cerdanyola del Vallès", "Gavà", "Esplugues de Llobregat", "Sant Feliu de Llobregat", "Ripollet", "Montcada i Reixac", "Sant Adrià de Besòs", "Sant Joan Despí", "Barberà del Vallès", "Sant Vicenç dels Horts", "Montgat", "Sant Just Desvern", "Tiana", "Badia del Vallès", "Begues", "Castellbisbal", "Cervelló", "Corbera de Llobregat", "Molins de Rei", "Pallejà", "La Palma de Cervelló", "El Papiol", "Sant Andreu de la Barca", "Sant Climent de Llobregat", "Santa Coloma de Cervelló", "Torrelles de Llobregat", "Montcada"],
-    aliases: ["T-metropolitana", "targeta rosa", "tarjeta rosa", "T-rosa", "targeta rosa reduïda", "targeta rosa gratuïta", "T-4", "passi d'acompanyant", "pase de acompañante", "AMB Mobilitat", "targeta metropolitana de Barcelona"],
+    places: ["Barcelona", "L'Hospitalet de Llobregat", "Badalona", "Santa Coloma de Gramenet", "Cornellà de Llobregat", "Sant Boi de Llobregat", "Sant Cugat del Vallès", "El Prat de Llobregat", "Viladecans", "Castelldefels", "Cerdanyola del Vallès", "Gavà", "Esplugues de Llobregat", "Sant Feliu de Llobregat", "Ripollet", "Montcada i Reixac", "Sant Adrià de Besòs", "Sant Joan Despí", "Barberà del Vallès", "Sant Cugat", "Sant Vicenç dels Horts", "Montgat", "Sant Just Desvern", "Tiana", "Badia del Vallès", "Begues", "Castellbisbal", "Cervelló", "Corbera de Llobregat", "Molins de Rei", "Pallejà", "La Palma de Cervelló", "El Papiol", "Sant Andreu de la Barca", "Sant Climent de Llobregat", "Santa Coloma de Cervelló", "Torrelles de Llobregat", "Montcada"],
+    aliases: ["T-metropolitana", "targeta rosa", "tarjeta rosa", "T-rosa", "targeta rosa reduïda", "targeta rosa gratuïta", "T-4", "passi d'acompanyant", "pase de acompañante", "AMB Mobilitat"],
     validOn: "metro, TMB and metropolitan buses, tram and FGC in the 36 towns of the metropolitan area of Barcelona, not on Rodalies trains; only for older people and people with a disability",
     topUp: { how: "nfc", elsewhere: "Only the reduced card is topped up, with the T-4 (10 trips, at most two T-4 at a time). With an NFC phone (Android or iPhone): TMB App > T-mobilitat > Targetes; hold the card to the phone again after paying. Without NFC: metro ticket machines or tobacconists (estancs). The free card and the companion pass have nothing to top up, only a yearly fee." },
     account: {
@@ -1353,9 +1363,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "barcelona-t-mobilitat", name: "T-mobilitat (ATM, TMB, FGC)", community: "Cataluña",
-    places: ["Barcelona", "L'Hospitalet de Llobregat", "Badalona", "Terrassa", "Sabadell", "Mataró", "Santa Coloma de Gramenet", "Sant Cugat del Vallès", "Cornellà de Llobregat", "Sant Boi de Llobregat", "Rubí", "Manresa", "Vilanova i la Geltrú", "Viladecans", "Castelldefels", "El Prat de Llobregat", "Granollers", "Cerdanyola del Vallès", "Mollet del Vallès", "Vic", "Igualada", "Vilafranca del Penedès", "Martorell", "Sitges", "Sant Cugat", "Abrera", "Alella", "Arenys de Mar", "Argentona", "Badia del Vallès", "Barberà del Vallès", "Berga", "Caldes de Montbui", "Calella", "Canet de Mar", "Canovelles", "Cardedeu", "Castellar del Vallès", "Castellbisbal", "Corbera de Llobregat", "Cubelles", "Esparreguera", "Esplugues de Llobregat", "Les Franqueses del Vallès", "La Garriga", "Gavà", "La Llagosta", "Lliçà d'Amunt", "Llinars del Vallès", "Malgrat de Mar", "Manlleu", "El Masnou", "Masquefa", "Molins de Rei", "Montcada i Reixac", "Montgat", "Montornès del Vallès", "Olesa de Montserrat", "Palafolls", "Palau-solità i Plegamans", "Pallejà", "Parets del Vallès", "Piera", "Pineda de Mar", "Premià de Dalt", "Premià de Mar", "Ripollet", "La Roca del Vallès", "Sant Adrià de Besòs", "Sant Andreu de la Barca", "Sant Andreu de Llavaneres", "Sant Celoni", "Sant Feliu de Llobregat", "Sant Joan de Vilatorrada", "Sant Joan Despí", "Sant Just Desvern", "Sant Pere de Ribes", "Sant Quirze del Vallès", "Sant Sadurní d'Anoia", "Sant Vicenç dels Horts", "Santa Margarida de Montbui", "Santa Maria de Palautordera", "Santa Perpètua de Mogoda", "Tordera", "Torelló", "Vallirana", "Vilanova del Camí", "Vilassar de Mar", "Blanes", "Ripoll", "Calafell", "Cunit", "El Vendrell", "Tiana", "Begues", "Cervelló", "La Palma de Cervelló", "El Papiol", "Sant Climent de Llobregat", "Santa Coloma de Cervelló", "Torrelles de Llobregat", "Montcada"],
-    aliases: ["T-mobilitat", "TMB", "FGC", "ATM Barcelona", "T-usual", "T-casual", "T-jove Barcelona", "T-familiar", "T-grup", "T-dia", "T-70/90 Barcelona", "T-16 Barcelona", "Tmobilitat", "Metro de Barcelona", "bus de Barcelona"],
-    validOn: "metro, city and intercity buses, tram, FGC and Rodalies trains of the integrated fare area of Barcelona",
+    places: ["Barcelona", "L'Hospitalet de Llobregat", "Badalona", "Terrassa", "Sabadell", "Mataró", "Santa Coloma de Gramenet", "Sant Cugat del Vallès", "Cornellà de Llobregat", "Sant Boi de Llobregat", "Rubí", "Manresa", "Vilanova i la Geltrú", "Viladecans", "Castelldefels", "El Prat de Llobregat", "Granollers", "Cerdanyola del Vallès", "Mollet del Vallès", "Vic", "Igualada", "Vilafranca del Penedès", "Martorell", "Sitges", "Sant Cugat", "Abrera", "Alella", "Arenys de Mar", "Argentona", "Badia del Vallès", "Barberà del Vallès", "Berga", "Caldes de Montbui", "Calella", "Canet de Mar", "Canovelles", "Cardedeu", "Castellar del Vallès", "Castellbisbal", "Corbera de Llobregat", "Cubelles", "Esparreguera", "Esplugues de Llobregat", "Les Franqueses del Vallès", "La Garriga", "Gavà", "La Llagosta", "Lliçà d'Amunt", "Llinars del Vallès", "Malgrat de Mar", "Manlleu", "El Masnou", "Masquefa", "Molins de Rei", "Montcada i Reixac", "Montgat", "Montornès del Vallès", "Olesa de Montserrat", "Palafolls", "Palau-solità i Plegamans", "Pallejà", "Parets del Vallès", "Piera", "Pineda de Mar", "Premià de Dalt", "Premià de Mar", "Ripollet", "La Roca del Vallès", "Sant Adrià de Besòs", "Sant Andreu de la Barca", "Sant Andreu de Llavaneres", "Sant Celoni", "Sant Feliu de Llobregat", "Sant Joan de Vilatorrada", "Sant Joan Despí", "Sant Just Desvern", "Sant Pere de Ribes", "Sant Quirze del Vallès", "Sant Sadurní d'Anoia", "Sant Vicenç dels Horts", "Santa Margarida de Montbui", "Santa Maria de Palautordera", "Santa Perpètua de Mogoda", "Tordera", "Torelló", "Vallirana", "Vilanova del Camí", "Vilassar de Mar", "Blanes", "Ripoll", "Calafell", "Cunit", "El Vendrell", "Tiana", "Begues", "Cervelló", "La Palma de Cervelló", "El Papiol", "Sant Climent de Llobregat", "Santa Coloma de Cervelló", "Torrelles de Llobregat", "Montcada", "Bigues i Riells"],
+    aliases: ["T-mobilitat", "TMB", "FGC", "ATM Barcelona", "T-usual", "T-casual", "T-jove Barcelona", "T-familiar", "T-grup", "T-dia", "T-70/90 Barcelona", "T-16 Barcelona", "Tmobilitat", "Metro de Barcelona", "bus de Barcelona", "T-Movilidad", "Trambaix", "Trambesòs", "AMB Mobilitat", "T-16", "T-70/90", "T-jove", "Tusgsal", "Soler i Sauret", "Sagalés", "Ferrocarrils de la Generalitat", "T-Mobilidad"],
+    validOn: "metro, city and intercity buses, tram, FGC and Rodalies trains of the integrated fare area of Barcelona; not the passes that some towns sell only for their own city buses (such as Mataró, Terrassa, Rubí, Granollers or Vilanova i la Geltrú)",
     topUp: { how: "nfc", elsewhere: "With an NFC phone (Android or iPhone): the app T-mobilitat (Consulta i recarrega), TMB App or FGC T-mobilitat. After paying, hold the card to the phone again: that puts the title on it. Without NFC: metro, train and tram ticket machines (hold the card to the reader again after paying) or official points of sale." },
     account: {
       at: "https://t-mobilitat.cat/web/t-mobilitat/area-personal (Inicia sessió)",
@@ -1365,7 +1375,7 @@ export const CARDS: TransportCard[] = [
     },
     balance: "Hold the card to an NFC phone (Android or iPhone) with TMB App, or use a ticket machine of the metro, train or tram, or the enquiry machine on a bus: they show the trips left and the expiry, also of an anonymous cardboard card.",
     notes: [
-      "Titles bought in 2026 work until 28 February 2027 (T-jove and T-70/90 FM/FN: 31 March). From 1 January to 30 June one not started can be moved to 2027 by paying the difference: Actualitza tarifa in the app T-mobilitat, or the T-mobilitat office. For titles bought from TMB, TMB gives its own way, only from 18 January: at a Punt TMB if bought at a metro machine; if bought in TMB App or TMB Tickets, return it in the purchase history (Devolución; more than 180 days after buying, with TMB's complaints form) and buy it again.",
+      "Titles bought in 2026 work until 28 February 2027 (T-jove and T-70/90 FM/FN: 31 March). From 1 January to 30 June one not started can be moved to 2027 by paying the difference: Actualitza tarifa in the app T-mobilitat, or the T-mobilitat office. For titles bought from TMB, only from 18 January: at a Punt TMB if bought at a metro machine; if in TMB App or TMB Tickets, return it in the purchase history (Devolución; after 180 days, with TMB's complaints form) and buy it again.",
       "An unused title is refunded only within 24 hours, where it was bought.",
       "Lost card: block a plastic card with your name, then get the duplicate in person, with what was left on it (a child's T-16 also by post: ask on 900 928 900); T-usual and T-jove days keep running. A cardboard card, also a cardboard T-usual, cannot be blocked: what was on it is lost.",
       "T-casual, T-familiar and T-grup do not work at the metro stations of the airport (Aeroport T1 and T2, line L9 Sud). T-usual and T-jove do; T-dia covers one trip each way.",
@@ -1396,7 +1406,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "girona-atm", name: "Targeta ATM de l'Àrea de Girona", community: "Cataluña",
     places: ["Girona", "Gerona", "Salt", "Figueres", "Olot", "Banyoles", "Blanes", "Lloret de Mar", "Palafrugell", "Palamós", "Sant Feliu de Guíxols", "Platja d'Aro", "Roses", "Ripoll", "Santa Coloma de Farners", "Tossa de Mar", "Torroella de Montgrí", "La Bisbal d'Empordà", "Calonge i Sant Antoni", "Cassà de la Selva", "Castelló d'Empúries", "L'Escala", "Castell d'Aro"],
-    aliases: ["ATM Girona", "targeta ATM Girona", "tarjeta ATM Girona", "T-MES Girona", "T-10/30 Girona", "T-50/30 Girona", "T-10 Girona", "T-JOVE Girona", "T-70/90 Girona", "T-16 Girona", "bus de Girona"],
+    aliases: ["ATM Girona", "targeta ATM Girona", "tarjeta ATM Girona", "T-MES Girona", "T-10/30 Girona", "T-50/30 Girona", "T-10 Girona", "T-JOVE Girona", "T-70/90 Girona", "T-16 Girona", "bus de Girona", "TEISA", "TMG", "Moventis Sarfa"],
     validOn: "city buses of Girona, Olot and Lloret de Mar, intercity buses of the Girona counties and some trains",
     topUp: { how: "in-person", elsewhere: "At the shops of the ATM's sales network (tobacconists, bookshops, bus stations), not on the city buses of Girona. Discount cards (unemployed, large or single-parent family): only at the ATM office in the bus station of Girona or the Generalitat's office." },
     balance: "The expiry date of the card (not the trips left) is told on 900 828 409 (Monday to Friday, 9:00 to 14:00) and at the ATM office in the bus station of Girona.",
@@ -1437,6 +1447,7 @@ export const CARDS: TransportCard[] = [
       "A T-10 bought in 2026 works until 28 February 2027. A T-MES, T-10/30, T-50/30, T-JOVE or T-70/90 started by then runs until it is used up or expires.",
       "From 1 January 2027 a card with a title still to start takes no top-up.",
       "Unused titles are never refunded.",
+      "The trains to Balaguer and La Pobla de Segur (RL1 and RL2) are run by FGC, not by Renfe; RL3 and RL4 pass from Renfe to FGC on 1 March 2027 (read in the press).",
     ],
     checked: "2026-12-26",
   },
@@ -1526,9 +1537,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "tarragona-atm", name: "Targeta ATM del Camp de Tarragona", community: "Cataluña",
-    places: ["Tarragona", "Reus", "Salou", "Cambrils", "Vila-seca", "Valls", "El Vendrell", "Tortosa", "Amposta", "Deltebre", "Torredembarra", "Calafell", "La Ràpita", "Mont-roig del Camp", "Cunit"],
-    aliases: ["ATM Tarragona", "ATM Camp de Tarragona", "targeta ATM Tarragona", "tarjeta ATM Tarragona", "EMT Tarragona", "T-10 Tarragona", "T-MES Tarragona", "T-10/30 Tarragona", "T-50/30 Tarragona", "T-JOVE Tarragona", "T-70/90 Tarragona", "T-16 Tarragona", "bus de Tarragona"],
-    validOn: "city buses of Tarragona, intercity buses and some trains of Camp de Tarragona, and intercity buses of Terres de l'Ebre",
+    places: ["Tarragona", "Reus", "Salou", "Cambrils", "Vila-seca", "Valls", "El Vendrell", "Tortosa", "Amposta", "Deltebre", "Torredembarra", "Calafell", "Sant Carles de la Ràpita", "Montroig", "Montroig del Camp", "La Ràpita", "Mont-roig del Camp", "Cunit", "Alcanar", "Ulldecona", "Roquetes"],
+    aliases: ["ATM Tarragona", "ATM Camp de Tarragona", "targeta ATM Tarragona", "tarjeta ATM Tarragona", "EMT Tarragona", "T-10 Tarragona", "T-MES Tarragona", "T-10/30 Tarragona", "T-50/30 Tarragona", "T-JOVE Tarragona", "T-70/90 Tarragona", "T-16 Tarragona", "bus de Tarragona", "Camp de Tarragona"],
+    validOn: "city buses of Tarragona (EMT, which also sells passes of its own on another card), intercity buses and some trains of Camp de Tarragona, and intercity buses of Terres de l'Ebre",
     topUp: { how: "in-person", elsewhere: "At the ATM's sales network (mostly tobacconists and kiosks) and its customer centre. In Tarragona also on board the EMT city buses and at the EMT offices." },
     notes: [
       "A T-10 bought in 2026 works until 28 February 2027. A T-MES, T-10/30, T-50/30, T-JOVE or T-70/90 started by then runs until it is used up or expires (read in the press).",
@@ -1565,7 +1576,7 @@ export const CARDS: TransportCard[] = [
     id: "alicante-tam-mobilis", name: "Móbilis card with TAM passes (Alicante)", community: "Comunitat Valenciana",
     places: ["Alicante", "Alacant", "San Vicente del Raspeig", "Sant Vicent del Raspeig", "El Campello", "Sant Joan d'Alacant", "San Juan de Alicante", "Mutxamel"],
     aliases: ["tarjeta Móbilis", "Bono Multiviaje TAM", "Móbilis Alicante", "TAM Alicante", "Vectalia Alicante", "Subús Alicante", "Alicante Bus", "Bono Móbilis Jove TAM", "Bono Móbilis Mensual TAM", "Bono Escolar TAM", "Bono 30 días TAM", "bus de Alicante"],
-    validOn: "TAM buses around Alicante and zone A of TRAM d'Alacant; this page tops up only TAM passes, not the TRAM's own Bono 10 and Bono 30",
+    validOn: "TAM city and intercity buses of Alicante and the towns around it, and zone A of TRAM d'Alacant; its web top-up takes only TAM passes, not the TRAM's own Bono 10 and Bono 30",
     topUp: {
       how: "web",
       signIn: true,
@@ -1583,7 +1594,7 @@ export const CARDS: TransportCard[] = [
     balance: "The reader on the bus or tram shows the trips left at each tap; sales points and bus drivers can tell it too.",
     notes: [
       "Bono Multiviaje and Bono Escolar trips bought before 1 October 2026 can no longer be used; exchange them by 31 December 2026, paying the difference.",
-      "Every TAM pass bought at the discount of 2026 (Multiviaje, Escolar, Jove, 30 días, Ruta 4/30) can be used until 31 January 2027, also when it was paid online and not yet loaded; what is left can be exchanged from 1 January to 31 March 2027, paying the difference.",
+      "Every other TAM pass bought at the discount of 2026 (Jove, 30 días, Ruta 4/30, and Multiviaje or Escolar bought from 1 October on) can be used until 31 January 2027, also when it was paid online and not yet loaded; what is left can be exchanged from 1 January to 31 March 2027, paying the difference.",
       "The Bono Jove of 30 trips cannot be topped up after 31 December 2026: what is left is exchanged for the Bono Mensual Jove.",
       "A Bono 30 días or Ruta 4/30 takes no new top-up while one is active or still to start: do not pay for it before.",
       "On a personal pass, the ID you give must match the one on the pass, or the top-up is not valid.",
@@ -1606,7 +1617,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "For trips inside zone A (lines 2, 3, 4 and 5, and line 1 from Luceros to Venta Lanuza) use a TAM pass on the Móbilis card.",
       "Passes bought before 1 October 2026 can no longer be used; exchange them by 31 December 2026, paying the difference.",
-      "Passes bought at the discounted price until 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027, paying the difference.",
+      "Passes bought at the discounted price from 1 October to 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027, paying the difference.",
     ],
     unconfirmed: "That the app tops up by NFC comes only from an FGV notice of 2018; the app's store page says just that it tops up online. What to do after paying, and whether it works on iPhone, is not published.",
     checked: "2026-12-26",
@@ -1644,6 +1655,20 @@ export const CARDS: TransportCard[] = [
     checked: "2026-12-26",
   },
   {
+    id: "castello-hicid-bono-multiviaje", name: "Bono Multiviaje y Bono 10 (La Hispano del Cid, HICID)", community: "Comunitat Valenciana",
+    places: ["Vila-real", "Villarreal", "Nules", "La Vall d'Uixó", "Vall de Uxó", "La Vilavella", "Les Alqueries", "Alquerías del Niño Perdido", "Betxí", "Bechí", "Artana", "Eslida", "Moncofa", "Moncófar", "Xilxes", "Chilches", "Almenara", "Borriana", "Burriana", "Almassora", "Almazora", "Castelló de la Plana", "Castellón de la Plana", "Castelló", "Castellón"],
+    aliases: ["HICID", "La Hispano del Cid", "Bono 10 Vila-real", "Bono 10 Burriana", "Bono 10 Almassora", "Bono Multiviaje La Vall d'Uixó", "bus Vila-real Castellón", "bus Burriana Castellón"],
+    validOn: "La Hispano del Cid intercity buses: the Bono Multiviaje on lines 360 to 365 (La Vall d'Uixó, Nules, Burriana, Vila-real, Betxí, Eslida and Castelló, and the beaches of Moncofa, Xilxes and Almenara); on the lines from Castelló to Vila-real, Burriana and Almassora, and from Burriana to its port, a Bono 10 of their own; not the city bus of Vila-real, which is free",
+    topUp: { how: "in-person", elsewhere: "The Bono Multiviaje is sold on the bus, by the driver, and for line 360 also at its ticket office. For the Bono 10 the company publishes the price of a top-up but not the place: ask the driver." },
+    notes: [
+      "Check the company and the line before you buy. From Vila-real and Burriana two kinds of line go to Castelló, each with its own pass, and no page says that one works on the other. In Almassora another company, HIFE, sells its own Bono 10 on board.",
+      "The first Bono Multiviaje card is provisional, and what the card itself costs is not given back. The company will announce the swap, free, for the definitive card: it holds money, is topped up on the bus, and each trip takes the fare off it.",
+      "By the regional decree, trips bought at the discounted price until 31 December 2026 can be used only until 15 January 2027: now buy only what you will use by then.",
+    ],
+    unconfirmed: "Whether the definitive card has started, and whether the provisional one is loaded with trips or only lowers the price of each ticket, were not found: the only notice about them is from September 2025. Ask on 900 701 189 (free).",
+    checked: "2026-12-27",
+  },
+  {
     id: "denia-busdenia", name: "Abonaments BusDénia (10 trips, 40 trips, over 65 and under 18)", community: "Comunitat Valenciana",
     places: ["Dénia", "Denia"],
     aliases: ["BusDénia", "Abonament 10 BusDénia", "Abonament 40 BusDénia", "bonobús de Dénia", "bus de Dénia"],
@@ -1679,7 +1704,7 @@ export const CARDS: TransportCard[] = [
     id: "elche-santa-pola-elx-rodalia", name: "Tarjeta monedero de Elx Rodalia (Vectalia): Multiviaje, Jove, Unibono, Sostenible", community: "Comunitat Valenciana",
     places: ["Santa Pola", "Gran Alacant", "Crevillent", "Elche"],
     aliases: ["Elx Rodalia", "Elche Rodalia", "Vectalia Santa Pola", "Bono Sostenible de Elx Rodalia", "Unibono Elche", "bus Elche-Santa Pola", "bus Elche-Crevillent"],
-    validOn: "Elx Rodalia buses between Elche, Crevillent, Santa Pola, Gran Alacant and Alicante; not the city buses of Elche or Alicante",
+    validOn: "Elx Rodalia intercity buses between Elche, Crevillent, Santa Pola, Gran Alacant and Alicante; not the city buses of Elche or Alicante",
     topUp: { how: "in-person", elsewhere: "At the Vectalia offices in the bus stations of Elche and Alicante, or in Santa Pola (965 42 42 42 or 900 10 16 39). The Multiviaje takes 5, 20 or 30 euros." },
     notes: [
       "The Multiviaje card holds 30 euros at most and lasts a year.",
@@ -1713,7 +1738,7 @@ export const CARDS: TransportCard[] = [
     id: "torrevieja-costa-azul-interurbano", name: "TarjetaBus Móbilis, Tarjeta Azul, UNI y UA (Costa Azul, Avanza)", community: "Comunitat Valenciana",
     places: ["Torrevieja", "Guardamar del Segura", "Orihuela", "Orihuela Costa", "Playas de Orihuela", "Pilar de la Horadada", "La Mata", "La Marina, Elche", "Alicante", "Alacant", "Elche", "Elx", "San Vicente del Raspeig", "Sant Vicent del Raspeig"],
     aliases: ["Costa Azul", "Autocares Costa Azul", "TarjetaBus Móbilis", "TarjetaBUS Interurbana", "TarjetAzul", "Tarjeta MOVE Avanza", "Tarjeta UNI Avanza", "Tarjeta UA Avanza", "Avanza Vega Baja", "tarjeta Móbilis"],
-    validOn: "Avanza (Costa Azul) intercity buses between Torrevieja, Guardamar, Orihuela, Orihuela Costa, Pilar de la Horadada, Elche, Alicante and its airport; the TarjetaBus also on the city buses of Guardamar and Playas de Orihuela",
+    validOn: "Avanza (Costa Azul) intercity buses between Torrevieja, Guardamar, Orihuela, Orihuela Costa, Pilar de la Horadada, Elche, Alicante and its airport; the TarjetaBus also on the buses of Guardamar and of the beaches of Orihuela (the city buses of the town of Orihuela have other passes)",
     topUp: { how: "in-person", elsewhere: "On the bus and at the Avanza ticket desks in the bus stations. Azul, UNI and UA cards also at the ticket machines of Torrevieja, Guardamar and the airport." },
     balance: "The ticket printed on the bus shows the money left; the Avanza offices and the drivers tell it too.",
     notes: [
@@ -1730,10 +1755,9 @@ export const CARDS: TransportCard[] = [
     id: "valencia-emt", name: "Bonobús and EMT Jove on the Móbilis card (EMT València)", community: "Comunitat Valenciana",
     places: ["València", "Valencia"],
     aliases: ["EMT València", "EMT Valencia", "Bonobús EMT València", "Bonobús Plus EMT València", "EMT Jove", "Bonobús Personalitzat EMT València", "Bonobús Personalizado EMT València", "Móbilis EMT", "EMTValencia", "bus de Valencia", "tarjeta Móbilis", "Bono Oro EMT València", "EMT ambTU"],
-    validOn: "EMT city buses of València; this page tops up only EMT's own titles, not SUMA, Bonometro or TuiN on the same Móbilis card",
+    validOn: "EMT city buses of València; its web top-up takes only EMT's own titles, not SUMA, Bonometro or TuiN on the same Móbilis card",
     topUp: {
       how: "web",
-      signIn: false,
       at: "emtvalencia.es (Recarga on-line > Recarga Bonobús > Nº de viajes > Realizar compra)",
       offers: "Bonobús and Bonobús Personalitzat (10, 20 or 30 trips) and the EMT Jove monthly pass",
       have: "the Móbilis card number, an email address and a bank card; the card must have been topped up once at a sales point (EMT Jove: at an EMT customer office), last with the title you buy at the fare in force",
@@ -1758,7 +1782,7 @@ export const CARDS: TransportCard[] = [
     id: "valencia-metrovalencia-tuin", name: "TuiN card (Metrovalencia)", community: "Comunitat Valenciana",
     places: ["València", "Valencia", "Paterna", "Torrent", "Mislata", "Burjassot", "Alboraia", "Alboraya", "Manises", "Quart de Poblet", "Paiporta", "Picanya", "Picassent", "Moncada", "Godella", "Rocafort", "Bétera", "Llíria", "L'Eliana", "Riba-roja de Túria", "Benimodo", "Massalavés", "Villanueva de Castellón", "Vilanova de Castelló", "Liria", "Ribarroja del Turia", "Puebla de Vallbona", "Rafelbuñol", "Albalat dels Sorells", "Alberic", "Alfara del Patriarca", "Alginet", "Almàssera", "Benaguasil", "Carlet", "Foios", "L'Alcúdia", "La Pobla de Farnals", "La Pobla de Vallbona", "Massamagrell", "Meliana", "Montcada", "Museros", "Rafelbunyol"],
     aliases: ["TuiN", "TuiN Jove", "tarjeta TuiN", "Gent Major Metrovalencia", "Mobilitat Metrovalencia", "metro de Valencia", "tranvía de Valencia", "FGV València", "Metrovalencia", "FGV"],
-    validOn: "Metrovalencia metro and tram lines; this page tops up only Metrovalencia's own titles (TuiN, Gent Major, Mobilitat), not SUMA or EMT",
+    validOn: "Metrovalencia metro and tram lines; its web top-up takes only Metrovalencia's own titles (TuiN, Gent Major, Mobilitat), not SUMA or EMT",
     topUp: {
       how: "web",
       signIn: true,
@@ -1783,9 +1807,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "valencia-suma-mobilis", name: "SUMA titles on the SUMA or Móbilis card (ATMV, València)", community: "Comunitat Valenciana",
-    places: ["València", "Valencia", "Paterna", "Sagunt", "Sagunto", "Torrent", "Mislata", "Burjassot", "Alboraia", "Alboraya", "Manises", "Quart de Poblet", "Paiporta", "Picanya", "Picassent", "Moncada", "Godella", "Rocafort", "Bétera", "Llíria", "L'Eliana", "Riba-roja de Túria", "Benimodo", "Massalavés", "Villanueva de Castellón", "Vilanova de Castelló", "Liria", "Ribarroja del Turia", "Puebla de Vallbona", "Rafelbuñol", "Játiva", "Puzol", "Alcira", "Chirivella", "Albalat dels Sorells", "Alberic", "Alfara del Patriarca", "Alginet", "Almàssera", "Benaguasil", "Carlet", "Foios", "L'Alcúdia", "La Pobla de Farnals", "La Pobla de Vallbona", "Massamagrell", "Meliana", "Montcada", "Museros", "Rafelbunyol", "Alaquàs", "Albal", "Aldaia", "Alfafar", "Algemesí", "Almassora", "Alzira", "Benetússer", "Benifaió", "Borriana", "Burriana", "Buñol", "Carcaixent", "Castelló de la Plana", "Castellón de la Plana", "Castelló", "Castellón", "Catarroja", "Cheste", "Chiva", "Cullera", "El Puig", "Gandia", "Massanassa", "Nules", "Puçol", "Requena", "Segorbe", "Sueca", "Tavernes de la Valldigna", "Utiel", "Vila-real", "Villarreal", "Xàtiva", "Xirivella", "La Vall d'Uixó"],
+    places: ["València", "Valencia", "Paterna", "Sagunt", "Sagunto", "Torrent", "Mislata", "Burjassot", "Alboraia", "Alboraya", "Manises", "Quart de Poblet", "Paiporta", "Picanya", "Picassent", "Moncada", "Godella", "Rocafort", "Bétera", "Llíria", "L'Eliana", "Riba-roja de Túria", "Benimodo", "Massalavés", "Villanueva de Castellón", "Vilanova de Castelló", "Liria", "Ribarroja del Turia", "Puebla de Vallbona", "Rafelbuñol", "Játiva", "Puzol", "Alcira", "Chirivella", "Vall de Uxó", "Almazora", "Port de Sagunt", "Puerto de Sagunto", "Albalat dels Sorells", "Alberic", "Alfara del Patriarca", "Alginet", "Almàssera", "Benaguasil", "Carlet", "Foios", "L'Alcúdia", "La Pobla de Farnals", "La Pobla de Vallbona", "Massamagrell", "Meliana", "Montcada", "Museros", "Rafelbunyol", "Alaquàs", "Albal", "Aldaia", "Alfafar", "Algemesí", "Almassora", "Alzira", "Benetússer", "Benifaió", "Borriana", "Burriana", "Buñol", "Carcaixent", "Castelló de la Plana", "Castellón de la Plana", "Castelló", "Castellón", "Catarroja", "Cheste", "Chiva", "Cullera", "El Puig", "Gandia", "Massanassa", "Nules", "Puçol", "Requena", "Segorbe", "Sueca", "Tavernes de la Valldigna", "Utiel", "Vila-real", "Villarreal", "Xàtiva", "Xirivella", "La Vall d'Uixó", "Vilamarxant", "San Antonio de Benagéber", "Alcàsser", "Sedaví", "Almenara", "Moncofa", "Moncófar", "Xilxes", "Chilches", "La Vilavella"],
     aliases: ["SUMA 10", "SUMA Mensual", "SUMA Mensual Jove", "Móbilis30", "SUMA T1", "SUMA T2", "SUMA T3", "tarjeta SUMA", "RecargaSUMA", "ATMV", "MetroBus València", "tarjeta Móbilis", "bus de Valencia", "metro de Valencia", "Metrovalencia", "FGV", "Recuperem València", "tarjeta DANA"],
-    validOn: "Metrovalencia, EMT, MetroBus, the Renfe Cercanías of the province of València and of Castelló as far as Castelló de la Plana, and the city buses of Paterna and Sagunt; only SUMA titles, not EMT Bonobús, Bonometro or TuiN",
+    validOn: "Metrovalencia metro and tram, the EMT city buses of València, the MetroBus intercity buses, the Renfe Cercanías trains of the province of València and of Castelló as far as Castelló de la Plana, and the city buses of Paterna and Sagunt, not of other towns (such as Gandia or Vila-real); only SUMA titles, not EMT Bonobús, Bonometro or TuiN",
     topUp: { how: "nfc", elsewhere: "By phone with the RecargaSUMA app on Android with NFC. In person at ticket offices and machines of Metrovalencia and Renfe Cercanías stations, and at kiosks, tobacconists and other ATMV sales points." },
     balance: "The app RecargaSUMA (Android with NFC) reads the card and shows the trips left or the dates; a SUMA sales point (tobacconist, kiosk) can read it too.",
     notes: [
@@ -1800,18 +1824,19 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "vall-uixo-avsa-bono10", name: "Bono 10 (AVSA, La Vall d'Uixó y Sagunt)", community: "Comunitat Valenciana",
-    places: ["La Vall d'Uixó", "Vall de Uxó", "Sagunt", "Sagunto", "Port de Sagunt", "Puerto de Sagunto", "Nules", "Almenara", "Moncofa", "Xilxes", "La Vilavella", "Puçol", "Puzol", "Massamagrell"],
-    aliases: ["AVSA", "Autos Vallduxense", "Bono 10 Móbilis La Vall d'Uixó", "Bono 10 Jubilat Sagunt", "Bono 10 Estudiant Sagunt", "Bono 10 Transport Sagunt", "Transvia Go", "tarjeta Móbilis", "Bono 10 Puçol", "Bono 50 Puçol", "Bono 10 Massamagrell"],
-    validOn: "AVSA buses from La Vall d'Uixó to València, Castelló, Vila-real and nearby towns, and the city buses of Sagunt, Puçol and Massamagrell",
-    topUp: { how: "in-person", elsewhere: "At the AVSA ticket office or authorised shops (tobacconists, kiosks, bookshops), 10 trips at a time and 20 at most." },
+    places: ["La Vall d'Uixó", "Vall de Uxó", "Sagunt", "Sagunto", "Port de Sagunt", "Puerto de Sagunto", "Massamagrell"],
+    aliases: ["AVSA", "Autos Vallduxense", "Bono 10 Móbilis La Vall d'Uixó", "Bono 10 Jubilat Sagunt", "Bono 10 Estudiant Sagunt", "Bono 10 Transport Sagunt", "Transvia Go", "tarjeta Móbilis", "Bono 10 Massamagrell"],
+    validOn: "the city buses of Sagunt and Massamagrell; not the buses from La Vall d'Uixó to Nules, Vila-real, Castelló or the beaches, now run by another company",
+    topUp: { how: "in-person", elsewhere: "At the AVSA ticket office or authorised shops (tobacconists, kiosks, bookshops), 10 trips at a time and 20 at most. In Massamagrell: on the bus, 10 trips at a time." },
     balance: "Ask AVSA for the saldo of the card at any time: it shows the trips made and the expiry date.",
     notes: [
+      "The buses from La Vall d'Uixó to Nules, Vila-real and Castelló and to the beaches of Moncofa and Xilxes are run by La Hispano del Cid, with a pass of its own (castello-hicid-bono-multiviaje): do not top up this Bono 10 for them. For line 113 from La Vall d'Uixó to València, AVSA names only SUMA titles (valencia-suma-mobilis).",
       "Cards from La Vall d'Uixó: the trips are lost one year after the last top-up.",
       "Cards from La Vall d'Uixó: trips bought at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree: ask AVSA (964 697 900) before topping up now.",
       "Sagunt passes: use the trips within 60 days of the last top-up; one operator page says 60 days and another 120.",
       "In Sagunt the Bono 10 Transport has been replaced by SUMA 10; the Jubilat and Estudiant passes stay.",
     ],
-    unconfirmed: "The operator's site links to an app that tops up Móbilis cards, but the app is no longer in the Google Play shop. Where the passes of the city buses of Puçol and Massamagrell are topped up is not said: ask on 964 697 900.",
+    unconfirmed: "The operator's site links to an app that tops up Móbilis cards, but the app is no longer in the Google Play shop. Whether the Bono 10 of La Vall d'Uixó still works on line 113 was not found: ask on 964 697 900.",
     checked: "2026-12-26",
   },
   // Extremadura
@@ -1860,7 +1885,7 @@ export const CARDS: TransportCard[] = [
     aliases: ["Tarjeta de Movilidad Extremeña", "Abono de Transporte Gratuito de Extremadura", "ATG Extremadura", "SATE", "Tarjeta SATE", "Tarjeta de Transporte Subvencionado de Extremadura", "Tarjeta de Transporte de Extremadura", "autobús gratis Extremadura"],
     validOn: "intercity buses within Extremadura (not city buses)",
     topUp: { how: "none", elsewhere: "The ticket is free: show the card when you buy it and when you get on the bus." },
-    balance: "The card's official site (ws-satedni.gobex.es/Cliente_SATE, Consultar tarjeta) says whether the card is valid. It asks for your DNI number and birth date on a page without encryption: better call 927 83 16 43, or at least do not use a public wifi.",
+    balance: "The card's official site (ws-satedni.gobex.es/Cliente_SATE, Consultar tarjeta) says whether the card is valid. The rider types a DNI number and a birth date there (never ask for them) on a page without encryption: better call 927 83 16 43, or at least do not use a public wifi.",
     notes: [
       "Never use the old card (ATG or SATE) and the new one together: that is fraud and ends the free travel.",
       "The new card comes by post if the old one is valid and your address is right. Until it comes, the new ticket machines may not recognise an old card: ask for the temporary QR on 927 83 16 43, or on the card's official site (ws-satedni.gobex.es/Cliente_SATE, Generar QR Temporal), and always show it together with the old card. The QR alone is not valid.",
@@ -1898,7 +1923,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "a-coruna-millennium", name: "Tarxeta Coruña Millennium", community: "Galicia",
     places: ["A Coruña", "La Coruña"],
-    aliases: ["Millennium", "Tarjeta Millennium", "Millennium clásica", "Millennium QR", "Millennium Próxima", "APP Coruña", "Tranvías de La Coruña", "Millenium"],
+    aliases: ["Millennium", "Tarjeta Millennium", "Millennium clásica", "Millennium QR", "Millennium Próxima", "APP Coruña", "Tranvías de La Coruña", "Millenium", "Milenium"],
     validOn: "city buses of A Coruña and, at the general price, the metropolitan buses of its area and the airport bus",
     topUp: { how: "in-person", elsewhere: "The plastic card: at ABANCA cash machines and offices. The Millennium QR is a separate ticket with its own money, not shared with the plastic card: it is topped up with a bank card inside the council app (APP Coruña), without NFC." },
     balance: "The reader on the bus shows what is left after each trip; ABANCA cash machines show the movements of the plastic card; the app APP Coruña shows the money of the Millennium QR.",
@@ -1938,9 +1963,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "galicia-tmg", name: "Tarxeta da Mobilidade de Galicia (TMG) and Tarxeta Xente Nova (Xunta de Galicia)", community: "Galicia",
-    places: ["A Coruña", "La Coruña", "Santiago de Compostela", "Vigo", "Ferrol", "Lugo", "Pontevedra", "Ourense", "Orense", "Cangas do Morrazo", "Moaña", "Galicia", "Santiago", "Ames", "Arteixo", "Betanzos", "Boiro", "Cambre", "Carballo", "Culleredo", "Fene", "A Laracha", "Narón", "Noia", "Oleiros", "Ordes", "Rianxo", "Ribeira", "Sada", "Teo", "Foz", "Monforte de Lemos", "Ribadeo", "Sarria", "Vilalba", "Viveiro", "Barbadás", "O Barco de Valdeorras", "O Carballiño", "Verín", "Baiona", "Bueu", "Cambados", "A Estrada", "Gondomar", "O Grove", "A Guarda", "Lalín", "Marín", "Mos", "Nigrán", "Poio", "Ponteareas", "O Porriño", "Redondela", "Salvaterra de Miño", "Sanxenxo", "Tomiño", "Tui", "Vilagarcía de Arousa", "Vilanova de Arousa"],
-    aliases: ["TMG", "Tarxeta Metropolitana de Galicia", "Tarjeta Metropolitana de Galicia", "Tarjeta de la Movilidad de Galicia", "Transporte Metropolitano de Galicia", "Tarxeta Xente Nova", "Tarjeta Xente Nova", "Xente Nova", "tarjeta de la Xunta para el bus"],
-    validOn: "Xunta interurban buses, Vigo boats and Renfe trains near Ferrol; the TMG also on city buses of A Coruña, Lugo, Santiago and Pontevedra",
+    places: ["A Coruña", "La Coruña", "Santiago de Compostela", "Vigo", "Ferrol", "Lugo", "Pontevedra", "Ourense", "Orense", "Cangas do Morrazo", "Moaña", "Galicia", "Santiago", "Ames", "Arteixo", "Betanzos", "Boiro", "Cambre", "Carballo", "Culleredo", "Fene", "A Laracha", "Narón", "Noia", "Oleiros", "Ordes", "Rianxo", "Ribeira", "Sada", "Teo", "Foz", "Monforte de Lemos", "Ribadeo", "Sarria", "Vilalba", "Viveiro", "Barbadás", "O Barco de Valdeorras", "O Carballiño", "Verín", "Baiona", "Bueu", "Cambados", "A Estrada", "Gondomar", "O Grove", "A Guarda", "Lalín", "Marín", "Mos", "Nigrán", "Poio", "Ponteareas", "O Porriño", "Redondela", "Salvaterra de Miño", "Sanxenxo", "Tomiño", "Tui", "Vilagarcía de Arousa", "Vilanova de Arousa", "As Pontes"],
+    aliases: ["TMG", "Tarxeta Metropolitana de Galicia", "Tarjeta Metropolitana de Galicia", "Tarjeta de la Movilidad de Galicia", "Transporte Metropolitano de Galicia", "Tarxeta Xente Nova", "Tarjeta Xente Nova", "Xente Nova", "tarjeta de la Xunta para el bus", "Monbus Galicia"],
+    validOn: "Xunta interurban buses, Vigo boats and Renfe trains near Ferrol; the TMG also on city buses of A Coruña, Ferrol, Lugo, Santiago and Pontevedra",
     topUp: { how: "in-person", elsewhere: "At any ABANCA cash machine: 10 to 60 euros a day, in steps of 10. ABANCA customers can also pay in the bank's website or app, then must put the card in an ABANCA machine to load it. On the Xunta bus lines that have it, MoBT (galicia-mobt) is topped up online, without NFC: it is a separate purse, used with a QR code on the phone." },
     balance: "ABANCA cash machines show it.",
     notes: [
@@ -2018,7 +2043,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "calahorra-urbano", name: "BONOBUS10 (Urbano de Calahorra)", community: "La Rioja",
     places: ["Calahorra"],
-    aliases: ["Urbano Calahorra", "bonobús Calahorra", "BONOBUS10 Calahorra"],
+    aliases: ["Urbano Calahorra", "bonobús Calahorra", "BONOBUS10 Calahorra", "Jiménez Movilidad"],
     validOn: "city buses of Calahorra",
     topUp: { how: "in-person", elsewhere: "The card: on the bus itself, at least 10 trips each time; it is sold at the bus station. The app Urbano Calahorra (Android and iPhone) also sells the passes and tickets, to use from the app when boarding." },
     unconfirmed: "No page says whether a pass bought in the app can be loaded on the plastic card, or whether the phone needs NFC.",
@@ -2027,15 +2052,15 @@ export const CARDS: TransportCard[] = [
   {
     id: "haro-urbano", name: "Bonobús (Urbano de Haro)", community: "La Rioja",
     places: ["Haro"],
-    aliases: ["Urbano Haro", "bonobús Haro"],
+    aliases: ["Urbano Haro", "bonobús Haro", "Jiménez Movilidad"],
     validOn: "city buses of Haro",
     topUp: { how: "in-person", elsewhere: "On the bus, at least 10 trips each time. The card is asked for at the council offices." },
     checked: "2026-12-26",
   },
   {
     id: "larioja-metropolitano", name: "Tarjeta monedero del Transporte Metropolitano de La Rioja", community: "La Rioja",
-    places: ["Logroño", "La Rioja", "Villamediana de Iregua", "Alberite", "Albelda de Iregua", "Nalda", "Navarrete", "Fuenmayor", "Cenicero", "Entrena", "Murillo de Río Leza", "Agoncillo", "Arrúbal", "Ribafrecha", "Clavijo", "Islallana", "Recajo"],
-    aliases: ["Metropolitano de La Rioja", "Metropolitano Logroño", "Cercanías La Rioja", "bonobús metropolitano La Rioja", "Cercanías Logroño"],
+    places: ["Logroño", "La Rioja", "Villamediana de Iregua", "Alberite", "Albelda de Iregua", "Nalda", "Navarrete", "Fuenmayor", "Cenicero", "Entrena", "Murillo de Río Leza", "Agoncillo", "Arrúbal", "Ribafrecha", "Clavijo", "Islallana", "Recajo", "Lardero"],
+    aliases: ["Metropolitano de La Rioja", "Metropolitano Logroño", "Cercanías La Rioja", "bonobús metropolitano La Rioja", "Cercanías Logroño", "Jiménez Movilidad"],
     validOn: "metropolitan buses around Logroño (lines M1 to M7), not the city buses of Logroño",
     topUp: {
       how: "web",
@@ -2060,8 +2085,8 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "logrono-bonobus", name: "Bonobús de Logroño (Logroño Bus)", community: "La Rioja",
-    places: ["Logroño"],
-    aliases: ["BonoBus Logroño", "Logroño Bus", "AULOSA", "Transporte Urbano de Logroño", "bono peque Logroño"],
+    places: ["Logroño", "Villamediana de Iregua", "Lardero"],
+    aliases: ["BonoBus Logroño", "Logroño Bus", "AULOSA", "Transporte Urbano de Logroño", "bono peque Logroño", "Jiménez Movilidad"],
     validOn: "city buses of Logroño",
     topUp: {
       how: "web",
@@ -2084,9 +2109,9 @@ export const CARDS: TransportCard[] = [
   // Comunidad de Madrid
   {
     id: "madrid-crtm", name: "Tarjeta Transporte Público (CRTM, Madrid)", community: "Comunidad de Madrid",
-    places: ["Madrid", "Móstoles", "Alcalá de Henares", "Fuenlabrada", "Leganés", "Getafe", "Alcorcón", "Torrejón de Ardoz", "Parla", "Alcobendas", "Las Rozas de Madrid", "San Sebastián de los Reyes", "Rivas-Vaciamadrid", "Pozuelo de Alarcón", "Coslada", "Valdemoro", "Majadahonda", "Collado Villalba", "Aranjuez", "Arganda del Rey", "Boadilla del Monte", "Pinto", "Colmenar Viejo", "Tres Cantos", "San Lorenzo de El Escorial", "El Álamo", "Algete", "Alpedrete", "Arroyomolinos", "Brunete", "Ciempozuelos", "Daganzo de Arriba", "El Escorial", "Galapagar", "Griñón", "Guadarrama", "Humanes de Madrid", "Meco", "Mejorada del Campo", "El Molar", "Moralzarzal", "Navalcarnero", "Paracuellos de Jarama", "San Agustín del Guadalix", "San Fernando de Henares", "San Martín de la Vega", "Torrejón de la Calzada", "Torrelodones", "Valdemorillo", "Velilla de San Antonio", "Villalbilla", "Villanueva de la Cañada", "Villanueva del Pardillo", "Villaviciosa de Odón"],
-    aliases: ["TTP", "Tarjeta Transporte Madrid", "Abono Transportes de Madrid", "abono 30 días de Madrid", "Abono Joven de Madrid", "Tarjeta Multi de Madrid", "Tarjeta Azul de Madrid", "Metrobús de Madrid", "CRTM", "Consorcio de Transportes de Madrid", "EMT Madrid", "Metro de Madrid", "Metro Ligero de Madrid"],
-    validOn: "Metro, EMT and other city buses, intercity buses, light rail and Cercanías trains in the Comunidad de Madrid, by fare zone; with an E1 or E2 pass also to and from towns of Castilla-La Mancha",
+    places: ["Madrid", "Móstoles", "Alcalá de Henares", "Fuenlabrada", "Leganés", "Getafe", "Alcorcón", "Torrejón de Ardoz", "Parla", "Alcobendas", "Las Rozas de Madrid", "San Sebastián de los Reyes", "Rivas-Vaciamadrid", "Pozuelo de Alarcón", "Coslada", "Valdemoro", "Majadahonda", "Collado Villalba", "Aranjuez", "Arganda del Rey", "Boadilla del Monte", "Pinto", "Colmenar Viejo", "Tres Cantos", "San Lorenzo de El Escorial", "El Álamo", "Algete", "Alpedrete", "Arroyomolinos", "Brunete", "Ciempozuelos", "Daganzo de Arriba", "El Escorial", "Galapagar", "Griñón", "Guadarrama", "Humanes de Madrid", "Meco", "Mejorada del Campo", "El Molar", "Moralzarzal", "Navalcarnero", "Paracuellos de Jarama", "San Agustín del Guadalix", "San Fernando de Henares", "San Martín de la Vega", "Torrejón de la Calzada", "Torrelodones", "Valdemorillo", "Velilla de San Antonio", "Villalbilla", "Villanueva de la Cañada", "Villanueva del Pardillo", "Villaviciosa de Odón", "Sanse"],
+    aliases: ["TTP", "Tarjeta Transporte Madrid", "Abono Transportes de Madrid", "abono 30 días de Madrid", "Abono Joven de Madrid", "Tarjeta Multi de Madrid", "Tarjeta Azul de Madrid", "Metrobús de Madrid", "CRTM", "Consorcio de Transportes de Madrid", "EMT Madrid", "Metro de Madrid", "Metro Ligero de Madrid", "Consorcio Regional de Transportes de Madrid", "Interbus Madrid", "abono zona B1", "abono zona B2", "abono zona B3", "abono zona C1", "abono zona C2", "tarjeta roja", "Metrosur", "Metronorte", "Metro Ligero Oeste", "Metro Ligero"],
+    validOn: "Metro, all city buses (EMT and others), intercity buses, trams (Metro Ligero) and Cercanías trains in the Comunidad de Madrid, by fare zone; with an E1 or E2 pass also to and from towns of Castilla-La Mancha",
     topUp: { how: "nfc", elsewhere: "With an NFC phone: the app Mi Tarjeta Transporte on Android, or the app Tarjeta Transporte on iPhone. Hold the card to the phone twice: to read the balance, and again after paying, to load it; then read it once more to check. Without NFC: machines in Metro, light-rail and Cercanías stations, tobacconists and other authorised shops. No web page tops up the card." },
     balance: "The app Mi Tarjeta Transporte (Android) or Tarjeta Transporte (iPhone) on an NFC phone, the machines in the stations and the authorised tobacconists show it.",
     notes: [
@@ -2094,6 +2119,7 @@ export const CARDS: TransportCard[] = [
       "A wrong pass or ticket can only be put right within 24 hours of loading it, at a CRTM office (Oficina de Gestión, but not the EMT, Valdemoro or Parla ones) or, if you bought it in the Metro, with the Metro staff; a 10-trip ticket only if unused.",
       "If you lose the personal card and ask for the new one on the web, you lose what was on the old one: go to an office to recover it.",
       "In the Android app use the part called Tarjeta Física. If you turn the card into a virtual one, the plastic card is blocked for good, and a new plastic card is paid for at a CRTM office. That app does not load single tickets or the 10-trip tickets of Metro Ligero Oeste, TFM and the Parla tram: use a machine.",
+      "The visitors' Madrid City Card is another card, not topped up this way.",
     ],
     checked: "2026-12-26",
   },
@@ -2117,7 +2143,6 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Lorca",
     topUp: {
       how: "web",
-      signIn: false,
       at: "recargas.limusa.es (Tienda > Tarifas y Títulos > the pass > Número de tarjeta (TNS) > Añadir al carrito)",
       offers: "10, 30 or 50 trips, and the monthly, student and other personal passes",
       have: "the 12-digit card number (TNS, without spaces), an email address and a Visa or Mastercard; the card must have been topped up once in person, and a personal card takes only the pass it already has",
@@ -2138,9 +2163,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "murcia-alcantarilla-santomera-beniel-monbus", name: "Bono Transbordo Alcantarilla and Bono Transbordo Beniel-Santomera (Monbus)", community: "Región de Murcia",
-    places: ["Alcantarilla", "Santomera", "Beniel"],
-    aliases: ["Bono General Transbordo Alcantarilla", "Bono Estudiantes Ayuntamiento de Alcantarilla", "bono Alcantarilla", "bono Santomera", "bono Beniel", "Movibus", "MUR-001", "MUR-002"],
-    validOn: "buses between Murcia and Alcantarilla, or between Murcia and Santomera or Beniel: each of the two areas has its own pass",
+    places: ["Alcantarilla", "Santomera", "Beniel", "Murcia"],
+    aliases: ["Bono General Transbordo Alcantarilla", "Bono Estudiantes Ayuntamiento de Alcantarilla", "bono Alcantarilla", "bono Santomera", "bono Beniel", "Movibus", "MUR-001", "MUR-002", "Latbus"],
+    validOn: "intercity buses between Murcia and Alcantarilla, or between Murcia and Santomera or Beniel: each of the two areas has its own pass",
     topUp: { how: "in-person", elsewhere: "On the bus. The bus company's office is in Avenida de la Libertad, Murcia (968 25 00 88). Students who live in Alcantarilla get their card from the city council." },
     notes: [
       "The Bono Murcia does not pay these trips: it works only for trips inside the municipality of Murcia.",
@@ -2151,7 +2176,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "murcia-bono-murcia", name: "Bono Murcia (tranvía y autobuses) y Unibono (tranvía)", community: "Región de Murcia",
     places: ["Murcia"],
-    aliases: ["Bono Murcia", "tarjeta tricolor Bono Murcia", "Bono Murcia Estudiante", "Bono Murcia B100", "Unibono", "Unibono General", "Unibono Estudiante", "Tranvía de Murcia", "Transportes de Murcia", "TMP Murcia", "bus de Murcia"],
+    aliases: ["Bono Murcia", "tarjeta tricolor Bono Murcia", "Bono Murcia Estudiante", "Bono Murcia B100", "Unibono", "Unibono General", "Unibono Estudiante", "Tranvía de Murcia", "Transportes de Murcia", "TMP Murcia", "bus de Murcia", "Latbus"],
     validOn: "the tram, city buses and district (pedanías) buses of Murcia with the Bono Murcia; only the tram with the Unibono",
     topUp: { how: "in-person", elsewhere: "At the ticket machines of the tram stops, with coins, notes up to 20 euros or a bank card. The Bono Murcia is also topped up on any city or district bus." },
     balance: "A ticket machine at a tram stop shows what is on the card and its expiry date: put the card on its reader and, if needed, press +INFO TARJETA.",
@@ -2166,9 +2191,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "murcia-interbus-bono-digital", name: "Bono digital multiviaje (Interbus)", community: "Región de Murcia",
-    places: ["Región de Murcia"],
-    aliases: ["bono digital Interbus", "bono por trayecto Interbus", "comprasweb Interbus", "bono online Interbus"],
-    validOn: "Interbus coaches in the Región de Murcia on the route you choose, only with tickets bought on the website; it is not the plastic Interbus card",
+    places: ["Murcia"],
+    aliases: ["bono digital Interbus", "bono por trayecto Interbus", "comprasweb Interbus", "bono online Interbus", "bono 10 viajes Interbus"],
+    validOn: "Interbus intercity buses (coaches) in the Región de Murcia on the route you choose, only with tickets bought on the website; it is not the plastic Interbus card",
     topUp: {
       how: "web",
       signIn: false,
@@ -2193,8 +2218,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "murcia-interbus-tarjeta", name: "Bono multiviaje on the plastic card (Interbus)", community: "Región de Murcia",
     places: ["Murcia", "Cartagena", "Lorca", "Molina de Segura", "Archena", "Ceutí", "Lorquí", "Alguazas", "Las Torres de Cotillas", "Águilas", "Mazarrón", "Totana", "Alhama de Murcia", "Cieza", "Abarán", "Yecla", "Jumilla", "Caravaca de la Cruz", "Cehegín", "Bullas", "Mula", "Calasparra", "Moratalla", "Fortuna", "Los Alcázares", "La Manga", "Librilla", "Puerto de Mazarrón"],
-    aliases: ["Interbus", "Interbus Murcia", "bono multiviaje Interbus", "bono 10 viajes Interbus", "tarjeta Interbus", "MUR-003", "Movibus"],
-    validOn: "Interbus coaches in the Región de Murcia, including the Molina de Segura area; other Movibús companies sell their own passes",
+    aliases: ["Interbus", "Interbus Murcia", "bono multiviaje Interbus", "bono 10 viajes Interbus", "tarjeta Interbus", "MUR-003", "Movibus", "Latbus"],
+    validOn: "Interbus intercity buses (coaches) in the Región de Murcia, including the Molina de Segura area; other Movibús companies sell their own passes",
     topUp: { how: "in-person", elsewhere: "On the Interbus bus, in cash only: bring the exact amount. Interbus also sells a digital pass online (murcia-interbus-bono-digital): another pass, used only with tickets bought on its website." },
     notes: [
       "Passes bought until 31 December 2026 can be used until 31 January 2027.",
@@ -2207,8 +2232,8 @@ export const CARDS: TransportCard[] = [
   // Navarra
   {
     id: "pamplona-tuc", name: "Tarjeta TUC (Transporte Urbano Comarcal)", community: "Navarra",
-    places: ["Pamplona", "Iruña", "Barañáin", "Burlada", "Villava", "Zizur Mayor", "Ansoáin", "Berriozar", "Huarte", "Noáin"],
-    aliases: ["TUC", "Recarga TUC", "villavesa", "villavesas", "abono 30 días TUC", "Mancomunidad de Pamplona"],
+    places: ["Pamplona", "Iruña", "Barañáin", "Burlada", "Villava", "Zizur Mayor", "Ansoáin", "Berriozar", "Huarte", "Noáin", "Burlata", "Atarrabia", "Uharte", "Zizur Nagusia", "Sarriguren", "Valle de Egüés", "Mutilva", "Valle de Aranguren", "Orkoien", "Berrioplano", "Artica", "Beriáin", "Aranguren", "Antsoain"],
+    aliases: ["TUC", "Recarga TUC", "villavesa", "villavesas", "abono 30 días TUC", "Mancomunidad de Pamplona", "Cuenca de Pamplona"],
     validOn: "city buses of Pamplona and its area (villavesas)",
     topUp: {
       how: "web",
@@ -2236,7 +2261,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "tudela-urbano", name: "Tarjeta Multiviaje (bonobús) de Tudela", community: "Navarra",
     places: ["Tudela"],
-    aliases: ["bonobús Tudela", "Urbano Tudela", "Tarjeta Multiviaje Tudela"],
+    aliases: ["bonobús Tudela", "Urbano Tudela", "Tarjeta Multiviaje Tudela", "Jiménez Movilidad"],
     validOn: "city buses of Tudela",
     topUp: { how: "in-person", elsewhere: "At the ticket office of Tudela bus station, in steps of 5 euros. The app Urbano Tudela sells separate tickets and passes that are used from the phone." },
     unconfirmed: "No page says that the app can top up the plastic card.",
@@ -2247,7 +2272,7 @@ export const CARDS: TransportCard[] = [
     id: "alava-bat", name: "Tarjeta BAT (Vitoria-Gasteiz and Álava)", community: "País Vasco",
     places: ["Vitoria-Gasteiz", "Vitoria", "Gasteiz", "Álava", "Araba", "Amurrio", "Laudio", "Llodio"],
     aliases: ["BAT", "BAT NFC", "Bidai Agiri Txartela", "BAT 30D", "BAT Berezi", "Tuvisa", "Álavabus", "tranvía de Vitoria"],
-    validOn: "with the money on it: city buses (Tuvisa) and tram of Vitoria-Gasteiz, Álavabus, the metro, tram and buses of Bilbao and Bizkaia, Euskotren, Dbus and Lurraldebus",
+    validOn: "with the money on it: city buses (Tuvisa) and tram of Vitoria-Gasteiz, the Álavabus intercity buses, the metro, tram and buses of Bilbao and Bizkaia, Euskotren, Dbus and Lurraldebus",
     topUp: { how: "nfc", elsewhere: "By phone only with the BAT NFC app on an Android phone with NFC; it does not work on iPhone. In person: machines at the tram stops and at the stops of the electric bus (BEI), and Kutxabank cash machines that take BAT, with a card of any bank." },
     balance: "The BAT NFC app (Android with NFC) reads it.",
     notes: [
@@ -2257,9 +2282,9 @@ export const CARDS: TransportCard[] = [
   },
   {
     id: "bizkaia-barik", name: "Tarjeta Barik (Bizkaia)", community: "País Vasco",
-    places: ["Bilbao", "Bilbo", "Bizkaia", "Vizcaya", "Barakaldo", "Getxo", "Portugalete", "Santurtzi", "Sestao", "Basauri", "Leioa", "Erandio", "Galdakao", "Etxebarri", "Sopela", "Durango", "Gernika-Lumo", "Bermeo", "Mungia", "Amorebieta-Etxano", "Ermua", "Ondarroa", "Lekeitio", "Arrigorriaga", "Trapagaran"],
-    aliases: ["Barik", "Mi Barik", "Barik NFC", "Barik Mobile", "CTB", "Metro Bilbao", "Bilbobus", "Bizkaibus", "Bidai 50", "Bidai 70", "Bidai Oro", "Gazte 70", "Euskotren"],
-    validOn: "metro, tram, buses, Euskotren, funiculars and Renfe Cercanías of Bizkaia; with the money on it, not with a pass, also Euskotren to Donostia and Hendaia, the coach Bilbao-Vitoria-Gasteiz (La Unión), Vitoria-Gasteiz, Álavabus, Dbus and Lurraldebus",
+    places: ["Bilbao", "Bilbo", "Bizkaia", "Vizcaya", "Barakaldo", "Getxo", "Portugalete", "Santurtzi", "Sestao", "Basauri", "Leioa", "Erandio", "Galdakao", "Etxebarri", "Sopela", "Durango", "Gernika-Lumo", "Bermeo", "Mungia", "Amorebieta-Etxano", "Ermua", "Ondarroa", "Lekeitio", "Zornotza", "Valle de Trápaga", "Arrigorriaga", "Trapagaran"],
+    aliases: ["Barik", "Mi Barik", "Barik NFC", "Barik Mobile", "CTB", "Metro Bilbao", "Bilbobus", "Bizkaibus", "Bidai 50", "Bidai 70", "Bidai Oro", "Gazte 70", "Euskotren", "Consorcio de Transportes de Bizkaia", "Eusko Tren"],
+    validOn: "metro, tram, buses (the Bilbobus city buses of Bilbao, the Bizkaibus intercity buses and others), Euskotren and Renfe Cercanías trains and funiculars of Bizkaia; with the money on it, not with a pass, also Euskotren to Donostia and Hendaia, the coach Bilbao-Vitoria-Gasteiz (La Unión), Vitoria-Gasteiz, Álavabus, Dbus and Lurraldebus",
     topUp: {
       how: "web",
       signIn: false,
@@ -2282,9 +2307,10 @@ export const CARDS: TransportCard[] = [
     },
     balance: "The Barik NFC app shows what is on any Barik and its last 30 movements: hold the card to an NFC phone (Android, or iPhone 7 or later).",
     notes: [
-      "To cancel a web purchase you must first load it, then go in person and pay a fee.",
+      "To cancel a web purchase, first load it, then go in person and pay a fee.",
       "When the card expires you have 4 months to move its money to a new one.",
-      "On Renfe Cercanías only the money of a white card works: not the Bidai or Gazte passes, nor the red Giza card. The passes do not work either on the buses of Etxebarri and Erandio, the Puente Colgante, the Ereaga lift or the boats of Portugalete.",
+      "On Renfe Cercanías only the money of a white card works: not the Bidai or Gazte passes, nor the red Giza card. Nor do the passes work on the buses of Etxebarri and Erandio, the Puente Colgante, the Ereaga lift or the Portugalete boats.",
+      "The visitors' Bilbao Bizkaia Card is another card, not topped up here.",
     ],
     unconfirmed: "The pages do not say where the 13 digits are on the card.",
     checked: "2026-12-26",
@@ -2292,8 +2318,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "gipuzkoa-mugi", name: "Tarjeta MUGI / Lurraldebus (Gipuzkoa)", community: "País Vasco",
     places: ["Donostia", "San Sebastián", "Gipuzkoa", "Guipúzcoa", "Irun", "Errenteria", "Eibar", "Zarautz", "Arrasate", "Mondragón", "Hernani", "Tolosa", "Lasarte-Oria", "Oñati", "Oiartzun", "Hondarribia", "Andoain", "Pasaia", "Zumaia", "Azkoitia", "Azpeitia", "Beasain", "Bergara", "Elgoibar", "Ordizia"],
-    aliases: ["Mugi", "MUGI txartela", "Lurraldebus", "Dbus", "ATTG", "Mugi anónima", "Euskotren"],
-    validOn: "city buses, Lurraldebus, Euskotren and Renfe Cercanías of Gipuzkoa, and the boats of Pasaia and Zumaia; also Euskotren to Bilbao, the metro, tram and buses of Bilbao and Bizkaia, and the city buses, tram and Álavabus of Álava",
+    aliases: ["Mugi", "MUGI txartela", "Lurraldebus", "Dbus", "ATTG", "Mugi anónima", "Euskotren", "Eusko Tren", "Ekialdebus"],
+    validOn: "city buses (Dbus in Donostia-San Sebastián, and others), Lurraldebus intercity buses, Euskotren and Renfe Cercanías trains of Gipuzkoa, and the boats of Pasaia and Zumaia; also Euskotren to Bilbao, the metro, tram and buses of Bilbao and Bizkaia, and the city buses, tram and Álavabus of Álava",
     topUp: {
       how: "web",
       signIn: true,
@@ -2312,7 +2338,8 @@ export const CARDS: TransportCard[] = [
     balance: "Hold the card to the reader of a Kutxabank cash machine, no bank card needed: it shows the balance, the last top-ups and the last trips.",
     notes: [
       "Anonymous cards cannot be topped up online.",
-      "Lost card with a name on it: the rider can cancel it without an account at https://www.mugi.eus/index.php/es/anulacion-de-tarjeta, with the details given when ordering it. It cancels every card listed there, and a cancelled card never works again.",
+      "Lost card with a name on it: cancel it without an account at https://www.mugi.eus/index.php/es/anulacion-de-tarjeta, with the details given when ordering it. It cancels every card listed there, for good.",
+      "The visitors' San Sebastián Card is another card, not topped up here.",
     ],
     unconfirmed: "No page says that the account shows the balance. Tolosa city buses are in only one of two official lists.",
     checked: "2026-12-26",
@@ -2350,8 +2377,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "abono-unico", name: "Abono Único Regional y Cercanías (30 days, all Spain)", community: "España",
     places: ["España"],
-    aliases: ["Abono Único", "Abono Único Joven", "Abono Único de 60 euros", "Abono Único de 30 euros para jóvenes", "abono único de transporte", "abono nacional de transporte", "Renfe", "abono de tren"],
-    validOn: "Renfe Regional and Cercanías trains, some Avant trains, state coach lines and the transport consortia that joined",
+    aliases: ["Abono Único", "Abono Único Joven", "Abono Único de 60 euros", "Abono Único de 30 euros para jóvenes", "abono único de transporte", "abono nacional de transporte", "Renfe", "abono de tren", "abono regional", "abono de autocar", "abono joven de 30 euros", "abono estatal", "abono para toda España", "Abono Único Regional y Cercanías"],
+    validOn: "Renfe Regional and Cercanías trains of Spain, some Avant trains, State coach (intercity bus) lines and the transport consortia that joined",
     topUp: {
       how: "web",
       signIn: true,
@@ -2377,8 +2404,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "abonos-autobuses-estatales", name: "Discounted passes of the State coach lines (Abono 10 viajes, mensual, joven y niños)", community: "España",
     places: ["España"],
-    aliases: ["abonos MITMA", "bonos ministeriales", "Bono Comparte", "abono de autobús interregional", "abono de autobús estatal", "Movelia", "Samar", "Jiménez Dorado", "Jiménez Movilidad", "Linecar", "ALSA larga distancia", "bus Madrid-Ávila"],
-    validOn: "one route between two communities, both ways, on the State coach lines: ALSA, Avanza, Interbus, Jiménez Dorado, Jiménez Movilidad, Linecar, Samar and others",
+    aliases: ["abonos MITMA", "bonos ministeriales", "Bono Comparte", "abono interregional", "abono de autobús estatal", "Movelia", "Samar", "Jiménez Dorado", "Jiménez Movilidad", "Linecar", "ALSA larga distancia", "bus Madrid-Ávila", "Avanza larga distancia", "abono de larga distancia", "autobús de largo recorrido", "abono de autocar", "bono ministerial"],
+    validOn: "one route between two communities of Spain, both ways, on the State coach (intercity bus) lines: ALSA, Avanza, Interbus, Jiménez Dorado, Jiménez Movilidad, Linecar, Samar and others",
     topUp: {
       how: "web",
       signIn: true,
@@ -2400,8 +2427,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "avanza-bono-madrid-segovia", name: "Bono Madrid-Segovia and other coach passes of Avanza", community: "España",
     places: ["España"],
-    aliases: ["bono Madrid-Segovia", "bono Segovia-Madrid Avanza", "bono virtual Avanza", "bus Madrid-Segovia", "avanzabus", "bono Huesca-Barcelona"],
-    validOn: "Avanza coaches on the route of the pass, such as Madrid-Segovia or Huesca-Barcelona; not city buses",
+    aliases: ["bono Madrid-Segovia", "bono Segovia-Madrid Avanza", "bono virtual Avanza", "bus Madrid-Segovia", "avanzabus", "bono Huesca-Barcelona", "Avanza larga distancia", "La Sepulvedana"],
+    validOn: "Avanza coaches (intercity buses) on the route of the pass, such as Madrid-Segovia or Huesca-Barcelona; not city buses",
     topUp: {
       how: "web",
       signIn: true,
@@ -2422,7 +2449,7 @@ export const CARDS: TransportCard[] = [
     id: "interbus-bonos-navarra-toledo", name: "Online passes of Interbus outside Murcia: NBus Navarra and Ciudad Real-Toledo", community: "España",
     places: ["Tafalla", "Olite"],
     aliases: ["NBus", "Bonos NBus", "Interbus Navarra", "Bono universal NBus", "bus Pamplona-Tafalla", "bus Pamplona-Tudela", "bus Pamplona-Zaragoza", "bono Ciudad Real-Toledo", "Grupo Interbus", "Interbus"],
-    validOn: "Interbus buses of Navarra (Pamplona, Tafalla, Olite, Tudela, Zaragoza and the towns on the way) or between Ciudad Real and Toledo, on the route of the pass; not the city buses of Pamplona, Tudela or Zaragoza",
+    validOn: "Interbus coaches (intercity buses) of Navarra (Pamplona, Tafalla, Olite, Tudela, Zaragoza and the towns on the way) or between Ciudad Real and Toledo, on the route of the pass; not the city buses of Pamplona, Tudela or Zaragoza",
     topUp: {
       how: "web",
       signIn: true,
@@ -2441,8 +2468,8 @@ export const CARDS: TransportCard[] = [
   {
     id: "la-union-burundesa-bono-virtual", name: "Bono Virtual of the coaches La Unión (Bilbao-Vitoria) and La Burundesa (Navarra)", community: "España",
     places: ["Alsasua", "Altsasu"],
-    aliases: ["La Unión Bilbao", "La Burundesa", "Bono Bidaide", "Bono Bidaide Rojo", "Bono Bidaide Verde", "Bono 60 viajes La Unión", "A3700", "bus Bilbao-Vitoria", "bus Pamplona-Alsasua", "La Unión Vitoria", "La Unión País Vasco"],
-    validOn: "La Unión buses between Vitoria-Gasteiz and Bilbao, Leioa, Gallarta, Algorta and Arratia, and between Murgia and Bilbao or Leioa, and La Burundesa buses in Navarra, on the line of the pass; on the airport line, only between Vitoria-Gasteiz and Bolueta",
+    aliases: ["La Unión Bilbao", "La Burundesa", "Bono Bidaide", "Bono Bidaide Rojo", "Bono Bidaide Verde", "Bono 60 La Unión", "A3700", "bus Bilbao-Vitoria", "bus Pamplona-Alsasua", "La Unión Vitoria", "La Unión País Vasco", "La Burundesa Navarra"],
+    validOn: "La Unión coaches (intercity buses) between Vitoria-Gasteiz and Bilbao, Leioa, Gallarta, Algorta and Arratia, and between Murgia and Bilbao or Leioa, and La Burundesa buses in Navarra, on the line of the pass; on the airport line, only between Vitoria-Gasteiz and Bolueta",
     topUp: {
       how: "web",
       signIn: true,
@@ -2468,7 +2495,7 @@ export const CARDS: TransportCard[] = [
     id: "monbus-bonos", name: "Tarjeta Bono Monbus y bonos digitales (Monbus)", community: "España",
     places: ["España"],
     aliases: ["Monbus", "Tarjeta Bono Monbus", "Tarjeta Bono Monbus Digital", "Bono 10 Digital Monbus", "Bono 20 Digital Monbus", "Bono 40 Digital Monbus", "Monbus Toledo-Talavera"],
-    validOn: "Monbus coaches between towns, only on the trip you choose (not city buses): lines in Galicia and Aragón, Talavera-Toledo and some long-distance lines",
+    validOn: "Monbus coaches (intercity buses), only on the trip you choose: lines in Galicia and Aragón, Talavera-Toledo and some long-distance lines",
     topUp: {
       how: "web",
       signIn: true,
@@ -2491,9 +2518,35 @@ export const CARDS: TransportCard[] = [
     checked: "2026-12-26",
   },
   {
+    id: "renfe-bono-ave", name: "Bono AVE, Bono AVE Flexible y Bono Colaborativo (Renfe)", community: "España",
+    places: ["España"],
+    aliases: ["Bono AVE", "abono AVE", "Bono AVE Flexible", "Bono Colaborativo", "AVE", "Avlo", "Alvia", "Euromed", "Renfe Larga Distancia", "abono de larga distancia", "Renfe", "abono de tren", "high-speed train", "alta velocidad"],
+    validOn: "Renfe AVE, Avlo, Alvia, Euromed and Intercity (long-distance) trains of Spain, always between the same two stations; the Bono AVE Flexible between any",
+    topUp: {
+      how: "web",
+      signIn: true,
+      at: "renfe.com (Abonos AVE y Larga Distancia > the pass > Consultar y Comprar)",
+      offers: "Bono AVE and Bono AVE Flexible, 10 trips; Bono Colaborativo, 8 trips shared by up to 4 people (each person on each train uses one). Each one Estándar or Confort (type of seat)",
+      have: "a Renfe account, the two stations (not for the Flexible) and a bank card",
+      after: "The pass is not a ticket. Book every trip on renfe.com: Mis abonos > Nueva formalización, then the day and train. If you will not travel, cancel the trip there: Renfe says it costs nothing. On the train you must show that ticket, the pass and, if asked, your ID.",
+    },
+    account: {
+      at: "renfe.com (Accede)",
+      shows: "the passes bought (Mis abonos)",
+      can: "book and cancel trips",
+    },
+    notes: [
+      "The last day to travel is the day before the same date six months later (bought on 1 January: 30 June), with or without trips left.",
+      "Only the people named on the pass can use it.",
+      "Renfe announces new conditions for its tickets for trips from 25 January 2027: read them before you buy.",
+    ],
+    unconfirmed: "Renfe does not say if the account shows the trips left. For tickets bought on renfe.com it gives 15 minutes before departure as the last moment to cancel, without naming these passes: cancel earlier.",
+    checked: "2026-12-27",
+  },
+  {
     id: "renfe-cercanias-renfe-tu", name: "Tarjeta Renfe&Tú and passes of Renfe Cercanías and Rodalies", community: "España",
     places: ["España"],
-    aliases: ["Cercanías", "Renfe Cercanías", "Rodalies", "Rodalies de Catalunya", "Renfe y Tú", "Renfe & Tú", "Renfe&Tu Rodalies", "abono mensual de Cercanías", "abonament mensual de Rodalies", "abono joven de Cercanías", "Bonotren", "Renfe", "abono gratuito de Cercanías", "abono de tren"],
+    aliases: ["Cercanías", "Renfe Cercanías", "Rodalies", "Rodalies de Catalunya", "Renfe y Tú", "Renfe & Tú", "Renfe&Tu Rodalies", "abono mensual de Cercanías", "abonament mensual de Rodalies", "abono joven de Cercanías", "Bonotren", "Renfe", "abono gratuito de Cercanías", "abono de tren", "Rodalia", "FEVE"],
     validOn: "Renfe Cercanías and Rodalies trains: the monthly passes on every Cercanías network of Spain except Girona, Lleida and Tarragona and a few lines (such as Murcia-Cartagena or Medina del Campo-Palencia), which need a Regional pass between two stations; the Bonotren only in the network and zones bought",
     topUp: {
       how: "app",
@@ -2517,15 +2570,15 @@ export const CARDS: TransportCard[] = [
   {
     id: "renfe-regional-avant", name: "Renfe passes for Regional and Avant trains (abonos)", community: "España",
     places: ["España"],
-    aliases: ["Avant", "Renfe Regional", "Media Distancia", "Regional Exprés", "Abono Mensual Bonificado Renfe", "Abono Joven Bonificado Renfe", "Abono 10 Bonificado Renfe", "Abono 10-30 Renfe", "Pase Vía", "abono Avant", "abono Media Distancia", "Renfe", "abono de tren"],
-    validOn: "Renfe Regional or Avant trains between the two stations chosen, the Pase Vía on most Avant routes; Regional passes also on the Avant trains Madrid-Salamanca, A Coruña-Ourense and Murcia-Alicante, and Avant passes also on AVE and long-distance trains of some routes (such as Madrid-Cuenca, Madrid-Palencia or Zaragoza-Huesca)",
+    aliases: ["Avant", "Renfe Regional", "Media Distancia", "Regional Exprés", "Abono Mensual Bonificado Renfe", "Abono Joven Bonificado Renfe", "Abono 10 Bonificado Renfe", "Abono 10-30 Renfe", "Pase Vía", "abono Avant", "abono Media Distancia", "Renfe", "abono de tren", "abono regional", "abono AVE", "abono MD", "Cercanías", "Rodalies", "FEVE", "alta velocidad", "high-speed train"],
+    validOn: "Renfe Regional or Avant trains of Spain between the two stations chosen, the Pase Vía on most Avant routes; Regional passes also on the Avant trains Madrid-Salamanca, A Coruña-Ourense, Murcia-Alicante and Barcelona-Tortosa (not Barcelona-Tarragona), and Avant passes also on AVE and long-distance trains of some routes (such as Madrid-Cuenca, Madrid-Palencia or Zaragoza-Huesca)",
     topUp: {
       how: "web",
       signIn: true,
-      at: "renfe.com (Abonos Avant y Regional > the pass > Ver detalle)",
+      at: "renfe.com (Abonos Avant y Regional > the pass > Ver detalle; not for Rodalies in Catalonia or narrow-gauge (FEVE) lines: buy those at the station)",
       offers: "Regional: Abono 10, monthly, youth and child passes. Avant: Abono 10-30 (10 trips in 30 days) and Pase Vía (free sign-up, each trip charged on its day)",
       have: "a Renfe account, the two stations of the trip and a bank card. The youth and child passes also need the code of the Ministry of Transport for the year of the pass (codigoviajero.transportes.gob.es)",
-      after: "The pass is not a ticket. Book every trip on renfe.com or in the Renfe app: Mis abonos > Nueva formalización, then the day and train. If you will not travel, cancel at least 60 minutes before departure.",
+      after: "The pass is not a ticket. Except on Rodalies and narrow-gauge trains, book every trip on renfe.com or in the Renfe app: Mis abonos > Nueva formalización, then the day and train. If you will not travel, cancel at least 60 minutes before departure.",
       elsewhere: "Station ticket offices; for Regional passes also ticket machines.",
     },
     account: {
@@ -2535,8 +2588,7 @@ export const CARDS: TransportCard[] = [
     },
     notes: [
       "After three trips booked and not made, or cancelled late, a Regional pass is cancelled without refund and no discounted pass is sold for 60 days.",
-      "The Pase Vía runs by calendar quarter (from January, April, July and October): sign up again for each one, from 30 days before it starts, and do not start one in its last days. A trip not cancelled in time is charged, and once used it must reach 20 trips in that quarter (10 if all within 45 days) or the rest is charged.",
-      "Passes for Catalan regional trains (Rodalies) and narrow-gauge lines are sold only at stations and need no booking.",
+      "The Pase Vía runs by calendar quarter: sign up again for each one, from 30 days before, and do not start one in its last days. A trip not cancelled in time is charged, and once used it must reach 20 trips in that quarter (10 if all within 45 days) or the rest is charged.",
       "The free child pass of 2026 ends on 31 December 2026, and a monthly or youth Regional pass of 2026 on 31 January 2027 at the latest. Those of 2027 are on sale: choose a first day from 1 January on, within 30 days of buying. Children born in 2012 now need the youth pass, not the free one.",
     ],
     unconfirmed: "Renfe does not say if the account shows the trips left.",
@@ -2546,7 +2598,7 @@ export const CARDS: TransportCard[] = [
     id: "terres-ebre-hife-bono-virtual", name: "Bono Virtual HifeClass (HIFE)", community: "España",
     places: ["Tortosa", "Amposta", "Deltebre", "La Ràpita", "Sant Carles de la Ràpita", "Roquetes", "Alcanar", "Ulldecona", "Vinaròs", "Vinaroz", "Benicarló", "Peñíscola", "Peníscola"],
     aliases: ["HIFE", "Hife", "HifeClass", "Bono Virtual Hife", "Bo Virtual Hife", "app HIFE"],
-    validOn: "HIFE bus tickets bought online: Terres de l'Ebre and the routes to Vinaròs, Castelló, València, Tarragona, Barcelona and Lower Aragón",
+    validOn: "HIFE coach (intercity bus) tickets bought online: Terres de l'Ebre and the routes to Vinaròs, Castelló, València, Tarragona, Barcelona and Lower Aragón",
     topUp: {
       how: "web",
       signIn: true,
