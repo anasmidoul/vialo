@@ -95,7 +95,7 @@ export function findCards(query: string): TransportCard[] {
   return [...scores.keys()].sort((x, y) => scores.get(y)! - scores.get(x)!).map((x) => x.card);
 }
 
-const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
+export const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
   web: "online, without NFC",
   app: "in the operator's phone app; no web page that does it was found",
   nfc: "by phone only with NFC (the card held to the phone, in the official app), or in person",

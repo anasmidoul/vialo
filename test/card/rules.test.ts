@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isPersonalNumber, keepsCard, maskNumbers, risk, riskyChoice, showsSavedCard } from "../../src/card/risk.js";
+import { GUIDES } from "../../src/regions/card-guides.js";
 import { REFUSED, SITES } from "../../src/regions/card-sites.js";
 import type { Control } from "../../src/card/look.js";
 import { parse } from "../../src/card/daemon.js";
@@ -11,7 +12,7 @@ const of = (name: string, more: Partial<Control> = {}) => risk({ number: 1, name
 describe("which buttons are whose", () => {
   // Words of the operators' own pages, read on 30 December 2026.
   it.each(["Pagar", "Pagar ahora", "Realizar el pago", "Pago con tarjeta", "Recargar con Bizum", "Finalizar compra", "Comprar", "Cargar", "Carregar", "CARGAR SALDO", "Pay now", "Iniciar sesión", "Acceso con contraseña",
-    "Cerrar sesión", "Crear cuenta", "Dar de Baja", "Eliminar cuenta", "Recarga automática", "Guardar tarjeta bancaria", "Domiciliación", "Transferir saldo", "Cambiar mis datos",
+    "Cerrar sesión", "Tanca la sessió", "Desconnecta't", "Surt", "Crear cuenta", "Dar de Baja", "Eliminar cuenta", "Recarga automática", "Guardar tarjeta bancaria", "Domiciliación", "Transferir saldo", "Cambiar mis datos",
     "Confirmar Recàrrega", "Realitzar recàrrega", "Finalitza la compra", "Eliminar el meu compte", "Donar-me de baixa", "Pechar a conta", "Kontua ezabatu", "Abonar 20 €", "Solicitar la baja", "Baja de usuario", "Entrar sin contraseña"])("leaves \"%s\" to the rider", (name) => {
     expect(of(name)).toBe("never");
   });
@@ -20,6 +21,15 @@ describe("which buttons are whose", () => {
   });
   it.each(["Ver saldo", "Consultar", "Movimientos", "Volver", "Rechazar cookies"])("presses \"%s\"", (name) => {
     expect(of(name)).toBe("free");
+  });
+  // The first one is of T-mobilitat, where the end of a title stands behind it: a rider was asked twice for a yes to open it.
+  it.each(["Accions", "Accions targeta 1234", "Más opciones", "Les meves targetes", "Mis títulos", "Mi tarjeta", "Historial de recàrregues", "Últimas validaciones", "Movimientos y recargas", "Detall", "Veure detalls", "Caducitat", "El meu compte", "Nire txartelak",
+    // Names of the sites, as their help or their own texts write them.
+    "Gestionar targetes", "Factures", "Mis tarjetas y datos personales", "Mis títulos", "Gestión de Tarjetas", "Extractos / Facturas", "HISTÓRICO DE USOS", "HISTÓRICO DE RECARGAS", "CARGAR MÁS", "COMPROBAR TARJETA", "Histórico general", "Histórico de compras", "Últimas recargas online", "Ver todo", "Zona personal", "Mis viajes", "Els meus viatges", "Les meves compres", "Els meus Títols Expirats", "Suports físics", "Veure títols expirats", "Consulta de caducitat", "Mis Bonos", "Usos", "Histórico", "Viajes realizados"])("opens \"%s\" to look, without asking", (name) => {
+    expect(of(name)).toBe("free");
+  });
+  it.each(["Tarjeta", "Opciones de pago", "Accions: bloquejar targeta", "Eliminar mis tarjetas", "Cerrar mi cuenta", "Recarga", "Bono 10", "Compra", "Compra tu bono", "ANULAR BONO", "Emitir factura", "Consultar PIN"])("does not take \"%s\" for a part of the account", (name) => {
+    expect(of(name)).not.toBe("free");
   });
   it("leaves other sites, sign-in forms and files to the rider, whatever they are called", () => {
     for (const more of [{ outside: true }, { barred: true }, { kind: "file" as const }]) expect(of("Ver saldo", more)).toBe("never");
@@ -65,6 +75,11 @@ describe("the operators' sites", () => {
       }
     }
     for (const id of REFUSED) expect(ids).toContain(id);
+  });
+  it("have a guide for every card that can be seen there, short enough to read first", () => {
+    const seen = Object.keys(SITES).filter((id) => SITES[id]!.see).sort();
+    expect(Object.keys(GUIDES).sort()).toEqual(seen);
+    for (const [id, guide] of Object.entries(GUIDES)) expect(guide.length, id).toBeLessThan(700);
   });
   it("offer a top-up only for cards that have one on the web", () => {
     for (const c of CARDS) if (SITES[c.id]?.topUp) expect(["web", "paused"], c.id).toContain(c.topUp.how);

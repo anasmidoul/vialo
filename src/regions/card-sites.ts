@@ -70,7 +70,8 @@ export const SITES: Record<string, Site> = {
   "alicante-tram-fgv": { see: "https://www.tramalacant.es/es/", signIn: true, hosts: ["www.tramalacant.es"] },
   "valencia-emt": { see: "https://www.emtvalencia.es/wp/", topUp: "https://www.emtvalencia.es/wp/recarga-on-line/", signIn: false, hosts: ["www.emtvalencia.es"] },
   "valencia-metrovalencia-tuin": { see: "https://www.metrovalencia.es/es/mis-viajes/", topUp: "https://www.metrovalencia.es/es/recarga-de-titulos/", signIn: true, hosts: ["www.metrovalencia.es"] },
-  "galicia-mobt": same("https://mobt.xunta.gal/app/auth/login", true),
+  // The purse and its movements are on the site of its ticketing company, which the account opens.
+  "galicia-mobt": same("https://mobt.xunta.gal/app/auth/login", true, "mobt.xunta.gal", "amtega.justride.tickets"),
   "santiago-stela": same("https://bonobus.stela.gal/es/recargar-tarjeta", false),
   "pamplona-tuc": { see: "https://www.recargatuc.es/mi-cuenta/", topUp: "https://www.recargatuc.es/#recarga", signIn: "see", hosts: [".recargatuc.es"] },
   "bizkaia-barik": { see: "https://www.ctb.eus/mibarik/", topUp: "https://www.ctb.eus/es/seleccion-tarjeta", signIn: "see", hosts: ["www.ctb.eus"] },

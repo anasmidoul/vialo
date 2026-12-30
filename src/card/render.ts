@@ -14,4 +14,6 @@ export const pageNotes = (view: PageView, again: string, reload = again): string
   ...(view.elsewhere.length ? [`Vialo does not read the part of this page that comes from ${view.elsewhere.join(", ")}. It is in the Chrome window.`] : []),
 ];
 
+/** Of this computer, as 2026-12-30. */
+export const day = (iso: string) => new Date(iso).toLocaleDateString("sv-SE");
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });

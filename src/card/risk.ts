@@ -16,7 +16,7 @@ const RIDER_ONLY = any(
   // Moves money or ends something for good.
   "\\b(transferir|traspas\\w+|transfer|reembols\\w+|devolu\\w+|devolver|refund)\\b", "\\b(eliminar|borrar|esborrar|suprimir|cancelar|dar de baja|darse de baja|donar de baixa|tancar|cerrar|pechar|delete) (la |el |a |o |mi |tu |su |meu |teu |meva |teva |mina |tua |esta |este )*(cuenta|compte|conta|usuario|usuari|perfil|account|registro)\\b", "\\b(dar|donar) ?(se|me)? de (baja|baixa)\\b", "\\b(solicitar|tramitar|pedir|confirmar) (la |el |mi )?(baja|baixa)\\b", "\\bbaja (de|del) (la |mi )?(usuario|cuenta|servicio)\\b", "\\bkontua (ezabatu|itxi)\\b",
   // Signs in or out, and who the rider is.
-  "\\b(contrasena|contrasenya|contrasinal|pasahitza|password|clave|pin)\\b", "\\b(iniciar|inicia|inicie|inicio de|iniciar la) (sesion|sessio)\\b", "\\b(log ?in|sign ?in|identificarse|identificar me|saioa hasi)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(desconectar(se)?|salir|sair|sortir|logout|log out|sign out|saioa itxi|irten)\\b",
+  "\\b(contrasena|contrasenya|contrasinal|pasahitza|password|clave|pin)\\b", "\\b(iniciar|inicia|inicie|inicio de|iniciar la) (sesion|sessio)\\b", "\\b(log ?in|sign ?in|identificarse|identificar me|saioa hasi)\\b", "\\b(cerrar|cierra|pechar|tancar?|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(descon+ecta(r|t|te|rse)?|salir|sair|sortir|surt|logout|log out|sign out|saioa itxi|irten)\\b",
   "\\b(registr(o(?! de (viajes|usos|recargas|movimientos)\\b)|arse|arme|ate|a t|e se)|crear (una |tu |mi )?(cuenta|compte|conta)|crea (tu|una) cuenta|sign up)\\b", "\\b(modificar|actualizar|actualitzar|editar|cambiar|canviar) (los |tus |sus |mis |el |la |les |meus |meves |teves |mi |tu |su )*(datos|dades|perfil|telefon|correo|correu|email|direccion|domicili)",
 );
 /** Whether these words are about something that is the rider's. "Recargar sin registro" does not register anybody. */
@@ -38,7 +38,15 @@ const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|suprimi|confirm|reserv|sol
 /** Choosing one of these says something in the rider's name. */
 const DECLARES = /\b(acept(o|a|ar)|accept(o|a|ar)|consent|consient|autoriz|autoritz|declar|he leid|he llegit|lin e acepto|confirm|de acuerdo|d acord|onartzen|ados nago)/;
 /** Whole names that only show something, or go back. */
-const SHOWS = /^((ver|veure|ikusi|consultar?|mostrar|visualizar|abrir|obrir|volver|tornar|itzuli|atras|enrere|cerrar|tancar|pechar|itxi|buscar|cercar|filtrar|filtros?|limpiar|ordenar|imprimir|inicio|inici|hasiera|menu|detalles?|detall|informacion|mas|mes|menos|anterior(es)?|primera|ultima|saldo|movimientos|moviments|historial|viajes|viatges|caducidad)( (a|al|el|la|los|las|els|les|de|del|en|mi|mis|mas|mes|su|sus|todos?|todas?|tots|totes|saldo|movimientos|moviments|historial|viajes|viatges|recargas?|recarregues|tarjetas?|targetes?|targeta|titulos?|titols?|bonos?|abonos?|caducidad|detalles?|detall|listado|lista|llista|inicio|inici|menu|pagina|ultimos|ultimas|informacion|ventana|\d{1,4}))*|(pagina )?\d{1,4})$/;
+const SHOWS = /^((ver|veure|ikusi|consultar?|mostrar|visualizar|abrir|obrir|volver|tornar|itzuli|atras|enrere|cerrar|tancar|pechar|itxi|buscar|cercar|filtrar|filtros?|limpiar|ordenar|imprimir|inicio|inici|hasiera|menu|detalles?|detall|informacion|mas|mes|menos|anterior(es)?|primera|ultima|saldo|movimientos|moviments|historial|viajes|viatges|caducidad|cargar mas|carregar mes|cargar mais)( (a|al|el|la|los|las|els|les|de|del|en|mi|mis|mas|mes|su|sus|todos?|todas?|tots|totes|saldo|movimientos|moviments|historial|viajes|viatges|recargas?|recarregues|tarjetas?|targetes?|targeta|titulos?|titols?|bonos?|abonos?|caducidad|detalles?|detall|listado|lista|llista|inicio|inici|menu|pagina|ultimos|ultimas|informacion|ventana|\d{1,4}))*|(pagina )?\d{1,4})$/;
+/** A button that opens a menu of what can be done, and does none of it. In the words of T-mobilitat: "Accions". */
+const MENU = /^((mas|mes|mais|more|ver|veure|ikusi) )?(acciones|accions|opciones|opcions|actions|options|ekintzak|aukerak)\b/;
+/** Names of the parts of an account, made of these words only: "Les meves targetes", "Historial de recàrregues", "Últimas validaciones". */
+const LISTS = (() => {
+  const part = "(comprobar|consultar) (la )?(tarjeta|targeta)|tarjetas|targetes|tarxetas|txartelak|(mi|la meva|a mina|nire) (tarjeta|targeta|tarxeta|txartela)|titulos|titols|bonos|abonos|abonaments|recargas|recarregues|movimientos|moviments|movementos|mugimenduak|viajes|viatges|viaxes|bidaiak|validaciones|validacions|usos|suports|soportes|consumos|consums|operaciones|operacions|saldos?|saldoa|caducidad|caducitat|caducidade|validez|validesa|vigencia|actividad|activitat|historial|historico|historic|cuenta|compte|conta|kontua|perfil|(area|zona) personal|facturas|factures|compras|compres|informacion|informacio|detalles|detalls|detall";
+  const glue = "gestion|gestio|gestionar|comprobar|online|datos personales|dades personals|zona|el|la|els|les|los|las|os|as|mis?|meus?|meves|nire|tus?|teus?|teves|sus?|seus?|seves|ultim[oa]s|ultimes|ultims|azken|consulta|consultar|ver|veure|ikusi|resumen|resum|extractos?|extracte|general|expirats|expirados|fisicos|fisics|realizados|listado|llistat|area|de|del|dels|d|en|e|y|i|eta|transporte?";
+  return new RegExp(`^(?=.*\\b(${part})\\b)((${part}|${glue})( |$))+$`);
+})();
 /** On a link these say nothing about where it leads. */
 const VAGUE = /^(si|bai|ok|continuar|continua|jarraitu|seguir|siguiente|finalizar|entendido|dacord|no words.*)$/;
 
@@ -57,7 +65,8 @@ export function risk(control: Control): "free" | "yes" | "never" {
   if (control.kind === "choice") return name.startsWith("no words") || keepsCard(name) ? "never" : riskyChoice(control.name) ? "yes" : "free";
   if (NO_COOKIES.test(name)) return "free";
   const changes = CHANGES.test(name) || control.acts;
-  if (control.toggle || SHOWS.test(name)) return changes && !SHOWS.test(name) ? "yes" : control.acts ? "yes" : "free";
+  if (LISTS.test(name) && !changes) return "free";
+  if (control.toggle || MENU.test(name) || SHOWS.test(name)) return changes && !SHOWS.test(name) ? "yes" : control.acts ? "yes" : "free";
   if (changes) return "yes";
   if (control.kind === "link") return VAGUE.test(name) || DECLARES.test(name) ? "yes" : "free";
   return "yes";

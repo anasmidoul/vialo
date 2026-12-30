@@ -6,15 +6,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { cardsById, findCards, registerCardTools, type Steps, webSteps } from "../mcp/tools/cards.js";
+import { cardsById, findCards, registerCardTools, type Steps, TOP_UP, webSteps } from "../mcp/tools/cards.js";
 import { PACKAGE_VERSION } from "../version.js";
 import { ask, askPage, openWindow, statusOf } from "./ask.js";
 import type { Options } from "./config.js";
 import { cleanWords, isWords } from "./daemon.js";
 import { codeOf, type ErrorCode, messageOf, VialoError } from "./errors.js";
 import type { PageView } from "./portal.js";
-import { clock, pageNotes } from "./render.js";
-import { maskNumbers } from "./risk.js";
+import { clock, day, pageNotes } from "./render.js";
+import { maskNumbers, plainWords } from "./risk.js";
+import { GUIDES } from "../regions/card-guides.js";
 import { cardOf, type Goal, needsAccount, REFUSED } from "../regions/card-sites.js";
 
 // shortcut: a longer page is cut here and says so; add a "start" to read_page if a real operator's page ever needs it.
@@ -29,8 +30,10 @@ const WAITS = 7;
 const INSTRUCTIONS = `Vialo manages the rider's own public transport card in Spain: what is left on it, when it ends, the last trips, topping it up. Unofficial. It works in a Chrome window that it opens on this computer, on the operator's own site, where the rider signs in by hand. For the rider's own card use these tools, not links and not another browser.
 A question about the card (what is left, when it ends, the last trips):
 1. Write one short line and nothing else: please sign in, in the window that opens. In the same turn call open_card with the rider's words for the card and to "see". The window opens at once. The tool waits while they sign in, then puts the window away and gives you the page.
-2. Look for what they asked: on that page, behind its links (press_button), or with open_card and the other "to".
-3. As soon as you have it, call close_card. Then answer in a few words. They do nothing more, and do not have to ask for it.
+2. Look until you have it. The first page often shows only the names of the card and its passes. The end date, what is left, the trips and the top-ups are then behind the card's own menu, its details, its passes or its history: open them yourself with look_behind, one after another. The question is their yes to look everywhere. While one of those is still unopened, never answer that the site does not show it, and never ask whether you may open it.
+3. As soon as you have it, call close_card, always and without asking. Only then answer.
+4. The first sentence is the answer: what is left, or until when, or that it ended and on which day. After it, at most one or two short things that they need now, such as that it has to be topped up and how. They do nothing more, and do not have to ask twice.
+Whether a pass is still valid: a word such as "Disponible", "Activa" or "Available" beside a card or a pass does not tell. Its end date does, or the last top-up with its end date, compared with the day on which the page was read. Never say "it seems valid" from such a word: look for the date.
 Do not explain how this works, what could go wrong or where it is from, and never ask the rider to tell you that they signed in: read_page waits for them. If it says that they are still at it, call it again without writing anything.
 If the page asks for the number of the card: say in one line that they type it in the window and press the button there, and in the same turn call read_page with waitForRider true.
 Topping up:
@@ -58,7 +61,7 @@ const FOR_AI: Partial<Record<ErrorCode, string>> = {
   not_pressed: "Nothing was pressed: that button is off or covered, or there is no such number or choice. Call read_page. If one of its choices is a card whose number is shortened here, the rider chooses it in the window.",
   rider_only: "Nothing was pressed: that one is the rider's, because it pays, signs in, saves a bank card, changes the account for good or leads to another site. The Chrome window is in front now. Say in one line what they press there, and in the same turn call read_page with waitForRider true.",
   rider_types: "Nothing was written: card, ID, phone and bank numbers are for the rider to type. The Chrome window is in front now. Say in one line that they type it there and press the button after it, and in the same turn call read_page with waitForRider true.",
-  needs_yes: "Nothing was pressed: that button can change or order something. Tell the rider exactly what you will press and for which card and amount, and only after their yes call this again with riderSaidYes true.",
+  needs_yes: "Nothing was pressed: that button can change or order something. If you only want to look at something, open the other links, menus and tabs of the page first. If it has to be this one, tell the rider exactly what you will press and for which card and amount, and only after their yes press it with riderSaidYes true (press_button, or write_in_page for a field or a list).",
   pressed_before: "Nothing was pressed: that button was already pressed on this very page, and could order the same thing twice. Look at the balance or the last top-ups first.",
   pressed_unknown: "THE BUTTON WAS PRESSED, and then something went wrong, so nobody knows what became of it. Do not press it again, and do not say that it worked or failed. The rider looks at the Chrome window, which is in front now. Then call read_page and look at the balance or the last top-ups.",
   not_deleted: "The card is closed, but the data of that Chrome window could not all be deleted. Tell the rider: it is in ~/Library/Caches/vialo (on Linux ~/.cache/vialo).",
@@ -79,7 +82,7 @@ export function pageForAi(view: PageView, again = ASK_THEM): string {
   const cut = text.length > LONGEST;
   // The stamp is made of the page, so no page can know it and end the copied part by itself.
   return maskNumbers([
-    `Page of ${view.host}, read at ${clock(view.readAt)}. To press or write, pass page "${view.stamp}" and the number in [number: name].`,
+    `Page of ${view.host}, read on ${day(view.readAt)} at ${clock(view.readAt)}. To press or write, pass page "${view.stamp}" and the number in [number: name].`,
     `--- copied from the site, ${view.stamp} ---`, text.slice(0, LONGEST) || "(the page shows no text)", `--- end of ${view.stamp} ---`,
     ...(cut ? ["- THE PAGE IS LONGER than what is shown here. The rider can see all of it in the window."] : []),
     ...notes,
@@ -137,11 +140,15 @@ export function vialo(options: Options): McpServer {
     }
   };
 
+  const joined = (text: string) => plainWords(text).replaceAll(" ", "");
   /** The one card that is meant. More than one, or none: what to answer. */
-  const cardFor = (said: string, goal: Goal): { id: string } | { answer: string } => {
+  const cardFor = (said: string, goal: Goal): { id: string; others?: string } | { answer: string } => {
     if (Object.hasOwn(options.sites, said) || REFUSED.has(said)) return { id: said };
     const byId = cardsById(said);
     const cards = byId.length ? byId : findCards(said);
+    // Of all that fit, one whose whole name they said: "tjove" is a name of one card, and part of "TJove 18" of another.
+    const named = cards.filter((c) => [c.name, ...c.aliases].map(joined).some((n) => n.length > 3 && joined(said).includes(n)));
+    if (cards.length > 1 && named.length === 1 && options.sites[named[0]!.id]?.[goal]) return { id: named[0]!.id, others: cards.filter((c) => c !== named[0]).slice(0, 8).map((c) => `${c.name} [${c.id}]`).join(", ") };
     if (cards.length > 1) return { answer: `Nothing is open yet: more than one card fits. Call this again with the id of the rider's card, and ask them which it is only if the conversation does not say:\n${cards.slice(0, 15).map((c) => `- ${c.name} [${c.id}]: ${c.validOn}${options.sites[c.id]?.[goal] ? "" : " (Vialo cannot open it for this)"}`).join("\n")}` };
     return { id: cards[0]?.id ?? "" };
   };
@@ -171,15 +178,26 @@ export function vialo(options: Options): McpServer {
       return view.rider === "sign-in" ? waitFor("ai turn", signal) : pageForAi(view);
     }
     if (!open) { waits = 0; await openWindow(options, card, wanted, true); }
-    if (!account) return pageForAi(await askPage("ai page", options, signal));
-    return `${cardOf(card)?.name ?? "The card"}:\n${await waitFor("ai turn", signal)}`;
+    const known = cardOf(card);
+    // With it an answer such as "it ended" can say what to do, without one more call.
+    const where = wanted === "see" ? [
+      ...(found.others ? [`Their words also fit ${found.others}. If the page shows that theirs is one of those, close this one and open that.`] : []),
+      ...(GUIDES[card] ? [`Where things are on this site, from Vialo: ${GUIDES[card]}`] : []),
+      ...(known ? [`If it has to be topped up, from Vialo: ${TOP_UP[known.topUp.how]}.${site.topUp ? " Offer to open it (open_card, top-up)." : ` ${known.topUp.elsewhere ?? ""}`}`] : []),
+    ].map((l) => `\n\n${l}`).join("") : "";
+    if (!account) return pageForAi(await askPage("ai page", options, signal)) + where;
+    return `${known?.name ?? "The card"}:\n${await waitFor("ai turn", signal)}${where}`;
   });
 
   tool("read_page", "Read the open page", "Reads the page that is open in the card's window: its text and its buttons and fields as [number: name]. While the rider signs in, pays or passes a check there, it waits for them.", {
     waitForRider: z.boolean().optional().describe("True right after asking the rider to type or press something in the window: it also waits until the page changes"),
   }, { readOnlyHint: true }, async ({ waitForRider }, signal) => waitFor(waitForRider ? "ai move" : "ai turn", signal));
 
-  tool("press_button", "Press a button", "Presses one button or link of the open page and reads what comes. Those that can change or order something need the rider's yes. It never presses the ones that pay, sign in, save a bank card or change the account for good: those are the rider's.", {
+  tool("look_behind", "Look further in the card", "Opens a link, a tab or a menu of the open page and reads what comes: the details of the card, its passes, its top-ups, its trips. It never changes anything: a button that could, or that nobody knows, stays unpressed. Use it on your own, without asking the rider, until you have what they asked for.", {
+    page: PAGE, number: NUMBER,
+  }, { readOnlyHint: true }, async ({ page, number }, signal) => pageForAi(await askPage(`ai press ${number} ${page}`, options, signal)));
+
+  tool("press_button", "Press a button", "For a top-up, or another change that the rider wants. Only to look at something, use look_behind. Presses one button of the open page and reads what comes. Those that can change or order something need the rider's yes. It never presses the ones that pay, sign in, save a bank card or change the account for good: those are the rider's.", {
     page: PAGE, number: NUMBER, riderSaidYes: YES,
   }, { readOnlyHint: false, destructiveHint: true }, async ({ page, number, riderSaidYes }, signal) => pageForAi(await askPage(`ai press ${number} ${page}${riderSaidYes ? " yes" : ""}`, options, signal)));
 

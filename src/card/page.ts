@@ -79,8 +79,13 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const signIns = elements.filter((el) => isSecret(el) && !closed(el)).map((el) => (el as HTMLInputElement).form ?? (seen(el) ? around(el) : null)).filter((el) => el !== null);
   const isSignIn = (el: Element) => isSecret(el) || signIns.some((part) => part === (el as HTMLInputElement).form || part.contains(el));
   if (q.op === "scroll") {
-    for (const el of [document.scrollingElement, ...elements]) if (el && el.scrollHeight > el.clientHeight + 40 && (el === document.scrollingElement || /auto|scroll/.test(style(el).overflowY))) el.scrollTop = el.scrollHeight;
-    return { size: elements.length };
+    let moved = false;
+    for (const el of [document.scrollingElement, ...elements]) if (el && el.scrollHeight > el.clientHeight + 40 && (el === document.scrollingElement || /auto|scroll/.test(style(el).overflowY))) {
+      const before = el.scrollTop;
+      el.scrollTop = el.scrollHeight;
+      moved ||= el.scrollTop !== before;
+    }
+    return { moved };
   }
 
   if (!words.open && elements.some((el) => isSecret(el) && seen(el))) return { ...empty, stamp: "login", login: true };
@@ -220,7 +225,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
     const number = controls.push({
       el, number: controls.length + 1, name: name.slice(0, 300), hint: hint.slice(0, 200), off,
       kind: type === "file" ? "file" : choice ? "choice" : isField ? "field" : leads ? "link" : "button",
-      toggle: el.tagName === "SUMMARY" || el.getAttribute("role") === "tab" || (expanded !== null && !isField),
+      toggle: el.tagName === "SUMMARY" || el.getAttribute("role") === "tab" || (!isField && (expanded !== null || /^(true|menu)$/.test(el.getAttribute("aria-haspopup") ?? "") || /^(dropdown|collapse|tab|pill)$/.test(el.getAttribute("data-toggle") ?? el.getAttribute("data-bs-toggle") ?? ""))),
       outside: Boolean(href && /^https?:$/.test(href.protocol) && !ours(href.host)), barred: isSignIn(real), under,
       acts: ACTS.test(address) || doing,
     });

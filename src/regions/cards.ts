@@ -1411,6 +1411,7 @@ export const CARDS: TransportCard[] = [
       "T-casual, T-familiar and T-grup do not work at the metro stations of the airport (Aeroport T1 and T2, line L9 Sud). T-usual and T-jove do; T-dia covers one trip each way.",
     ],
     checked: "2026-12-27",
+    tried: "2026-12-30",
   },
   {
     id: "cambrils-t-bus", name: "Targeta t-BUS de Cambrils (yearly city bus card)", community: "Cataluña",
@@ -1628,7 +1629,7 @@ export const CARDS: TransportCard[] = [
     balance: "The reader on the bus or tram shows the trips left at each tap; sales points and bus drivers can tell it too.",
     notes: [
       "Bono Multiviaje and Bono Escolar trips bought before 1 October 2026 can no longer be used; exchange them by 31 December 2026, paying the difference.",
-      "Every other TAM pass bought at the discount of 2026 (Jove, 30 días, Ruta 4/30, and Multiviaje or Escolar bought from 1 October on) can be used until 31 January 2027, also when it was paid online and not yet loaded; what is left can be exchanged from 1 January to 31 March 2027, paying the difference.",
+      "Every other TAM pass bought at the discount of 2026 (Jove, 30 días, Ruta 4/30, and Multiviaje or Escolar bought from 1 October on) can be used until 31 January 2027, also when it was paid online and not yet loaded; what is left can be exchanged from 1 January to 31 March 2027, paying the difference. TRAM's page, for both networks, now says 31 July 2027: ask TAM before counting on it.",
       "The Bono Jove of 30 trips cannot be topped up after 31 December 2026: what is left is exchanged for the Bono Mensual Jove.",
       "A Bono 30 días or Ruta 4/30 takes no new top-up while one is active or still to start: do not pay for it before.",
       "On a personal pass, the ID you give must match the one on the pass, or the top-up is not valid.",
@@ -1646,12 +1647,12 @@ export const CARDS: TransportCard[] = [
       at: "https://www.tramalacant.es/es/registrarse/ (Zona personal)",
       shows: "the balance and the trips",
       can: "recover the balance of a lost card",
-      note: "Register on this page first. The Mis viajes page of the site gives an error. The website has no top-up.",
+      note: "Register on this page first. \"Mis viajes\" works from the home page; its bare address gives an error. The website has no top-up.",
     },
     notes: [
       "For trips inside zone A (lines 2, 3, 4 and 5, and line 1 from Luceros to Venta Lanuza) use a TAM pass on the Móbilis card.",
       "Passes bought before 1 October 2026 can no longer be used; exchange them by 31 December 2026, paying the difference.",
-      "Passes bought at the discounted price from 1 October to 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027, paying the difference.",
+      "Passes bought at the discounted price from 1 October 2026 to 30 June 2027 can be used until 31 July 2027. Unused ones can be exchanged from 1 July to 30 September 2027, paying the difference.",
     ],
     unconfirmed: "That the app tops up by NFC comes only from an FGV notice of 2018; the app's store page says just that it tops up online. What to do after paying, and whether it works on iPhone, is not published.",
     checked: "2026-12-26",
@@ -1833,7 +1834,7 @@ export const CARDS: TransportCard[] = [
       note: "An anonymous card must first be registered in the account, on the website.",
     },
     notes: [
-      "Titles bought at the discounted price until 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027 by paying the difference.",
+      "Titles bought at the discounted price from 1 July 2025 to 30 June 2027 can be used until 31 July 2027. Unused ones can be exchanged from 1 July to 30 September 2027, paying the difference.",
       "A plastic card takes no more top-ups after 5 years, a cardboard one after 3; the money already on it can still be used.",
     ],
     unconfirmed: "Metrovalencia does not say how long to wait before going to the machine, or whether a top-up that is never activated is lost.",

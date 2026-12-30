@@ -1,7 +1,7 @@
 /** Everything the tool can ask of a page of an operator's site. */
 export type PageQuery =
   | { op: "look" }
-  /** Goes to the end of the page, because some lists only load what is in sight. */
+  /** Goes to the end of the page, because some lists only load what is in sight. The answer says whether anything "moved". */
   | { op: "scroll" }
   /** "stamp": the page that the person saw. On any other one the same number can be another button. */
   | { op: "press"; stamp: string; number: number }

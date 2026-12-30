@@ -39,7 +39,7 @@ export type Reader = "person" | "ai";
 // Not a plain import: page.ts is compiled apart, with the types of a browser.
 const { page } = (await import(new URL("./page.js", import.meta.url).href)) as { page: (q: PageQuery, words: PageWords) => unknown };
 
-const LOG_OUT = /^(cerrar|pechar|tancar|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(descon+ectar(se)?|descon+exi(on|o)|salir|sair|sortir|log ?out|sign out|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
+const LOG_OUT = /^(cerrar|cierra|pechar|tancar?|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(descon+ecta(r|t|te|rse)?|descon+exi(on|o)|salir|sair|sortir|surt|log ?out|sign out|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
 /** A button that starts a sign-in, and words that ask for a part of one. */
 const SIGN_IN = /^((iniciar?|inicie) (la |tu )?(sesion|sessio)\b.*|entrar?|acceder|accedir|accede(ix)?|acceso|acces|identific(arse|ate|at|a t)|log ?in|sign ?in|saioa hasi|sartu)$/;
 const ASKS = /\b(contrasen\w*|contrasinal|pasahitza|password|(iniciar?|inicie|inicio de|inici de) (la |tu )?(sesion|sessio)|(codigo|codi|kode\w*|code) (.{0,30} )?(verifica\w*|sms|correo|correu|e?mail|movil|mobil|telefon\w*)|verification code)\b/;
@@ -306,7 +306,7 @@ export class Portal {
           const quiet = Math.min(Date.now() - since, Date.now() - this.#chrome.lastRequest);
           if (!look.loading && running.every((r) => Date.now() - r.since > this.#options.slowMs) && quiet > this.#options.quietMs) {
             if (running.length) return { ...look, loading: true };
-            if (look.pdf || look.captcha || scrolled === look.lines.length || !(await this.#ask({ op: "scroll" }))) return look;
+            if (look.pdf || look.captcha || scrolled === look.lines.length || !(await this.#ask<{ moved: boolean }>({ op: "scroll" }))?.moved) return look;
             scrolled = look.lines.length;
             since = Date.now();
           }
@@ -334,8 +334,9 @@ export class Portal {
     return level === "yes" && control.kind !== "choice" && showsSavedCard(lines) ? "never" : level;
   }
 
-  async #view(reader: Reader, { changed = false, document = false, still = false } = {}): Promise<PageView> {
-    const look = await this.#stand();
+  /** "settled": the page, if it has only just stood still. */
+  async #view(reader: Reader, { changed = false, document = false, still = false, settled }: { changed?: boolean; document?: boolean; still?: boolean; settled?: Seen | undefined } = {}): Promise<PageView> {
+    const look = settled ?? (await this.#stand());
     const rider = look.outside ? "other site" : look.login ? "sign-in" : look.bank ? "bank card" : null;
     if (rider) this.#away = undefined; // It is this tab that the rider needs in front.
     const away = this.#away?.host ?? null;
@@ -361,7 +362,9 @@ export class Portal {
     }
     const { number } = command;
     const stamp = command.stamp === "last" ? this.#shown[reader] : command.stamp;
-    const look = await this.#stand();
+    // The very page that was read has stood still already.
+    const now = this.#chrome.dialog ? undefined : await this.#ask<Look>({ op: "look" });
+    const look = now?.stamp === stamp ? now : await this.#stand();
     if (look.stamp !== stamp) throw new VialoError("view_changed");
     const control = look.controls[number - 1];
     if (!control) throw new VialoError("not_pressed");
@@ -379,7 +382,7 @@ export class Portal {
     // Noted before it is sent: a page can hang and still have sent it.
     if (sure) this.#pressed.add(once);
     try {
-      if (!fills) return await this.#view(reader, { changed: sure, document: await this.#press(stamp, number) });
+      if (!fills) return await this.#view(reader, { changed: sure, ...(await this.#press(stamp, number)) });
       this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
       return await this.#view(reader, { changed: sure });
     } catch (error) {
@@ -396,8 +399,8 @@ export class Portal {
     throw new VialoError(result.why === "changed" ? "view_changed" : result.why === "refused" ? "rider_only" : "not_pressed");
   }
 
-  /** Presses once, and follows the tab that it opens. True: a file came. */
-  async #press(stamp: string, number: number): Promise<boolean> {
+  /** Presses once, and follows the tab that it opens. "document": a file came. */
+  async #press(stamp: string, number: number): Promise<{ document: boolean; settled?: Seen | undefined }> {
     const files = this.#chrome.files;
     const came = () => this.#chrome.files > files;
     const tabs = new Set((await this.#tabs()).map((t) => t.id));
@@ -406,19 +409,22 @@ export class Portal {
     this.#chrome.lastRequest = Date.now();
     // A file or a tab can take a moment to appear.
     for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog && !came(); ) await sleep(100);
-    if (this.#chrome.dialog || came()) return came();
-    await this.#settle(came);
+    if (this.#chrome.dialog || came()) return { document: came() };
+    let settled = await this.#settle(came);
     const now = await this.#tabs();
     const added = now.filter((t) => !tabs.has(t.id)).at(-1);
-    if (!added || this.#chrome.dialog) return came();
+    if (this.#chrome.dialog || came()) return { document: came() };
+    if (!added) return { document: false, settled };
     // The page that opened it can move on too, and is not what the rider waits for.
     for (const t of now) if (t.id === this.#tab) this.#seen.set(t.id, t.url);
     const from = this.#tab;
     await this.#use(added.id);
-    const look = await this.#settle(came);
+    settled = await this.#settle(came);
     // Another site in a tab of its own is for the rider. The operator's page is still there.
-    if (look?.outside) { this.#away = { id: added.id, host: look.elsewhere[0]! }; await this.#use(from); }
-    return came();
+    if (!settled?.outside) return { document: came(), settled: came() || this.#chrome.dialog ? undefined : settled };
+    this.#away = { id: added.id, host: settled.elsewhere[0]! };
+    await this.#use(from);
+    return { document: came() };
   }
 
   /** Opens the page where the card is seen, or where it is topped up. */
@@ -450,12 +456,26 @@ export class Portal {
   async signOut(): Promise<boolean> {
     if (this.#chrome.dialog) await this.#answer(false);
     let look: Seen | undefined, button: Control | undefined;
+    const find = async (now?: Look) => {
+      look = now ?? (await this.#stand());
+      button = look.controls.find((c) => !c.off && !c.outside && LOG_OUT.test(plainWords(c.name)));
+    };
+    const url = needsAccount(this.#site, this.#goal) && this.#site[this.#goal];
     // First the tab in use.
     for (const { id } of (await this.#tabs()).filter((t) => t.place.at === "in").sort((a, b) => Number(b.id === this.#tab) - Number(a.id === this.#tab))) {
       await this.#use(id);
-      look = await this.#stand();
-      button = look.controls.find((c) => !c.off && !c.outside && LOG_OUT.test(plainWords(c.name)));
+      // The rider waits for this: a page without the button is only waited for if there is no other place to look.
+      await find(url ? await this.#ask<Look>({ op: "look" }) : undefined);
       if (button) break;
+    }
+    // Some pages behind the first one have no such button.
+    if (look && !button && !look.login && !look.outside && url) {
+      await this.#attach();
+      await this.#chrome.send("Page.navigate", { url }, this.#session);
+      this.#world = undefined;
+      this.#chrome.lastRequest = Date.now();
+      await find();
+      if (look.login) return true;
     }
     if (!look || !button) return false;
     await this.#ask({ op: "press", stamp: look.stamp, number: button.number });

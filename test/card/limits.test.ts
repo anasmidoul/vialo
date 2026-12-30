@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { until, World } from "./world.js";
 
@@ -25,6 +26,13 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     expect(await w.tool("open_card", { card: "Málaga", to: "see" })).toMatch(/more than one card fits[^]*\[malaga-metro\]/);
     expect(await w.tool("open_card", { card: "zzz", to: "see" })).toContain("no page to open for that id");
     expect(w.session).toBe(false);
+    // The whole name of one card, and only a part of the name of another town's.
+    w.options.sites["barcelona-t-mobilitat"] = w.options.sites["x-number"]!;
+    writeFileSync(w.config, JSON.stringify(w.options));
+    const page = await w.tool("open_card", { card: "mi tjove tarjeta", to: "see" });
+    expect(page).toContain("Consulta tu saldo");
+    expect(page).toMatch(/also fit [^\n]*\[manresa-bus\]/);
+    expect(page).toMatch(/"Disponible" beside a title only says/);
   });
 
   it("does not read or press a page that asks for a bank card, also on the operator's own site", async () => {
