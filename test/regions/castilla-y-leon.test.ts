@@ -105,9 +105,8 @@ describe("Castilla y León region config", () => {
     }
   });
 
-  it("a query naming the city means Salamanca; Madrid's Barrio de Salamanca does not", () => {
+  it("a query naming the city means Salamanca; an avenue of that name does not", () => {
     expect(cityInQuery(castillaYLeon, "Plaza Mayor, Salamanca")).toMatchObject({ city: "salamanca" });
-    expect(cityInQuery(castillaYLeon, "Barrio de Salamanca")).toBeNull();
     expect(cityInQuery(castillaYLeon, "Avenida de Salamanca")).toBeNull();
   });
 });
@@ -135,19 +134,19 @@ describe("places without a stop of their name", () => {
     ["Hospital Universitario de Salamanca", ["SAL_907", "SAL_908"]],
     ["Universidad de Salamanca", ["SAL_909", "SAL_910"]],
     // Without a city: the stations of several cities, never only one. The same for a number two cities use.
-    ["903", ["SAL_903", "VAL_903"]],
-    ["Estación de tren", ["AVI_901", "VAL_902"]],
+    ["903", ["SAL_903", "VLL_903"]],
+    ["Estación de tren", ["AVI_901", "VLL_902"]],
   ])("%s: asks which of the stops beside it", async (query, ids) => {
     expect(await found(query)).toEqual({ status: "ambiguous", ids });
   });
 
   it.each([
-    ["Plaza Mayor de Valladolid", "VAL_901"],
-    ["Estación de tren, Valladolid", "VAL_902"],
-    ["Universidad, Valladolid", "VAL_903"],
+    ["Plaza Mayor de Valladolid", "VLL_901"],
+    ["Estación de tren, Valladolid", "VLL_902"],
+    ["Universidad, Valladolid", "VLL_903"],
     ["Hospital de Ávila", "AVI_902"],
     ["estación de autobuses de Soria", "SOR_901"],
-    ["9004", "VAL_904"],
+    ["9004", "VLL_904"],
     ["Hospital Santísima Trinidad", "SAL_913"],
     ["Campus Miguel de Unamuno", "SAL_911"],
     ["Camino de las Aguas", "SAL_914"],
@@ -164,6 +163,10 @@ describe("places without a stop of their name", () => {
   it("another hospital or university is not taken for the known one", async () => {
     expect((await found("Universidad Inventada")).status).toBe("not-found");
     expect((await found("Hospital Inventado")).status).toBe("not-found");
+  });
+
+  it("Madrid's Barrio de Salamanca is not a place in the city of Salamanca", async () => {
+    expect(await found("Barrio de Salamanca")).toEqual({ status: "not-found", ids: [] });
   });
 });
 
@@ -241,9 +244,9 @@ describe("Castilla y León answers (fixture)", () => {
 
 describe("live data (invented payloads)", () => {
   it("Valladolid: a prediction that names the stop by sequence is live at that stop, with AUVASA's credit", async () => {
-    const r = await call("stop_board", { stop_id: "VAL_903", limit: 2 });
-    expect(r.s.departures![0]).toMatchObject({ tripId: "VAL_L91_0", dataStatus: "EN TIEMPO REAL", delaySeconds: 180 });
-    expect(r.s.departures![1]).toMatchObject({ tripId: "VAL_L91_1", liveTime: null });
+    const r = await call("stop_board", { stop_id: "VLL_903", limit: 2 });
+    expect(r.s.departures![0]).toMatchObject({ tripId: "VLL_L91_0", dataStatus: "EN TIEMPO REAL", delaySeconds: 180 });
+    expect(r.s.departures![1]).toMatchObject({ tripId: "VLL_L91_1", liveTime: null });
     expect(r.text).toContain("Fuente: AUVASA (CC BY 3.0 ES)");
     expect(r.text).toContain("Desvío inventado");
   });
@@ -258,7 +261,7 @@ describe("live data (invented payloads)", () => {
     auvasaDown = true;
     try {
       await connect();
-      const r = await call("stop_board", { stop_id: "VAL_903", limit: 2 });
+      const r = await call("stop_board", { stop_id: "VLL_903", limit: 2 });
       expect(r.s.departures).toHaveLength(2);
       for (const d of r.s.departures!) expect(d).toMatchObject({ dataStatus: "SIN DATOS EN TIEMPO REAL", liveTime: null });
     } finally {

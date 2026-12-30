@@ -216,5 +216,5 @@ own timestamp. No publisher below endorses, sponsors or takes part in this proje
     Licence: Creative Commons Attribution 3.0 Spain (CC BY 3.0 ES),
     https://creativecommons.org/licenses/by/3.0/es/
     - Credit: "Fuente: AUVASA"
-    - Changes: format conversion; ids prefixed "VAL_"; delays computed against the timetable.
+    - Changes: format conversion; ids prefixed "VLL_"; delays computed against the timetable.
     - No row or capture of these feeds is committed; the test data is synthetic (entry 8).

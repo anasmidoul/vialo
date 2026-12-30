@@ -18,7 +18,10 @@ const nap = (mirror: string): StaticFeedConfig["sources"][number] => ({
   auth: { kind: "none" },
 });
 
-/** Settings every feed of this region shares. Ids are bare numbers or place names, so each feed has its own prefix. */
+/**
+ * Settings every feed of this region shares. Ids are bare numbers or place names, so each feed has its own prefix. No other
+ * region may use it: the build refuses ids in two regions (Valladolid is VLL_, because Catalonia's timetable has VAL_).
+ */
 const FEED = {
   trimFields: true,
   includeRouteIdPattern: null,
@@ -108,10 +111,10 @@ export const castillaYLeon: RegionConfig = {
       esq: "esquina",
       sta: "santa",
     },
-    // "estacion" is not generic here: it is the name of a street (Paseo de la Estación). "barrio" is, so that Madrid's
-    // "Barrio de Salamanca" is not read as a place in the city of Salamanca.
+    // "estacion" is not generic here: it is the name of a street (Paseo de la Estación). Neither is
+    // "barrio": without it, Madrid's "Barrio de Salamanca" would answer stops of the city of Salamanca.
     genericTokens: [
-      "calle", "avenida", "plaza", "glorieta", "paseo", "carretera", "camino", "barrio",
+      "calle", "avenida", "plaza", "glorieta", "paseo", "carretera", "camino",
       "s", "n", "frente", "junto", "esquina",
       "de", "del", "la", "el", "los", "las", "y", "a", "en",
     ],
@@ -144,7 +147,7 @@ export const castillaYLeon: RegionConfig = {
       id: "valladolid-urbanos",
       description: "AUVASA GTFS, Valladolid city buses (official file, www.auvasa.es/empresa/datos-abiertos)",
       sources: [{ kind: "local-env", envVar: "TRANSIT_MCP_VALLADOLID_GTFS_PATH" }, { kind: "url", url: `${AUVASA}/GTFSFile`, auth: { kind: "none" } }],
-      idPrefix: "VAL_",
+      idPrefix: "VLL_",
     },
     {
       ...FEED,
@@ -237,16 +240,16 @@ export const castillaYLeon: RegionConfig = {
     {
       id: "auvasa",
       name: "AUVASA (Valladolid)",
-      staticIdPrefixes: ["VAL_"],
+      staticIdPrefixes: ["VLL_"],
       realtimeFeedIds: ["auvasa-trip-updates", "auvasa-alerts", "auvasa-vehicle-positions"],
       resolution: {
-        tripIdPrefix: "VAL_",
-        stopIdPrefix: "VAL_",
+        tripIdPrefix: "VLL_",
+        stopIdPrefix: "VLL_",
         stopMatchByCode: false,
         delaySemantics: "absolute-times",
         strategy:
-          "Direct id join: static trip/route/stop id = 'VAL_' + RT id. Predictions name the stop by its sequence in the trip (no stop_id) and give an arrival time, compared with the timetable.",
-        routeIdPrefix: "VAL_",
+          "Direct id join: static trip/route/stop id = 'VLL_' + RT id. Predictions name the stop by its sequence in the trip (no stop_id) and give an arrival time, compared with the timetable.",
+        routeIdPrefix: "VLL_",
         rtScope: null,
         minResolutionRate: 0.9,
       },
