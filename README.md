@@ -246,7 +246,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 - **Not all of Spain yet:** stops, journeys and live data only in Catalonia and the Community of Madrid, and no journeys between them. Only `transport_card` goes beyond them. For the rest of the country, use `feat/spain` or wait for it.
 - **Metro de Madrid has no timetable**, so Madrid journeys never use it, and say so; the real best journey may be by Metro.
-- **High-speed trains at Girona are missing.** The Catalan timetable has the AVE and Avant trains at Sants, Camp de Tarragona, Lleida and Figueres-Vilafant, but not at Girona. For Sants to Girona, Vialo offers a train of about 80 minutes when a high-speed one takes about 40, and the journey answer does not say so.
+- **High-speed trains at Girona are missing.** The Catalan timetable has the AVE and Avant trains at Sants, Camp de Tarragona, Lleida and Figueres-Vilafant, but not at Girona. For Sants to Girona, Vialo offers a train of about 80 minutes when a high-speed one takes about 40; the journey answer says that these trains are missing.
 - **Live coverage is partial** (see the tables above). Most intercity and urban bus operators outside the Barcelona area publish no open real-time data, so their answers are scheduled-only, and a disruption check on them returns `cannot-assess` or `partially-unknown`.
 - **TRAM live data is not integrated.** TMB has no trip-level real-time; its bus alerts are not used as live.
 - **Fares:** Barcelona integrated system only, 2026 prices. Also out of scope: non-integrated Renfe medium- and long-distance fares, FGC special lines (Montserrat), tourist passes, and the prices of the L9 Sud airport-station ticket (Bitllet Aeroport) and of the Aerobús, which are not in the official fare data. At the L9 Sud stations Aeroport T1/T2 the answer drops the titles not valid there (single ticket, T-Casual, T-Familiar, T-Grup) and warns that a Bitllet Aeroport is needed; Aerobús legs are reported as not integrated, never priced with integrated titles. For stops outside the priced zones the fare tables list only the T-Jove youth pass, which the server does not treat as evidence that any title is valid there.
@@ -254,7 +254,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 - **Renfe publishes every Rodalies and Cercanías notice without a usable effect**, so journeys on a line with works notices are `partially-unknown` rather than `at-risk`.
 - **Multi-operator journeys are experimental.** Walking is straight-line unless a transfer time is published.
 - **Cancellations** have been observed for Renfe only; none were seen for FGC, and AMB cancellations have not been checked.
-- **Timetables age.** Re-run `npm run ingest` regularly; answers carry the feed version so stale data is visible.
+- **Timetables age.** Re-run `npm run ingest` regularly; answers carry the feed version so stale data is visible. When a published timetable has ended, has far less service than usual or lacks a holiday, departures and journeys say so.
 
 ## Not included, by design
 
