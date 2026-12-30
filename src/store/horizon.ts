@@ -66,12 +66,13 @@ function ingestDate(store: StaticStore, region: RegionConfig): string | null {
 /**
  * Lines of `op` that ran when the store was ingested but whose timetable ends before `serviceDate`, while
  * the operator as a whole still runs (e.g. FGC's suburban lines end a year before its Montserrat line).
- * A line that had already ended before the ingest is the publisher's statement, not an expiry.
+ * A line that had already ended before the ingest is the publisher's statement, not an expiry. So is a variant
+ * that ends while the line goes on: publishers give one line several routes (by direction, holiday variants).
  */
 function expiredLines(store: StaticStore, region: RegionConfig, op: OperatorConfig, serviceDate: string): ExpiredTimetable | null {
   if (!store.routeServiceEndsForIdPrefix) return null;
   const since = ingestDate(store, region);
-  const ended = op.staticIdPrefixes
+  const ends = op.staticIdPrefixes
     .filter((p) => p !== "")
     .flatMap((p) => {
       try {
@@ -79,12 +80,15 @@ function expiredLines(store: StaticStore, region: RegionConfig, op: OperatorConf
       } catch {
         return [];
       }
-    })
-    .filter((r) => r.lastServiceDate < serviceDate && (since === null || r.lastServiceDate >= since));
+    });
+  const lastByLine = new Map<string, string>();
+  for (const r of ends) {
+    const line = r.shortName || r.routeId;
+    if (r.lastServiceDate > (lastByLine.get(line) ?? "")) lastByLine.set(line, r.lastServiceDate);
+  }
+  const ended = [...lastByLine].filter(([, last]) => last < serviceDate && (since === null || last >= since));
   if (ended.length === 0) return null;
-  const routes = [...new Set(ended.map((r) => r.shortName || r.routeId))].sort();
-  const last = ended.map((r) => r.lastServiceDate).sort().at(-1)!;
-  return { operatorId: op.id, name: op.name, lastServiceDate: last, routes };
+  return { operatorId: op.id, name: op.name, lastServiceDate: ended.map(([, last]) => last).sort().at(-1)!, routes: ended.map(([line]) => line).sort() };
 }
 
 /**

@@ -65,6 +65,8 @@ describe("static timetable horizon", () => {
         { routeId: "F_RL1", shortName: "RL1", lastServiceDate: "20261231" },
         { routeId: "F_MM", shortName: "MM", lastServiceDate: "20271231" },
         { routeId: "F_OLD", shortName: "OLD", lastServiceDate: "20261101" }, // ended before the ingest: not an expiry
+        { routeId: "F_S5a", shortName: "S5", lastServiceDate: "20261231" }, // a variant ends, the line goes on
+        { routeId: "F_S5b", shortName: "S5", lastServiceDate: "20271231" },
       ],
     };
     const s = {
