@@ -69,6 +69,14 @@ describe("places named with their city", () => {
     for (const query of ["Puerta del Manzanares", "puerta del manzanares, Madrid"]) expect(resolveStop(deps, { query }).candidates).toEqual(signed);
     expect(resolveStop(mad, { query: "Puerta del Manzanares" }).status).toBe("not-found");
   });
+
+  it("Barcelona's airport by the names riders use, with its terminal said either way", () => {
+    const asked = (query: string) => resolveStop(cat, { query }).candidates;
+    expect(asked("Aeropuerto de Barcelona").length).toBeGreaterThan(0);
+    for (const query of ["Barcelona airport", "El Prat airport"]) expect(asked(query)).toEqual(asked("Aeropuerto de Barcelona"));
+    const signed = (called: string) => catalonia.placeAliases![called];
+    expect([signed("Aeropuerto de Barcelona Terminal 1"), signed("T2 Barcelona airport")]).toEqual(["Aeroport T1", "Aeroport T2"]);
+  });
 });
 
 describe("places named with their network (networkWords)", () => {

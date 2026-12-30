@@ -11,6 +11,7 @@ import { overlayInputs } from "../../realtime/overlay.js";
 import type { RtAlert, RtSnapshot } from "../../realtime/types.js";
 import type { Place } from "../../journey/types.js";
 import { resolveStop } from "../../stops/index.js";
+import { outsideRegion, outsideText } from "../../stops/util.js";
 import { CO_LOCATED_M, type NearPoint } from "../../stops/resolve.js";
 import { expiredTimetables } from "../../store/index.js";
 import type { ToolContext } from "../context.js";
@@ -57,6 +58,7 @@ export function resolvePlace(
         `Coordinates were given for '${side}' without location_consent=true. Only use a location the user explicitly shared for this request; otherwise ask for a place name.`,
       );
     }
+    if (outsideRegion(ctx.region, lat, lon)) throw new UserFacingError("out-of-region", outsideText(ctx.coverageName ?? ctx.region.name));
     return { place: { kind: "coord", lat, lon, label: side === "from" ? "your location" : "destination" } as Place, note: null };
   }
   if (query) {

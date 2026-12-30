@@ -7,6 +7,7 @@ import { toLocal } from "../core/time.js";
 import { RequestContext } from "./context.js";
 import { boardPhrases } from "./phrases.js";
 import type { DepartureStatus, LocationRefusal, NearbyResult, NearbyStop, OperatorCoverage, StopsDeps } from "./types.js";
+import { reportsTimetableGaps, timetableGapsAt } from "../store/gaps.js";
 import { REPLAY_LABEL, checkLocation, expiredFor, isReplay, modeOf, operatorOf, sortLines, stopFamily, thinServiceNotes } from "./util.js";
 
 const NEXT_DEPARTURES = 3;
@@ -126,9 +127,11 @@ export async function nearby(
   const ended = expiredFor(region, store, opIds, today);
   const P = boardPhrases("en");
   const routesHere = new Map(stops.flatMap((s) => store.routesServingStops(s.platformIds)).map((r) => [r.routeId, r]));
+  const gaps = reportsTimetableGaps(region) ? timetableGapsAt(store, new Set(routesHere.keys()), today) : [];
   const notes = [
     ...(ended.length ? [P.expired(ended, today)] : []),
-    ...thinServiceNotes(region, store, routesHere.values(), today, ended).map((n) => (n.kind === "thin" ? P.thinService(n.lines) : P.holidayNotInTimetable(n.lines))),
+    ...gaps.map((g) => P.weekdayGap(g.lines, g.weekdays, g.lastDate)),
+    ...thinServiceNotes(region, store, routesHere.values(), today, ended, gaps).map((n) => (n.kind === "thin" ? P.thinService(n.lines) : P.holidayNotInTimetable(n.lines))),
   ];
   const noTimetableText = [...new Set(noTimetable.flatMap((n) => n.operatorIds))]
     .map((opId) => {

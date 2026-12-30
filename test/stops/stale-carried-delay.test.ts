@@ -188,3 +188,23 @@ describe("an outdated late train stays listed until timetable + last delay, with
   });
 });
 
+it("a trip that only skips this stop is running: it is not among the canceled ones", async () => {
+  // The two last departures: a board without a limit shows the first three.
+  const [skipped, canceled] = (await stopBoard(makeDeps(store), { stopId: BOARD, now: NOW })).departures.slice(-2);
+  const named = (d = skipped) => `${d!.routeShortName} ${d!.scheduledLocal}`;
+  const feed = T.FeedMessage.encode(
+    T.FeedMessage.fromObject({
+      header: { gtfsRealtimeVersion: "2.0", timestamp: NOW - 20 },
+      entity: [
+        { id: "skip", tripUpdate: { trip: { tripId: skipped!.tripId.slice(4), scheduleRelationship: 0 }, stopTimeUpdate: [{ stopId: BOARD.slice(4), scheduleRelationship: 1 }] } },
+        { id: "cancel", tripUpdate: { trip: { tripId: canceled!.tripId.slice(4), scheduleRelationship: 3 } } },
+      ],
+    }),
+  ).finish();
+  const base = fakeFetch();
+  const fetch = (async (input: string | URL | Request) => (String(input) === "https://gtfsrt.renfe.com/trip_updates.pb" ? new Response(feed, { status: 200 }) : base.fetch(input))) as typeof globalThis.fetch;
+  const say = async (language: string) => (await stopBoard(makeDeps(store, { fetch }), { stopId: BOARD, now: NOW, language })).summary;
+  expect(await say("en")).toContain(`Canceled later in the window: ${named(canceled)}. Running, but not stopping here: ${named()}.`);
+  expect(await say("es")).toContain(`Canceladas más tarde: ${named(canceled)}. Circulan, pero no paran aquí: ${named()}.`);
+  expect(await say("ca")).toContain(`Cancel·lades més tard: ${named(canceled)}. Circulen, però no paren aquí: ${named()}.`);
+});

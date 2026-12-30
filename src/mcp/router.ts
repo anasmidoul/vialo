@@ -196,10 +196,12 @@ export class RegionRouter implements ToolContext {
     if (pick.length === 1) return { ctx: pick[0]! };
     if (pick.length === 0) return { error: severalRegions(this.contexts.filter((c) => [...found.values()].some((rs) => rs.includes(c)))) };
     const names = pick.map((c) => c.region.name).join(" and ");
+    const quoted = (qs: string[]) => qs.map((q) => `'${q}'`).join(" and ");
+    const nowhere = queries.filter((q) => !found.has(q));
     return {
       error: failure(
         "region-ambiguous",
-        `Stops named ${queries.map((q) => `'${q}'`).join(" and ")} exist in ${names}; not picking a region. Ask the rider which region they mean, then call again with region (${pick.map((c) => `'${c.region.id}'`).join(" or ")}).`,
+        `${nowhere.length ? `No stop named ${quoted(nowhere)} in any region covered. ` : ""}Stops named ${quoted([...found.keys()])} exist in ${names}; not picking a region. Ask the rider which region they mean, then call again with region (${pick.map((c) => `'${c.region.id}'`).join(" or ")}).`,
       ),
     };
   }

@@ -12,7 +12,7 @@ import type { RouteRow, StaticStore } from "../../src/store/types.js";
 const DAILY = 0b1111111;
 const WORKDAYS = 0b0011111;
 const TODAY = 20261230; // a Wednesday
-interface Svc { days: number; from: number; to: number; without?: number[]; trips: number; line?: string }
+interface Svc { days: number; from: number; to: number; with?: number[]; without?: number[]; trips: number; line?: string; routeId?: string }
 
 function store(agencies: Record<string, Svc[]>, feeds: Array<Partial<StaticFeedConfig>> = [{ id: "f" }]) {
   const db = new Database(":memory:");
@@ -22,12 +22,13 @@ function store(agencies: Record<string, Svc[]>, feeds: Array<Partial<StaticFeedC
   let trip = 0;
   for (const [agency, services] of Object.entries(agencies)) {
     for (const s of services) {
-      const id = `${agency}_${s.line ?? "1"}`;
+      const id = s.routeId ?? `${agency}_${s.line ?? "1"}`;
       if (!routes.has(id)) {
         db.prepare("INSERT INTO routes (route_idx, route_id, agency_id, short_name, long_name, route_type, color, feed_id) VALUES (?, ?, ?, ?, NULL, 3, NULL, 'f')").run(routes.size, id, agency, s.line ?? "1");
         routes.set(id, { routeId: id, agencyId: agency, agencyName: agency, shortName: s.line ?? "1", longName: null, routeType: 3, color: null, feedId: "f" });
       }
       db.prepare("INSERT INTO calendar (service_idx, days, start_date, end_date) VALUES (?, ?, ?, ?)").run(service, s.days, s.from, s.to);
+      for (const d of s.with ?? []) db.prepare("INSERT INTO calendar_dates (service_idx, date, exception_type) VALUES (?, ?, 1)").run(service, d);
       for (const d of s.without ?? []) db.prepare("INSERT INTO calendar_dates (service_idx, date, exception_type) VALUES (?, ?, 2)").run(service, d);
       const cols = (db.pragma("table_info(trips)") as Array<{ name: string; type: string; notnull: number }>).filter((c) => c.notnull || ["trip_idx", "trip_id", "route_idx", "service_idx"].includes(c.name));
       const ins = db.prepare(`INSERT INTO trips (${cols.map((c) => c.name).join(", ")}) VALUES (${cols.map((c) => `@${c.name}`).join(", ")})`);
@@ -71,6 +72,23 @@ describe("days with almost no published service", () => {
     for (const d of ["20270102", "20270103", "20270104"]) expect(at(d)).toEqual([]);
   });
 
+  it("a line of Sundays and holidays that also runs on a holiday Wednesday has no hole on the other Wednesdays", () => {
+    const at = store({ op: [{ ...year, days: 0b1000000, with: [20270106, 20271208], trips: 40 }] });
+    for (const d of ["20261230", "20270102", "20270113"]) expect(at(d)).toEqual([]);
+  });
+
+  it("the one weekday an every-day operator has only on holidays is a hole in the file", () => {
+    const at = store({ metro: [{ ...year, days: DAILY ^ 0b0010000, with: [20261225, 20270101], trips: 40 }] });
+    expect(at("20270108")).toEqual([{ kind: "thin", lines: ["1"] }]);
+    expect(at("20270107")).toEqual([]);
+  });
+
+  it("two towns' lines of the same name do not hide each other's hole", () => {
+    const towns: Svc[] = [{ ...year, days: DAILY, trips: 90, routeId: "9__1__001_" }, { ...year, days: DAILY, without: [20270107], trips: 20, routeId: "9__1__002_" }];
+    expect(store({ op: towns }, [{ id: "f", reportTimetableGaps: true }])("20270107")).toEqual([]);
+    expect(store({ op: towns }, [{ id: "f", reportTimetableGaps: true, townInRouteId: "__(\\d{3})_$" }])("20270107")).toEqual([{ kind: "thin", lines: ["1"] }]);
+  });
+
   it("feeds that report gaps are looked at line by line, the others operator by operator", () => {
     const lines: Svc[] = [{ ...year, days: DAILY, trips: 90, line: "A" }, { ...year, days: DAILY, without: [20270107], trips: 20, line: "B" }];
     expect(store({ op: lines })("20270107")).toEqual([]);
@@ -78,9 +96,11 @@ describe("days with almost no published service", () => {
   });
 
   it("a public holiday the feed does not know is told on that date only", () => {
-    const at = store({ op: [{ ...year, days: DAILY, trips: 40 }] }, [{ id: "f", holidaysNotInTimetable: ["20270106"] }]);
+    const at = store({ op: [{ ...year, days: DAILY, trips: 40 }] }, [{ id: "f", holidaysNotInTimetable: { dates: ["20270106"] } }]);
     expect(at("20270106")).toEqual([{ kind: "holiday", lines: ["1"] }]);
     expect(at("20270107")).toEqual([]);
+    const some = store({ a: [{ ...year, days: DAILY, trips: 40, line: "A" }], b: [{ ...year, days: DAILY, trips: 40, line: "B" }] }, [{ id: "f", holidaysNotInTimetable: { dates: ["20270106"], agencyIds: ["b"] } }]);
+    expect(some("20270106")).toEqual([{ kind: "holiday", lines: ["B"] }]);
   });
 
   it("stores built before the table say nothing", () => {

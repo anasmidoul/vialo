@@ -800,9 +800,10 @@ export function boardSummary(
               : []),
           ]
         : [P.noLive(opts.filter?.line, opts.windowMinutes ?? 60)];
-  // Cancellations are warnings: the ones not among the lines shown are still named.
-  const canceledLater = core.rows.filter((r) => (r.status === "canceled" || r.status === "canceled-at-this-stop") && !shown.some((i) => i.row === r));
-  const tail = canceledLater.length ? [P.canceledLater(canceledLater.map((r) => `${r.routeShortName ?? r.routeId} ${r.scheduledLocal}`).join(", "))] : [];
+  // Cancellations are warnings: the ones not among the lines shown are still named, apart from trips that only skip this stop.
+  const later = (status: BoardRow["status"]) => core.rows.filter((r) => r.status === status && !shown.some((i) => i.row === r)).map((r) => `${r.routeShortName ?? r.routeId} ${r.scheduledLocal}`).join(", ");
+  const [canceledLater, skippedLater] = [later("canceled"), later("canceled-at-this-stop")];
+  const tail = [...(canceledLater ? [P.canceledLater(canceledLater)] : []), ...(skippedLater ? [P.skippedLater(skippedLater)] : [])];
   const parts: string[] = [];
   // A trip-specific alert names the listed departure(s) it applies to (route + scheduled time).
   const tripNames = (a: StopAlert) => {
@@ -925,8 +926,10 @@ export async function stopBoard(
   // record whose platforms the timetable does not link to it (CRTM Metro Ligero est_10_… vs par_10_…).
   const accessOnly = accessOnlyOperators(deps.region, deps.store, family, core.operators);
   const walkTo = core.routes.size === 0 && (accessOnly.length || (stop.locationType === 1 && family.some((s) => s.locationType === 2))) ? walkableStops(deps.store, stop) : [];
-  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, new Set(core.routes.keys()), today) : [];
-  const thin = thinServiceNotes(deps.region, deps.store, core.routes.values(), today, expired, gaps);
+  const takesLine = filter.line ? lineFilterOf(deps.store, filter.line) : () => true;
+  const noted = [...core.routes.values()].filter(takesLine);
+  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, new Set(noted.map((r) => r.routeId)), today) : [];
+  const thin = thinServiceNotes(deps.region, deps.store, noted, today, expired, gaps);
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
   const notes = [
     ...(expired.length ? [boardPhrases("en").expired(expired, today)] : []),

@@ -79,8 +79,10 @@ export interface StaticFeedConfig {
    * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
    */
   reportTimetableGaps?: boolean;
-  /** Public holidays (YYYYMMDD) this feed does not know about: answers for them say that its timetable may be another day's. */
-  holidaysNotInTimetable?: string[];
+  /** With reportTimetableGaps: where a route_id carries its town (a regular expression with one group), for feeds in which every town has a line 1. */
+  townInRouteId?: string;
+  /** Public holidays (YYYYMMDD) this feed, or only these agencies of it, does not know about: answers for them say that its timetable may be another day's. */
+  holidaysNotInTimetable?: { dates: string[]; agencyIds?: string[] };
   /**
    * A downloaded bundle is skipped (next source, else the ingest fails and the last good data stays) when any of the next
    * 14 days has fewer than this share of the trips of the busiest of them (store/source.ts). Unset: not checked. For

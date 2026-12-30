@@ -17,6 +17,16 @@ const ATM_CONDITIONS = "https://www.atm.cat/titols-tarifes/titols-i-tarifes";
  */
 const AMB_ALERTS_STALE_AFTER_S = 900;
 
+/** The airport's stops are signed "Aeroport T1", "Aeroport T2"…: the names riders use, longest first (the first match wins). */
+const airportNames = ["Aeropuerto de Barcelona-El Prat", "Aeropuerto de Barcelona", "Aeropuerto Barcelona", "Aeropuerto del Prat", "Aeropuerto El Prat", "Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"];
+const airportAliases: Record<string, string> = {
+  ...Object.fromEntries(
+    airportNames.flatMap((name) => ["1", "2"].flatMap((n) => [`T${n}`, `Terminal ${n}`].flatMap((t) => [[`${name} ${t}`, `Aeroport T${n}`], [`${t} ${name}`, `Aeroport T${n}`]]))),
+  ),
+  // Without a terminal, "Aeroport" alone would list Carcassonne's first.
+  ...Object.fromEntries(["Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"].map((name) => [name, "Aeroport de Barcelona"])),
+};
+
 export const catalonia: RegionConfig = {
   id: "catalonia",
   name: "Catalonia (ATM integrated fare system + Rodalies)",
@@ -51,6 +61,7 @@ export const catalonia: RegionConfig = {
     ],
   },
   cityNames: ["Barcelona"],
+  placeAliases: airportAliases,
   networkWords: { metro: ["TMB_P."], Renfe: ["ROD_", "REG_", "AVE_"] },
 
   staticFeeds: [
@@ -74,6 +85,9 @@ export const catalonia: RegionConfig = {
       // Figueres L2 (2026-12-18 feed): each run is published on the normal route and on a provisional diversion
       // (stops "PROVISIONAL MUNTANER 7", "PROVISIONAL SALVADOR DALI 116"), same service, start and end.
       runsPublishedPerRoute: true,
+      // These agencies keep a working day's trips on both holidays (Girona 738; 122 on a Sunday and on 25 December), read on
+      // 2026-12-30; the others in the file have a holiday's. To review when the file has their 2027 calendar.
+      holidaysNotInTimetable: { dates: ["20270101", "20270106"], agencyIds: ["GIR_TMG", "SAG_13", "GRA_7", "FYT_12", "COS_9", "CIN_5", "BGS_8", "RUB_1"] },
       filterRationale:
         "Rodalies (agency ROD_1071) trips excluded: ATM's copy is partial and its trip ids do not match Renfe real-time; replaced by the Renfe Cercanías feed.",
     },

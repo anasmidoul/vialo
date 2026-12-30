@@ -30,7 +30,8 @@ function storeOf(stops: S[]): StaticStore {
     getRoute: (id: string) => route(id),
   } as unknown as StaticStore;
 }
-const ctxOf = (store: StaticStore) => ({ get: () => ({ store, region: TEST_REGION, realtime: undefined }), region: TEST_REGION }) as unknown as AppContext;
+const region = { ...TEST_REGION, bbox: [0.1, 40.5, 3.4, 42.9] };
+const ctxOf = (store: StaticStore) => ({ get: () => ({ store, region, realtime: undefined }), region }) as unknown as AppContext;
 const ids = (r: ReturnType<typeof resolvePlaces>["to"]) => ("candidates" in r && r.candidates ? r.candidates.candidates.map((c) => c.stopId) : []);
 const HERE = { from_lat: 41.4036, from_lon: 2.1744, location_consent: true };
 

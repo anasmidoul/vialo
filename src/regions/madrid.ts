@@ -19,7 +19,7 @@ const arcgisItem = (id: string) => `https://www.arcgis.com/sharing/rest/content/
  * Read in CRTM's files on 2026-12-30: most lines keep a working day's service on these holidays (Metro Ligero 974 trips
  * on 1 January, 467 on a Sunday). To review when CRTM publishes its 2027 calendar.
  */
-const HOLIDAYS_NOT_IN_CRTM = ["20270101", "20270106"];
+const HOLIDAYS_NOT_IN_CRTM = { dates: ["20270101", "20270106"] };
 
 export const madrid: RegionConfig = {
   id: "madrid",
@@ -130,6 +130,7 @@ export const madrid: RegionConfig = {
       hasFares: false,
       // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
       reportTimetableGaps: true,
+      townInRouteId: "__(\\d{3})_$",
       holidaysNotInTimetable: HOLIDAYS_NOT_IN_CRTM,
       filterRationale: null,
       // As crtm-interurbanos: 1,008 repeated trips on 2026-12-16.

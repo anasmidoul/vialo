@@ -101,7 +101,7 @@ export interface CsaRegion extends TripFeedRegion {
   planner: PlannerConfig;
   operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason" | "labelBusRoutes"> & { realtimeFeedIds?: string[]; name?: string }>;
   /** scheduleKind: nominal times of frequency-run feeds (absent = every feed exact); the rest, for the notes on gaps. */
-  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "holidaysNotInTimetable" | "stopAccess">>;
+  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "townInRouteId" | "holidaysNotInTimetable" | "stopAccess">>;
   stopNameVocabulary?: StopNameVocabulary;
   stopNotes?: Array<{ stopIds: string[]; note: string }>;
 }
