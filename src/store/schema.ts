@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.8";
+export const SCHEMA_VERSION = "ws-a.9";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -109,6 +109,10 @@ CREATE TABLE stop_areas (area_id TEXT NOT NULL, stop_id TEXT NOT NULL, PRIMARY K
 CREATE TABLE route_service_days (
   route_idx INTEGER PRIMARY KEY, has_trips INTEGER NOT NULL, regular_days INTEGER NOT NULL, last_by_weekday TEXT, last_date INTEGER
 );
+
+-- Operators running at the ingest (store/gaps.ts recordThinService): last_date = last date with service; dates = JSON of the
+-- dates (YYYYMMDD) from the ingest on with almost none of the trips usual on that weekday.
+CREATE TABLE thin_service (key TEXT PRIMARY KEY, last_date INTEGER NOT NULL, dates TEXT NOT NULL) WITHOUT ROWID;
 
 CREATE TABLE timetable_repairs (
   trip_idx INTEGER NOT NULL, kind TEXT NOT NULL, from_stop_idx INTEGER NOT NULL, to_stop_idx INTEGER,

@@ -24,7 +24,7 @@
  *  (later departure, earlier arrival, fewer transfers), sorted by arrival, then cut to
  *  maxAlternatives.
  */
-import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig, StaticFeedConfig } from "../config/types.js";
+import type { OperatorConfig, PlannerConfig, RealtimeFeedConfig, StaticFeedConfig, StopNameVocabulary } from "../config/types.js";
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
 import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
 import { platformChangedAt } from "../realtime/overlay.js";
@@ -99,8 +99,10 @@ export interface CsaRegion extends TripFeedRegion {
   timezone: string;
   planner: PlannerConfig;
   operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[]; name?: string }>;
-  /** Only scheduleKind is read (nominal times of frequency-run feeds); absent = every feed exact. */
-  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "stopAccess">>;
+  /** scheduleKind: nominal times of frequency-run feeds (absent = every feed exact); the rest, for the notes on gaps. */
+  staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "holidaysNotInTimetable" | "stopAccess">>;
+  stopNameVocabulary?: StopNameVocabulary;
+  stopNotes?: Array<{ stopIds: string[]; note: string }>;
 }
 
 /** Endpoint stop with its walk time (access for sources, egress for targets). */

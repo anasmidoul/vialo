@@ -13,9 +13,9 @@ import { outdatedFor, predictedAt } from "../realtime/carry.js";
 import { namesNothing, operatorAlerts } from "./alerts.js";
 import { RequestContext, feedInfo } from "./context.js";
 import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
-import { boardPhrases } from "./phrases.js";
-import { reportsTimetableGaps, timetableGapsAt, type TimetableGapNote } from "../store/gaps.js";
-import { UNCONFIGURED, expiredNote, fmtDelay, isReplay, lineFilterOf, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, unconfiguredName } from "./util.js";
+import { boardPhrases, type BoardPhrases } from "./phrases.js";
+import { reportsTimetableGaps, timetableGapsAt, type ThinServiceNote, type TimetableGapNote } from "../store/gaps.js";
+import { UNCONFIGURED, expiredFor, fmtDelay, isReplay, lineFilterOf, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, thinServiceNotes, unconfiguredName } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
@@ -610,6 +610,8 @@ export type BoardLanguage = string;
 /** next: time order. live: the rider asked for the next one in real time, so the next live prediction leads. */
 export type BoardPrefer = "next" | "live";
 
+const thinText = (P: BoardPhrases, n: ThinServiceNote): string => (n.kind === "thin" ? P.thinService(n.lines) : P.holidayNotInTimetable(n.lines));
+
 export function boardSummary(
   deps: StopsDeps,
   now: number,
@@ -630,6 +632,7 @@ export function boardSummary(
     noTimetableOperators?: string[];
     walkTo?: WalkTo[];
     timetableGaps?: TimetableGapNote[];
+    thinService?: ThinServiceNote[];
   } = {},
 ): string {
   const P = boardPhrases(opts.language);
@@ -855,7 +858,10 @@ export function boardSummary(
         ? P.callExcluded(i.line) // a cut always has its `to` stop (boardRepair)
         : P.impossibleHop(i.line, r.from.name, r.from.scheduledLocal ?? "?", r.to.name, r.to.scheduledLocal ?? "?", r.km);
     });
-  const gapLines = (opts.timetableGaps ?? []).map((g) => P.weekdayGap(g.lines, g.weekdays, g.lastDate));
+  const gapLines = [
+    ...(opts.timetableGaps ?? []).map((g) => P.weekdayGap(g.lines, g.weekdays, g.lastDate)),
+    ...(opts.thinService ?? []).map((n) => thinText(P, n)),
+  ];
   const closing = [...tail, ...status, ...repairs, ...gapLines, ...parts].join(" ");
   return [
     P.header(stopName, localTime(now, deps.region.timezone).hhmm),
@@ -906,19 +912,21 @@ export async function stopBoard(
   }
   const cov = await ctx.coverages(perOperator);
   const ages = feedAges(core, cov.realtimeProvenance);
-  const expired = expiredNote(deps.region, deps.store, stopOperatorIds(deps.region, deps.store, stop), args.now);
+  const today = toLocal(args.now, tz).date;
+  const expired = expiredFor(deps.region, deps.store, stopOperatorIds(deps.region, deps.store, stop), today);
   // Operators known here only from an access-data feed (e.g. Metro at a station or at a bus interchange): say why
   // they have no departures. With no line at all, point to stops with lines a short walk away; also for a station
   // record whose platforms the timetable does not link to it (CRTM Metro Ligero est_10_… vs par_10_…).
   const accessOnly = accessOnlyOperators(deps.region, deps.store, family, core.operators);
   const walkTo = core.routes.size === 0 && (accessOnly.length || (stop.locationType === 1 && family.some((s) => s.locationType === 2))) ? walkableStops(deps.store, stop) : [];
-  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, new Set(core.routes.keys()), toLocal(args.now, tz).date) : [];
-  const shownNotes = expired ? [expired] : [];
+  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, new Set(core.routes.keys()), today) : [];
+  const thin = thinServiceNotes(deps.region, deps.store, core.routes.values(), today, expired, gaps);
   // The full reason (with dates) stays in structuredContent; the summary gets one line in the rider's language.
   const notes = [
-    ...shownNotes,
+    ...(expired.length ? [boardPhrases("en").expired(expired, today)] : []),
     ...accessOnly.map((o) => o.noRealtimeReason ?? `${o.name}: no timetable in the data.`),
     ...gaps.map((g) => boardPhrases("en").weekdayGap(g.lines, g.weekdays, g.lastDate)),
+    ...thin.map((n) => thinText(boardPhrases("en"), n)),
   ];
   return {
     status: "ok",
@@ -933,7 +941,7 @@ export async function stopBoard(
     notes,
     ...(gaps.length ? { timetableGaps: gaps } : {}),
     ...(walkTo.length ? { walkTo } : {}),
-    summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, shownNotes, unlocatedAlerts, opAlerts, {
+    summary: boardSummary(deps, args.now, stop.name, core, perOperator, ages, alerts, expired.length ? [boardPhrases(args.language).expired(expired, today)] : [], unlocatedAlerts, opAlerts, {
       // Three departures unless the caller asked for a number.
       shown: args.limit ?? 3,
       filter,
@@ -943,6 +951,7 @@ export async function stopBoard(
       ...(accessOnly.length ? { noTimetableOperators: accessOnly.map((o) => o.name) } : {}),
       ...(walkTo.length ? { walkTo } : {}),
       ...(gaps.length ? { timetableGaps: gaps } : {}),
+      ...(thin.length ? { thinService: thin } : {}),
     }),
   };
 }

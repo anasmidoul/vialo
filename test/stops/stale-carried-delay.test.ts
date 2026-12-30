@@ -124,8 +124,8 @@ describe("valid carried-forward updates are unchanged (regression)", () => {
     expect(r).toMatchObject({ status: "live-propagated", delaySeconds: 0 });
   });
 
-  it("no predicted time can be worked out (stop sequence not in the trip, delay only): carried as before", async () => {
-    const { r } = await row([{ ...STALE, seq: 0, withTime: false }, AHEAD, RECENT], "ROD_5144V28552R2");
+  it("no predicted time can be worked out (stop not in the trip, delay only): carried as before", async () => {
+    const { r } = await row([{ ...STALE, stopId: "79300", seq: 0, withTime: false }, AHEAD, RECENT], "ROD_5144V28552R2");
     expect(r).toMatchObject({ status: "live-propagated", delaySeconds: 0 });
   });
 });

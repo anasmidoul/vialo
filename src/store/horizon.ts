@@ -108,31 +108,36 @@ export function expiredTimetables(store: StaticStore, region: RegionConfig, serv
   return out;
 }
 
+type Line = { operatorId: string | null; routeShortName: string | null; routeId: string };
+
 /**
- * The expiries that concern a journey: a whole operator's always; some lines' only when a leg rides
- * one of them, or when there are no legs (no connection found, so any expired line may be the cause).
+ * The expiries that concern a journey. With `atEnds` (the lines at its origin and destination): the operators or lines
+ * found there or ridden by a leg, never those of another city. Without it: a whole operator's always; some lines' only
+ * when a leg rides one of them, or when there are no legs (no connection found, so any expired line may be the cause).
  */
-export function relevantExpired(
-  expired: ExpiredTimetable[],
-  legs: Array<{ operatorId: string | null; routeShortName: string | null; routeId: string }> | null,
-): ExpiredTimetable[] {
-  return expired.filter((e) => !e.routes || !legs?.length || legs.some((l) => l.operatorId === e.operatorId && e.routes!.includes(l.routeShortName || l.routeId)));
+export function relevantExpired(expired: ExpiredTimetable[], legs: Line[] | null, atEnds?: Line[]): ExpiredTimetable[] {
+  const among = (e: ExpiredTimetable, lines: Line[]) => lines.some((l) => l.operatorId === e.operatorId && (!e.routes || e.routes.includes(l.routeShortName || l.routeId)));
+  if (atEnds) return expired.filter((e) => among(e, atEnds) || among(e, legs ?? []));
+  return expired.filter((e) => !e.routes || !legs?.length || among(e, legs));
 }
 
 const MAX_LISTED_LINES = 20;
 
-/** "FGC (ends 20261231)", or for some lines only "FGC lines RL1, S1 (timetable ends …; other lines … continue)". */
+/** 20261231 → "2026-12-31". */
+export const isoDay = (ymd: string): string => `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+
+/** "FGC (ends 2026-12-31)", or for some lines only "FGC lines RL1, S1 (timetable ends …; other lines … continue)". */
 export function expiredLabel(e: ExpiredTimetable): string {
-  if (!e.routes) return `${e.name} (ends ${e.lastServiceDate})`;
+  if (!e.routes) return `${e.name} (ends ${isoDay(e.lastServiceDate)})`;
   const shown = e.routes.slice(0, MAX_LISTED_LINES).join(", ") + (e.routes.length > MAX_LISTED_LINES ? ` and ${e.routes.length - MAX_LISTED_LINES} more` : "");
-  return `${e.name} lines ${shown} (timetable ends ${e.lastServiceDate}; other lines of this operator continue)`;
+  return `${e.name} lines ${shown} (timetable ends ${isoDay(e.lastServiceDate)}; other lines of this operator continue)`;
 }
 
 /** One user-facing sentence for expired timetables, or null when none expired. */
 export function describeExpired(expired: ExpiredTimetable[], serviceDate: string): string | null {
   if (expired.length === 0) return null;
   const list = expired.map(expiredLabel).join(", ");
-  return `The loaded timetable does not cover ${serviceDate} for: ${list}. Missing departures or connections for these operators mean the timetable has expired, not that there is no service — re-run ingestion to load a current timetable.`;
+  return `The loaded timetable does not cover ${isoDay(serviceDate)} for: ${list}. Missing departures or connections for these operators mean the timetable has expired, not that there is no service.`;
 }
 
 /**

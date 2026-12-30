@@ -271,7 +271,7 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
       const experimental = plan.alternatives.some((x) => x.experimental)
         ? "Experimental: some alternatives combine several operators; cross-operator stitching is experimental."
         : null;
-      const priced = plan.alternatives.some((x) => x.fare.reference);
+      const priced = plan.alternatives.some((x) => (x.fare.reference?.cents ?? 0) > 0); // a walk costs 0
       const fareNote = s.fares ? (priced ? s.fares.oldPricesNote() : null) : `Fares: unknown — ${NO_FARE_DATA_REASON}.`;
       // Alerts on the legs (regions that opt in): fetched per operator on the plan, warnings only.
       let alertNotes: string[] = [];

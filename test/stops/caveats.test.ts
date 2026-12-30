@@ -23,7 +23,7 @@ const LATER = NOW + 30 * 86_400;
 describe("expired static timetable is never reported as 'no departures' alone", () => {
   it("lines_at_stop and nearby carry the note too", async () => {
     const l = linesAtStop(makeDeps(store, { now: LATER }), { stopId: "ROD_71802", now: LATER });
-    expect(l.notes[0]).toContain("Rodalies de Catalunya (Renfe) (ends 20261211)");
+    expect(l.notes[0]).toContain("Rodalies de Catalunya (Renfe) (ends 2026-12-11)");
     expect(l.summary).toContain("timetable has expired");
     const n = (await nearby(makeDeps(store, { now: LATER }), { lat: 41.387, lon: 2.17, consent: true, now: LATER })) as NearbyResult;
     expect(n.notes[0]).toContain("Rodalies de Catalunya (Renfe)");
