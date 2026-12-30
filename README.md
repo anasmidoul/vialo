@@ -254,7 +254,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 - **Renfe publishes every Rodalies and Cercanías notice without a usable effect**, so journeys on a line with works notices are `partially-unknown` rather than `at-risk`.
 - **Multi-operator journeys are experimental.** Walking is straight-line unless a transfer time is published.
 - **Cancellations** have been observed for Renfe only; none were seen for FGC, and AMB cancellations have not been checked.
-- **Timetables age.** Re-run `npm run ingest` regularly; answers carry the feed version so stale data is visible. When a published timetable has ended, has far less service than usual or lacks a holiday, departures and journeys say so.
+- **Timetables age.** Re-run `npm run ingest` regularly; answers carry the feed version so stale data is visible. When a published timetable has ended, has far less service than usual or lacks a holiday, departures and journeys usually say so.
 
 ## Not included, by design
 
