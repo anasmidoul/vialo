@@ -24,10 +24,13 @@ export const needsAccount = (site: Site, goal: Goal) => site.signIn === true || 
 const same = (url: string, signIn: boolean, ...hosts: string[]): Site => ({ see: url, topUp: url, signIn, hosts: hosts.length ? hosts : [new URL(url).host] });
 const topUp = (url: string, ...hosts: string[]): Site => ({ topUp: url, signIn: false, hosts: hosts.length ? hosts : [new URL(url).host] });
 const T_MOBILITAT: Site = { see: "https://t-mobilitat.cat/web/t-mobilitat/area-personal", signIn: true, hosts: [".t-mobilitat.cat"] };
+/** The shared platform of several coach companies: an account with the passes and a ticket for each trip. */
+const AUTOBUSING = (company: string) => same(`https://${company}-bono.autobusing.es/auth/login`, true);
 const INTERBUS: Site = { see: "https://comprasweb.interbus.es/venta/bonos-info", topUp: "https://comprasweb.interbus.es/venta/bonos", signIn: "topUp", hosts: ["comprasweb.interbus.es"] };
 
 export const SITES: Record<string, Site> = {
   "cordoba-aucorsa": { see: "https://aucorsa.es/inicia-sesion/", topUp: "https://aucorsa.es/venta-y-gestion-de-tarjetas/", signIn: "see", hosts: [".aucorsa.es"] },
+  "cordoba-san-sebastian-bono-virtual": AUTOBUSING("sansebastian"),
   "costa-del-sol-avanza": topUp("https://booking.avanzabus.com/user/recargaBonos.php"),
   "fuengirola-tarjeta-ciudadana": same("https://www.tarjetaciudadanafuengirola.com/TarjetaCiudadanaFuengirola/ciudadanos/login", true),
   "huelva-emtusa": { see: "https://recargas.emtusahuelva.es/es_ES/Autenticar", topUp: "https://recargas.emtusahuelva.es/?modo=recargas", signIn: true, hosts: [".emtusahuelva.es"] },
@@ -35,7 +38,7 @@ export const SITES: Record<string, Site> = {
   "marbella-avanza": topUp("https://marbella.avanzagrupo.com/es/tarifas-y-titulos-de-transporte/recarga-bonos"),
   "sevilla-tussam": { see: "https://tustar.tussam.es/es/user/login", topUp: "https://recargas.tussam.es/TPW/Common/index.do", signIn: "see", hosts: [".tussam.es"] },
   "fraga-urbano": topUp("https://aragon.avanzagrupo.com/es/recarga-bono-fraga"),
-  "therpasa-abono-virtual": same("https://therpasa-bono.autobusing.es/auth/login", true),
+  "therpasa-abono-virtual": AUTOBUSING("therpasa"),
   "zaragoza-lazo": topUp("https://lazo.app/recarga-lazo/"),
   "zaragoza-tarjeta-ciudadana": { see: "https://mi.tarjeta.zaragoza.es/login", signIn: true, hosts: ["mi.tarjeta.zaragoza.es"] },
   "asturias-conecta": same("https://www.ctaconecta.com/es/area-personal/", true),
@@ -53,15 +56,18 @@ export const SITES: Record<string, Site> = {
   "segovia-avanza": topUp("https://segovia.avanzagrupo.com/recarga-online"),
   "valladolid-auvasa": { see: "https://www.auvasa.es/atencion-a-la-ciudadania/saldo-de-la-tarjeta/", topUp: "https://auvasa.e-pase.es/", signIn: "topUp", hosts: ["www.auvasa.es", "auvasa.e-pase.es"] },
   "talavera-urbanos": same("https://bonos.urbanostalavera.com/bonos/es/bonos", true),
-  "toledo-unauto": topUp("https://unauto.es/", ".unauto.es"),
+  "toledo-unauto": topUp("https://unauto.es/recarga-on-line/", ".unauto.es"),
   "caceres-vectalia": same("https://caceres.vectalia.es/login/", true),
   "barcelona-t-mobilitat": T_MOBILITAT,
   "barcelona-amb-t-metropolitana": T_MOBILITAT,
   "cambrils-t-bus": topUp("https://www.cambrils.cat/ca/serveis/aparcaments-i-mobilitat-de-cambrils/serveis/transport-public-urba/es-posa-en-marxa-la-t-bus", "www.cambrils.cat", "tramits.cambrils.cat"),
+  "girona-atm": { see: "https://www.atmgirona.cat/consulta-de-caducitat/", signIn: false, hosts: ["www.atmgirona.cat"] },
   "lleida-atm": { see: "https://atmlleida.cat/consulta-de-caducitat/", signIn: false, hosts: ["atmlleida.cat"] },
   "sabadell-t-sabadell": same("https://abt.t-sabadell.es/public/ca/login/", true),
   "terres-ebre-hife-bono-virtual": same("https://www.hife.es/client/login", true),
   "alicante-tam-mobilis": same("https://www.alicantemetropolitano.es/es/mi-tam", true),
+  // The way in is its button "Zona personal".
+  "alicante-tram-fgv": { see: "https://www.tramalacant.es/es/", signIn: true, hosts: ["www.tramalacant.es"] },
   "valencia-emt": { see: "https://www.emtvalencia.es/wp/", topUp: "https://www.emtvalencia.es/wp/recarga-on-line/", signIn: false, hosts: ["www.emtvalencia.es"] },
   "valencia-metrovalencia-tuin": { see: "https://www.metrovalencia.es/es/mis-viajes/", topUp: "https://www.metrovalencia.es/es/recarga-de-titulos/", signIn: true, hosts: ["www.metrovalencia.es"] },
   "galicia-mobt": same("https://mobt.xunta.gal/app/auth/login", true),
@@ -76,7 +82,14 @@ export const SITES: Record<string, Site> = {
   "lorca-limusa": topUp("https://recargas.limusa.es/tienda/"),
   "murcia-interbus-bono-digital": INTERBUS,
   "interbus-bonos-navarra-toledo": INTERBUS,
-  "la-union-burundesa-bono-virtual": same("https://launion-bono.autobusing.es/auth/login", true),
+  "la-union-burundesa-bono-virtual": AUTOBUSING("launion"),
+  "samar-bono-virtual": AUTOBUSING("samar"),
+  "jimenez-dorado-bono-virtual": AUTOBUSING("jimenezdorado"),
+  "cevesa-bono-virtual": AUTOBUSING("cevesa"),
+  "linecar-bono-virtual": AUTOBUSING("linecar"),
+  "basebus-bono-virtual": AUTOBUSING("basebus"),
+  "movelia-bonos": same("https://www.movelia.es/es/app#/bonos-ministerio/bono-home", true),
+  "jimenez-movilidad-abonos": { topUp: "https://taquilla.jimenezmovilidad.es/", signIn: true, hosts: ["taquilla.jimenezmovilidad.es"] },
 };
 
 /**

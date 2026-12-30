@@ -121,6 +121,12 @@ export const webSteps: Steps = (_card, visible, payable) => [
     : []),
 ];
 
+/** Of the public server, which a rider can have beside "vialo mcp": the same question must not end in a link when the card can be opened. */
+const publicSteps: Steps = (card, visible, payable) => [
+  `If you also have the tool open_card (Vialo on the rider's computer), call it with "${card.id}" first. The steps below are for when it cannot.`,
+  ...webSteps(card, visible, payable),
+];
+
 const line = (label: string, text: string | undefined) => (text ? [`- ${label}: ${text}`] : []);
 
 export function describe(c: TransportCard, steps: Steps): string {
@@ -149,7 +155,7 @@ function answer(status: "found" | "choose" | "not-found", summary: string, cards
   return { content: [{ type: "text", text: summary }], structuredContent: { summary, status, cards: brief } };
 }
 
-export function registerCardTools(server: McpServer, steps = webSteps): void {
+export function registerCardTools(server: McpServer, steps = publicSteps): void {
   server.registerTool(
     "transport_card",
     {

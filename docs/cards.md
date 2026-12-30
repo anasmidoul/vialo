@@ -6,6 +6,18 @@ Two programs know about cards:
   payment. It is a command for the terminal and an MCP server (`vialo mcp`). [How it works](#vialo-on-the-riders-computer).
 - **The public server** only answers questions about cards, with the tool `transport_card`. `vialo mcp` has the same tool.
 
+### Why two, and not one server for cards and live transport
+
+| | Cards (`vialo mcp`) | Live transport (`mcp.vialoo.es`) |
+|---|---|---|
+| Where it must run | On the rider's computer: they sign in there, and no password or account page may reach a server of Vialo | On a server: its timetables are large, are rebuilt every day, and it has to answer on a phone |
+| What it can do | Press buttons, after the rider's yes | Only read public data |
+| If it breaks | Nobody's timetable stops | Nobody's card stops |
+
+One server for both would either send accounts through a server or make every rider build the timetables of a whole region. Two
+also keep the tools of each conversation few. The price is that a rider who wants both adds both. Then both have
+`transport_card`, from the same list: the public one tells the assistant to use `open_card` when it is there.
+
 ## `vialo` on the rider's computer
 
 It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it adapts (same author, MIT).
@@ -38,10 +50,22 @@ An AI passes on the rider's yes itself: approve `press_button` and `write_in_pag
 
 **Sites left out.** The operators' legal notices were read on 30 December 2026. None names programs or robots, but Metro de
 Sevilla's and Renfe's allow no other means than their own, and Buscyl, PassVigo, Sant Cugat (Moventis), ten+ móvil and Renfe's shop
-tell robots to stay out. `vialo` does not open those. Four sites could not be read at all, because they turn away automated readers
-(Salamanca, Toledo, Cáceres and Avanza's booking site): there it is not known whether the window opens. The
+tell robots to stay out. `vialo` does not open those. Three sites could not be read at all, because they turn away automated readers
+(Salamanca, Cáceres and Avanza's booking site): there it is not known whether the window opens. The
 notices of Gijón, Sabadell and Monbus could not be read either, so what they say on programs is not known. The rider answers for the
 terms of the site they use.
+
+Five more pages exist and are left out, read on the same day:
+
+- Socibus: its terms make whoever uses a robot on it answer for any damage, and allow links only to its home page.
+- The expiry query of ATM Camp de Tarragona: its rules for robots close the whole site.
+- The query of the Extremadura mobility card and the account of Tarragona's T-Avança: they work only without encryption.
+- The refunds query of Galicia's TMG: its form loads a script from an outside site that nobody explains.
+
+The online top-up of the Zaragoza Tarjeta Bus stays closed until Avanza says that it works again after the attack of December 2026.
+
+**The coach passes** (Samar, Jiménez Dorado, CEVESA, Linecar, Basebus, San Sebastián, Therpasa, La Unión) share one platform, so what is
+learnt on one account serves for all. "Top up" there means buying the next pass. Read them again in January 2027: most still sold the passes of 2026.
 
 **To add or correct a site**: `card-sites.ts` holds the first page to see the card and to top it up, the hosts that may be read, and
 whether that page needs an account. Never add a bank's host. The tests in `test/card/` drive a real Chrome on an invented operator

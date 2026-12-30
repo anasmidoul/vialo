@@ -2,7 +2,7 @@
 
 **Your public transport card, managed from your AI assistant or your terminal.** Ask how much is left, see your last trips, or say "top it up with 20 euros". Vialo opens the operator's own site in a Chrome window on your computer. You sign in, Vialo does the clicking, and you press "pay".
 
-- **Your card, all over Spain:** Vialo knows 141 cards. It can open the site of 48 of them, to see the card or to top it up. For the others it tells you how it is done.
+- **Your card, all over Spain:** Vialo knows 149 cards. It can open the site of 58 of them, to see the card or to top it up. For the others it tells you how it is done.
 - **Also, getting around:** the next train or bus, journeys and problems on the way in Catalonia and the Community of Madrid, and what a trip costs in the Barcelona area.
 
 Vialo is free and open source, with no account of its own. It says plainly what it does not know.
@@ -73,7 +73,34 @@ vialo close            # signs out, closes the window and deletes its data
 
 **Cards that only top up with NFC** (T-mobilitat, Madrid's card): Vialo can open the T-mobilitat account to see it, but you top up in the official app or in person. **Eight cards are left out** (Renfe's three passes, Metro de Sevilla, Buscyl, PassVigo, Sant Cugat and ten+ móvil), because their terms or their rules for robots keep programs like this one out; Vialo gives you the page instead.
 
-**This is new.** It was tested on an invented operator and an invented bank, and on the first public page of a few real ones. Nobody has yet signed in, or topped up a real card, with it. Check the amount and the card before you pay. How it works, and its limits: [docs/cards.md](docs/cards.md).
+### Which cards open
+
+`vialo open <id>` to see it, `vialo top-up <id>` to top it up. Madrid's card, and those of Ceuta and Melilla, have no web page for either: Madrid's is topped up with an NFC phone in its official app or in person, the other two in person.
+
+| | See it and top it up | Only see it | Only top it up |
+|---|---|---|---|
+| Andalucía | `cordoba-aucorsa`, `cordoba-san-sebastian-bono-virtual`, `fuengirola-tarjeta-ciudadana`, `huelva-emtusa`, `malaga-metro`, `sevilla-tussam` | none | `costa-del-sol-avanza`, `marbella-avanza` |
+| Aragón | `therpasa-abono-virtual` | `zaragoza-tarjeta-ciudadana` | `fraga-urbano`, `zaragoza-lazo` |
+| Asturias | `asturias-conecta`, `gijon-tarjeta-ciudadana` | none | none |
+| Canarias | `las-palmas-bonoguagua`, `tenerife-ten-mas` | none | `gran-canaria-autgc` |
+| Cantabria | `cantabria-titc` | none | none |
+| Castilla y León | `burgos-bonobur`, `salamanca-de-transportes`, `valladolid-auvasa` | none | `avila-avanza`, `segovia-avanza` |
+| Castilla-La Mancha | `talavera-urbanos` | none | `toledo-unauto` |
+| Cataluña | `sabadell-t-sabadell` | `barcelona-amb-t-metropolitana`, `barcelona-t-mobilitat`, `girona-atm`, `lleida-atm` | `cambrils-t-bus` |
+| Ceuta | none | none | none |
+| Comunidad de Madrid | none | none | none |
+| Comunitat Valenciana | `alicante-tam-mobilis`, `valencia-emt`, `valencia-metrovalencia-tuin` | `alicante-tram-fgv` | none |
+| Extremadura | `caceres-vectalia` | none | none |
+| Galicia | `galicia-mobt`, `santiago-stela` | none | none |
+| Illes Balears | `mallorca-tib` | none | none |
+| La Rioja | `larioja-metropolitano`, `logrono-bonobus` | none | none |
+| Melilla | none | none | none |
+| Navarra | `pamplona-tuc` | none | none |
+| País Vasco | `bizkaia-barik`, `gipuzkoa-mugi` | none | none |
+| Región de Murcia | `murcia-interbus-bono-digital` | none | `lorca-limusa` |
+| **Coaches between cities** | `samar-bono-virtual`, `jimenez-dorado-bono-virtual`, `cevesa-bono-virtual`, `linecar-bono-virtual`, `basebus-bono-virtual`, `movelia-bonos`, `interbus-bonos-navarra-toledo`, `la-union-burundesa-bono-virtual`, `monbus-bonos`, `terres-ebre-hife-bono-virtual` | none | `jimenez-movilidad-abonos`, `avanza-bono-madrid-segovia` |
+
+**This is new.** It was tested on an invented operator and an invented bank, and on the first public page of some fifteen real ones. Nobody has yet signed in, or topped up a real card, with it. Check the amount and the card before you pay. How it works, and its limits: [docs/cards.md](docs/cards.md).
 
 ## Where it works today
 
@@ -81,8 +108,8 @@ Cards work all over Spain; stops and journeys follow, one community at a time. T
 
 | What | Where |
 |---|---|
-| **Manage your card** (on your computer): see it, top it up | **48 cards**: 37 to see what is on them, 44 to top up |
-| **Know your card**: how it is topped up, the official page, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. Some smaller towns are still missing (for example Écija, Tomelloso and Villena); Vialo then says that it does not know the card |
+| **Manage your card** (on your computer): see it, top it up | **58 cards**: 46 to see what is on them, 52 to top up. [Which ones](#which-cards-open) |
+| **Know your card**: how it is topped up, the official page, and what to do after paying | **All of Spain**: 149 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. Some smaller towns are still missing (for example Écija, Tomelloso and Villena); Vialo then says that it does not know the card |
 | **Stops, departures, journeys, alerts and disruption checks** | **Catalonia** and the **Community of Madrid** (no Metro de Madrid times: its timetable is not published) |
 | **Live times** | Rodalies and Cercanías trains, and AMB buses in the Barcelona area. The rest, including Barcelona's metro and city buses (TMB) and FGC, by timetable; every answer says which |
 | **Prices and the cheapest pass** | The Barcelona integrated fare area |
@@ -108,7 +135,7 @@ It then works in Claude on the web, on the computer and in the phone apps. The f
 | **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Córdoba and many more) | On the operator's website, signed in or with the card number, where it offers that | On the operator's page. Then there is often a step that puts the money on the card: hold it to the reader on the bus or, for a few such as Bilbao's Barik, use a machine, a shop or an NFC phone |
 | **NFC cards** (T-mobilitat in Barcelona, Madrid's public transport card and a few others) | On the operator's website, where it has accounts | Only in the official app with an NFC phone, or in person |
 
-About half of the 141 cards are topped up only in person, and a few only in the operator's app; the answer says so.
+About half of the 149 cards are topped up only in person, and a few only in the operator's app; the answer says so.
 
 The steps come from public pages read in December 2026: the operator's own where it could be opened, otherwise the council, the press or search results. Each answer says what is not confirmed. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
 

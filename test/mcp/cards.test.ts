@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { PRODUCTION } from "../../src/card/config.js";
+import { vialo } from "../../src/card/mcp.js";
 import { AppContext } from "../../src/mcp/context.js";
 import { createServer } from "../../src/mcp/server.js";
 import { cardsById, findCards } from "../../src/mcp/tools/cards.js";
@@ -131,9 +133,9 @@ describe("the cards a rider's words may mean", () => {
     ["bus de Miranda de Ebro, País Vasco", ["alava-bat", "bizkaia-barik", "castilla-y-leon-buscyl", "gipuzkoa-mugi", "miranda-de-ebro-bus-miranda"]], // it is in Castilla y León
     // Trains and coaches between cities.
     ["bus Bilbao-Vitoria", ["alava-bat", "bizkaia-barik", "la-union-burundesa-bono-virtual"]],
-    ["bus Madrid-Salamanca", ["abono-unico", "abonos-autobuses-estatales", "avanza-bono-madrid-segovia", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "madrid-crtm", "salamanca-de-transportes"]], // no train pass
-    ["autobús interurbano Pamplona", ["interbus-bonos-navarra-toledo", "la-union-burundesa-bono-virtual", "pamplona-tuc"]],
-    ["bus ALSA Burgos", ["abonos-autobuses-estatales", "burgos-bonobur", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano"]],
+    ["bus Madrid-Salamanca", ["abono-unico", "abonos-autobuses-estatales", "avanza-bono-madrid-segovia", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "cevesa-bono-virtual", "jimenez-dorado-bono-virtual", "jimenez-movilidad-abonos", "madrid-crtm", "movelia-bonos", "salamanca-de-transportes"]], // no train pass
+    ["autobús interurbano Pamplona", ["interbus-bonos-navarra-toledo", "jimenez-movilidad-abonos", "la-union-burundesa-bono-virtual", "pamplona-tuc"]],
+    ["bus ALSA Burgos", ["abonos-autobuses-estatales", "burgos-bonobur", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "movelia-bonos"]],
     ["Avanza Segovia", ["abonos-autobuses-estatales", "avanza-bono-madrid-segovia", "castilla-y-leon-buscyl", "castilla-y-leon-metropolitano", "segovia-avanza"]],
     ["Renfe Madrid", ["abono-unico", "madrid-crtm", "renfe-bono-ave", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]],
     ["abono de tren", ["abono-unico", "renfe-bono-ave", "renfe-cercanias-renfe-tu", "renfe-regional-avant"]],
@@ -170,6 +172,8 @@ describe("the cards a rider's words may mean", () => {
     ["Barik Cantabria", "bizkaia-barik"],
     ["bono AVE Madrid-Sevilla", "renfe-bono-ave"],
     ["bus Madrid-Segovia", "avanza-bono-madrid-segovia"],
+    ["bus Madrid-Ávila", "jimenez-dorado-bono-virtual"],
+    ["bus Logroño-Madrid", "jimenez-movilidad-abonos"],
   ])("%s: the card with more of the words first", (words, id) => {
     expect(findCards(words)[0]!.id).toBe(id);
     expect(findCards(words).length).toBeGreaterThan(1);
@@ -233,6 +237,18 @@ describe("the answer", () => {
     expect(text).toMatch(/- Top up: https:\/\/recargas\.salamancadetransportes\.com\/.*, signed in\./);
     expect(text).toMatch(/- After paying: .*24 hours.*bus/);
     expect(text).toMatch(/not tried with a real card yet/);
+  });
+
+  it("a rider with Vialo also on their computer: the public server sends the assistant to open_card, and that one does not send it to itself", async () => {
+    expect((await ask("burgos-bonobur")).text).toContain('call it with "burgos-bonobur"');
+    const local = vialo(PRODUCTION), [a, b] = InMemoryTransport.createLinkedPair();
+    const there = new Client({ name: "test", version: "0" });
+    await Promise.all([local.connect(a), there.connect(b)]);
+    for (const card of ["burgos-bonobur", "alicante-tram-fgv"]) { // with and without a page that Vialo opens
+      const r = (await there.callTool({ name: "transport_card", arguments: { card } })) as { content: Array<{ text: string }> };
+      expect(r.content[0]!.text).not.toContain("If you also have the tool open_card");
+    }
+    await there.close();
   });
 
   it("with NFC: the account to read, and no page to pay on", async () => {
@@ -308,6 +324,6 @@ describe("the answer", () => {
       if (fact) expect(text).toContain(fact);
     }
     expect(text).toMatch(/say that Vialo does not know it and send them to the operator: do not guess\./);
-    expect(text.length, "short enough to read in one go").toBeLessThan(4_000);
+    expect(text.length, "short enough to read in one go").toBeLessThan(4_200);
   });
 });

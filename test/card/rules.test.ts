@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isPersonalNumber, keepsCard, maskNumbers, risk, riskyChoice, showsSavedCard } from "../../src/card/risk.js";
 import { REFUSED, SITES } from "../../src/regions/card-sites.js";
@@ -67,6 +68,14 @@ describe("the operators' sites", () => {
   });
   it("offer a top-up only for cards that have one on the web", () => {
     for (const c of CARDS) if (SITES[c.id]?.topUp) expect(["web", "paused"], c.id).toContain(c.topUp.how);
+  });
+  it("are the ones that the README names, with its numbers", () => {
+    const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+    const sites = Object.values(SITES);
+    expect(readme).toContain(`**${sites.length} cards**: ${sites.filter((s) => s.see).length} to see what is on them, ${sites.filter((s) => s.topUp).length} to top up`);
+    expect(readme).toContain(`Vialo knows ${CARDS.length} cards. It can open the site of ${sites.length} of them`);
+    const [, table = ""] = /### Which cards open\n([^]*?)\n\*\*This is new/.exec(readme) ?? [];
+    expect([...table.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]).sort()).toEqual(Object.keys(SITES).sort());
   });
   it("cover every card with a web top-up, or say why not", () => {
     const missing = CARDS.filter((c) => c.topUp.how === "web" && !SITES[c.id]?.topUp && !REFUSED.has(c.id)).map((c) => c.id);

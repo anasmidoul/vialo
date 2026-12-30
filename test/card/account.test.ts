@@ -20,7 +20,7 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     expect(await w.tool("close_card")).toContain("Closed");
     expect(posts("/fuera")).toBe(1);
     expect(w.session).toBe(false);
-    expect(w.chromes()).toEqual([]);
+    await until(() => !w.chromes().length, "Chrome and the background process to end", 5_000); // The answer comes just before the last of them ends.
     for (const secret of SECRETS) expect(w.said).not.toContain(secret);
   });
 
