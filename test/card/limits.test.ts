@@ -35,6 +35,14 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     expect(posts("/")).toBe(0);
   });
 
+  it("works on a page that is one single form with a closed sign-in box and the logos of bank cards", async () => {
+    w = await World.create();
+    const page = await w.tool("open_card", { card: "x-whole", to: "see" });
+    expect(page).not.toContain("Only the rider");
+    await w.press(page, "Consultar", true);
+    expect(w.hits.some((h) => h.startsWith("GET /saldo"))).toBe(true);
+  });
+
   it("knows that only one of the two pages needs an account", async () => {
     w = await World.create();
     expect(await w.tool("open_card", { card: "x-half", to: "see" })).toContain("sign in there");

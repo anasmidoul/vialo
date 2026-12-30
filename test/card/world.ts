@@ -52,6 +52,10 @@ export class World {
         "x-account": { see: `${origin}/login`, topUp: `${origin}/recargar`, signIn: true, hosts, http: true },
         "x-number": { see: `${origin}/publica`, topUp: `${origin}/recargar`, signIn: false, hosts, http: true },
         "x-only-see": { see: `${origin}/captcha`, signIn: false, hosts, http: true },
+        "x-terms": { topUp: `${origin}/con-condiciones`, signIn: false, hosts, http: true },
+        "x-form": { see: `${origin}/movimientos`, topUp: `${origin}/a-tarjeta`, signIn: false, hosts, http: true },
+        "x-confirm": { topUp: `${origin}/confirma`, signIn: false, hosts, http: true },
+        "x-whole": { see: `${origin}/entera`, signIn: false, hosts, http: true },
         "x-ccv": { topUp: `${origin}/ccv`, signIn: false, hosts, http: true },
         "x-tabs": { see: `${origin}/inicio`, topUp: `${origin}/resumen`, signIn: false, hosts, http: true },
         "x-asks": { see: `${origin}/pregunta`, signIn: false, hosts, http: true },
@@ -103,11 +107,16 @@ export class World {
       case "/vuelta": return "<h1>Recarga aceptada</h1><p>Pase la tarjeta por el lector del autobús para cargar el saldo.</p>";
       case "/publica": return `<h1>Consulta tu saldo</h1><form action="/saldo"><label>Número de tarjeta <input name="n" value="1234567890123456"></label><button type="submit">Consultar</button></form><form action="/x"><input name="u" value="ana@example.org"><input type="password" value="s3cret-typed"><button>Entrar</button></form>`;
       case "/tarjeta-de-credito": return `<h1>Pago</h1><p>Total 20 €</p><input autocomplete="cc-number" value="4111"><button onclick="fetch('/charged',{method:'POST'})">Continuar</button>`;
+      case "/con-condiciones": return `<h1>Recarga</h1>${once("opens-terms", 'window.open("/condiciones")')}${once("goes-to-bank", `location = "${bank}/pago"`)}`;
+      case "/condiciones": return "<h1>Condiciones</h1>";
+      case "/a-tarjeta": return `<h1>Recarga</h1><a href="/tarjeta-de-credito">Mis datos de la recarga</a>`;
+      case "/confirma": return `<h1>Recarga</h1><button onclick="if (confirm('¿Pagar 20 € con la tarjeta Visa **** 1111?')) fetch('/charged',{method:'POST'})">Recargar</button>`;
+      case "/entera": return `<form action="/saldo"><h1>Consulta</h1><label>Número <input name="n"></label><button>Consultar</button><div style="display:none"><input name="u"><input type="password"><button>Entrar</button></div></form><footer><img alt="Visa" width="9" height="9"> <img alt="Mastercard" width="9" height="9"> © 2026 Autobuses</footer>`;
       case "/ccv": return `<h1>Pago</h1><p>Total 20 €</p><input name="numero" value="4111111111111111"><input id="cardCcv" value="987"><button onclick="fetch('/charged',{method:'POST'})">Continuar</button>`;
       case "/inicio": return `<h1>Inicio</h1>${once("other-tab", `window.open("/cuenta"); setTimeout(() => window.close(), 300);`)}`;
       case "/pregunta": return `<h1>Mi tarjeta</h1><p>Saldo: 1,00 €</p><button onclick="if (confirm('¿Salir?')) fetch('/fuera',{method:'POST'}).then(()=>{location='/login'})">Cerrar sesión</button>`;
-      case "/guardada": return `<h1>Recarga</h1><p>Visa **** 1111</p><label><input type="checkbox" onclick="fetch('/saved',{method:'POST'})">Deseo almacenar mi tarjeta de crédito</label><button onclick="fetch('/charged',{method:'POST'})">Adelante</button><a href="/movimientos">Movimientos</a>`;
-      case "/suelto": return `<h1>Consulta</h1><div><label>Número <input name="n"></label><button>Consultar</button></div><div><label>Email <input value="ana@example.org"></label><div><input type="password" value="s3cret-typed"><button aria-label="ver">*</button></div><button onclick="fetch('/signed',{method:'POST'})">Entrar</button></div>`;
+      case "/guardada": return `<h1>Recarga</h1><p>Visa **** 1111</p><label><input type="checkbox" onclick="fetch('/saved',{method:'POST'})">Deseo almacenar mi tarjeta de crédito</label><button onclick="fetch('/charged',{method:'POST'})">Adelante</button><a href="/movimientos">Movimientos</a> <a href="/charged">Confirmar</a>`;
+      case "/suelto": return `<h1>Consulta</h1><div><label>Número <input name="n"></label><button>Consultar</button></div><div><label>Email <input value="ana@example.org"></label><div><input type="password" value="s3cret-typed"><button aria-label="ver">*</button><a href="/olvido">¿Ha olvidado su contraseña?</a></div><button onclick="fetch('/signed',{method:'POST'})">Entrar</button></div>`;
       case "/captcha": return `<h1>Un momento</h1><iframe src="/captcha-box" width="300" height="80"></iframe>`;
       default: return "<p>nothing</p>";
     }

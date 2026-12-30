@@ -11,10 +11,10 @@ describe("which buttons are whose", () => {
   // Words of the operators' own pages, read on 30 December 2026.
   it.each(["Pagar", "Pagar ahora", "Realizar el pago", "Pago con tarjeta", "Recargar con Bizum", "Finalizar compra", "Comprar", "Cargar", "Carregar", "CARGAR SALDO", "Pay now", "Iniciar sesión", "Acceso con contraseña",
     "Cerrar sesión", "Crear cuenta", "Dar de Baja", "Eliminar cuenta", "Recarga automática", "Guardar tarjeta bancaria", "Domiciliación", "Transferir saldo", "Cambiar mis datos",
-    "Confirmar Recàrrega", "Realitzar recàrrega", "Finalitza la compra", "Eliminar el meu compte", "Donar-me de baixa", "Pechar a conta", "Kontua ezabatu"])("leaves \"%s\" to the rider", (name) => {
+    "Confirmar Recàrrega", "Realitzar recàrrega", "Finalitza la compra", "Eliminar el meu compte", "Donar-me de baixa", "Pechar a conta", "Kontua ezabatu", "Abonar 20 €", "Solicitar la baja", "Baja de usuario", "Entrar sin contraseña"])("leaves \"%s\" to the rider", (name) => {
     expect(of(name)).toBe("never");
   });
-  it.each(["Recargar", "Continuar", "Siguiente", "Confirmar datos", "Bloquear tarjeta", "Eliminar Tarjeta", "Añadir tarjeta", "Aceptar", "Something nobody knows", ""])("asks before \"%s\"", (name) => {
+  it.each(["Recargar", "Continuar", "Siguiente", "Confirmar datos", "Bloquear tarjeta", "Eliminar Tarjeta", "Añadir tarjeta", "Aceptar", "Something nobody knows", "Recargar sin registro", "Abono 10 viajes", ""])("asks before \"%s\"", (name) => {
     expect(of(name)).toBe("yes");
   });
   it.each(["Ver saldo", "Consultar", "Movimientos", "Volver", "Rechazar cookies"])("presses \"%s\"", (name) => {
@@ -23,6 +23,7 @@ describe("which buttons are whose", () => {
   it("leaves other sites, sign-in forms and files to the rider, whatever they are called", () => {
     for (const more of [{ outside: true }, { barred: true }, { kind: "file" as const }]) expect(of("Ver saldo", more)).toBe("never");
     expect(of("Mis tarjetas", { kind: "link" })).toBe("free");
+    expect(of("Registro de viajes", { kind: "link" })).toBe("free");
     expect(of("20 €", { kind: "choice" })).toBe("free");
     expect(of("Acepto las condiciones", { kind: "choice" })).toBe("yes");
     expect(riskyChoice("Guardar para la próxima vez")).toBe(true);
@@ -31,8 +32,8 @@ describe("which buttons are whose", () => {
     for (const last of ["Comprar", "Cargar saldo"]) expect(of(last, { kind: "link" }), last).toBe("yes");
   });
   it("knows a saved bank card when it sees one", () => {
-    for (const l of ["Visa **** 1111", "•••• 4242", "Mastercard terminada en 1234", "XXXX-1234"]) expect(showsSavedCard([l]), l).toBe(true);
-    for (const l of ["Saldo: 4,50 €", "Pago con Visa o Mastercard", "30/12/2026", "Tarjeta 1234 5678 9012 3456"]) expect(showsSavedCard([l]), l).toBe(false);
+    for (const l of ["Visa **** 1111", "•••• 4242", "Mastercard terminada en 1234", "XXXX-1234", "Visa 4242", "Tarjeta de crédito terminada en 1111", "tu tarjeta que acaba en 1234", "454881xxxxxx0004", "DNI ***4567** Visa **** 1111"]) expect(showsSavedCard([l]), l).toBe(true);
+    for (const l of ["Saldo: 4,50 €", "Pago con Visa o Mastercard", "30/12/2026", "Tarjeta 1234 5678 9012 3456", "(Visa) (Mastercard) © 2026 Autobuses", "Visa y Mastercard hasta 1000 €", "DNI ***4567**", "Móvil ******1234"]) expect(showsSavedCard([l]), l).toBe(false);
   });
 });
 

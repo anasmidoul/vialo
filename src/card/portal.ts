@@ -4,7 +4,7 @@ import { type Chrome, ProtocolError } from "./chrome.js";
 import type { Options } from "./config.js";
 import { type ErrorCode, VialoError } from "./errors.js";
 import type { Control, Look, PageQuery, PageWords, Pressed } from "./look.js";
-import { isPersonalNumber, keepsCard, plainWords, risk, riskyChoice, showsSavedCard } from "./risk.js";
+import { isPersonalNumber, isRiders, keepsCard, plainWords, risk, riskyChoice, showsSavedCard } from "./risk.js";
 import { type Goal, needsAccount, type Site } from "../regions/card-sites.js";
 
 /** A page as the rider would see it. "yes" and "never": the numbers of the buttons that need a yes, and of those that are the rider's. */
@@ -60,8 +60,8 @@ export class Portal {
   #pressed = new Set<string>();
   /** The page that each of them was shown last. */
   #shown: Record<Reader, string> = { person: "", ai: "" };
-  /** The tabs of the operator that were shown already. */
-  #seen = new Set<string>();
+  /** The address at which each tab of the operator was shown last: at another one there is something new, such as the way back from the bank. */
+  #seen = new Map<string, string>();
   #goal: Goal;
   /** What the site said in a notice of the browser itself, since the last answer. */
   #notices: string[] = [];
@@ -83,14 +83,15 @@ export class Portal {
     if (!address || address === "about:blank") return { at: "moving", host: "" };
     let url: URL;
     try { url = new URL(address.replace(/^blob:/, "")); } catch { return { at: "away", host: "" }; }
+    if (/^(chrome|about|devtools):/.test(url.protocol)) return { at: "moving", host: "" }; // An empty new tab.
     const { host } = url;
     const ours = this.#site.hosts.some((h) => (h.startsWith(".") ? host === h.slice(1) || host.endsWith(h) : host === h));
     return { at: ours && (url.protocol === "https:" || this.#site.http) ? "in" : "away", host };
   }
 
-  async #tabs(): Promise<{ id: string; place: Place }[]> {
+  async #tabs(): Promise<{ id: string; url: string; place: Place }[]> {
     const { targetInfos } = await this.#chrome.send("Target.getTargets");
-    return (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: this.#placeOf(t.url) }));
+    return (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, url: t.url, place: this.#placeOf(t.url) }));
   }
 
   /** First contact with the window: only once the rider says that they are in, or for a page that is open to anybody. */
@@ -117,10 +118,11 @@ export class Portal {
   /** Between commands Vialo is not attached, unless the browser itself asks something: only who is attached can answer. */
   async release(): Promise<void> { if (!this.#chrome.dialog) await this.#detach(); }
 
-  /** The tab to go on from: the first one, or if it was closed, one that is still open. */
+  /** The tab to go on from: the first one, or if it was closed or is on another site, one of the operator. */
   async #left(): Promise<string> {
     const tabs = await this.#tabs();
-    const tab = tabs.find((t) => t.id === this.#home) ?? tabs.find((t) => t.place.at === "in") ?? tabs[0];
+    const home = tabs.find((t) => t.id === this.#home);
+    const tab = (home?.place.at === "away" ? undefined : home) ?? tabs.find((t) => t.place.at === "in") ?? home ?? tabs[0];
     if (!tab) throw new VialoError("closed");
     return tab.id;
   }
@@ -130,7 +132,7 @@ export class Portal {
     this.#away = undefined;
     if (this.#chrome.dialog) return;
     const others = (await this.#tabs()).filter((t) => t.id !== this.#tab);
-    const back = others.find((t) => t.place.at === "in" && !this.#seen.has(t.id));
+    const back = others.find((t) => t.place.at === "in" && this.#seen.get(t.id) !== t.url);
     if (back) return this.#use(back.id);
     const away = others.find((t) => t.place.at === "away");
     if (away) this.#away = { id: away.id, host: away.place.host };
@@ -265,19 +267,20 @@ export class Portal {
   async #stand(): Promise<Seen> { return (await this.#settle())!; }
 
   #risk(control: Control, lines: string[]) {
-    if (this.#chrome.dialog) return control.number === 1 ? "yes" : "free";
+    if (this.#chrome.dialog) return control.number !== 1 ? "free" : isRiders(lines.join(" ")) || showsSavedCard(lines) ? "never" : "yes";
     const level = risk(control);
-    return level === "yes" && control.kind === "button" && showsSavedCard(lines) ? "never" : level;
+    return level === "yes" && control.kind !== "choice" && showsSavedCard(lines) ? "never" : level;
   }
 
   async #view(reader: Reader, { changed = false, document = false } = {}): Promise<PageView> {
     const look = await this.#stand();
     const rider = look.outside ? "other site" : look.login ? "sign-in" : look.bank ? "bank card" : null;
+    if (rider) this.#away = undefined; // It is this tab that the rider needs in front.
     const away = this.#away?.host ?? null;
     if (look.captcha && !changed) throw new VialoError("blocked");
     if (rider || away || look.captcha) await this.show();
     this.#shown[reader] = look.stamp;
-    if (!look.outside) this.#seen.add(this.#tab!);
+    if (!look.outside) for (const t of await this.#tabs()) if (t.id === this.#tab) this.#seen.set(t.id, t.url);
     const notices = this.#notices.splice(0);
     const of = (level: string) => look.controls.filter((c) => this.#risk(c, look.lines) === level).map((c) => c.number);
     return {
@@ -339,8 +342,11 @@ export class Portal {
     for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog && !came(); ) await sleep(100);
     if (this.#chrome.dialog || came()) return came();
     await this.#settle(came);
-    const added = (await this.#tabs()).filter((t) => !tabs.has(t.id)).at(-1);
+    const now = await this.#tabs();
+    const added = now.filter((t) => !tabs.has(t.id)).at(-1);
     if (!added || this.#chrome.dialog) return came();
+    // The page that opened it can move on too, and is not what the rider waits for.
+    for (const t of now) if (t.id === this.#tab) this.#seen.set(t.id, t.url);
     const from = this.#tab;
     await this.#use(added.id);
     const look = await this.#settle(came);
@@ -355,8 +361,10 @@ export class Portal {
     if (!url) throw new VialoError("no_page");
     if (this.#chrome.dialog) await this.#answer(false);
     await this.#use((this.#home = await this.#left()));
-    // At the bank, or proving who they are: leaving that page would break off what the rider does there.
-    if ((await this.#place()).at === "away") return this.#view(reader);
+    // At the bank, proving who they are, or filling in a bank card: leaving that page would break off what the rider does there.
+    // Not on the pages that this opens itself: some ask for the secret code of the transport card, and look the same.
+    const here = (await this.#tabs()).find((t) => t.id === this.#home);
+    if (here?.place.at === "away" || (here?.place.at === "in" && ![this.#site.see, this.#site.topUp].includes(here.url) && (await this.#ask<Look>({ op: "look" }))?.bank)) return this.#view(reader);
     this.#away = undefined;
     this.#goal = goal;
     await this.#attach();
@@ -374,10 +382,15 @@ export class Portal {
   /** Presses the site's own button for it, if one is in sight. False: that is not certain, and closing Chrome deletes the sign-in from this computer all the same. */
   async signOut(): Promise<boolean> {
     if (this.#chrome.dialog) await this.#answer(false);
-    await this.#use((this.#home = await this.#left()));
-    const look = await this.#stand();
-    const button = look.controls.find((c) => !c.off && !c.outside && LOG_OUT.test(plainWords(c.name)));
-    if (!button) return false;
+    let look: Seen | undefined, button: Control | undefined;
+    // First the tab in use.
+    for (const { id } of (await this.#tabs()).filter((t) => t.place.at === "in").sort((a, b) => Number(b.id === this.#tab) - Number(a.id === this.#tab))) {
+      await this.#use(id);
+      look = await this.#stand();
+      button = look.controls.find((c) => !c.off && !c.outside && LOG_OUT.test(plainWords(c.name)));
+      if (button) break;
+    }
+    if (!look || !button) return false;
     await this.#ask({ op: "press", stamp: look.stamp, number: button.number });
     this.#chrome.lastRequest = Date.now();
     await sleep(this.#options.quietMs);

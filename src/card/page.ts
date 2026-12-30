@@ -67,10 +67,16 @@ export function page(q: PageQuery, words: PageWords): unknown {
   // Without a form it is the smallest part of the page that also holds the name and a button with words, not the eye that shows the password.
   const around = (secret: Element) => {
     let el = secret.parentElement;
-    while (el && el !== document.body && !(el.querySelector('input:not([type="password"],[type="hidden"],[type="checkbox"],[type="radio"],[type="submit"],[type="button"])') && [...el.querySelectorAll('button,a,[role="button"],input[type="submit"]')].some((b) => /\p{L}/u.test(b.textContent || (b as HTMLInputElement).value || "")))) el = el.parentElement;
+    while (el && el !== document.body && !(el.querySelector('input:not([type="password"],[type="hidden"],[type="checkbox"],[type="radio"],[type="submit"],[type="button"])') && [...el.querySelectorAll('button,a,[role="button"],input[type="submit"]')].some((b) => { const says = b.textContent || (b as HTMLInputElement).value || ""; return /\p{L}/u.test(says) && !/contrase|contrasin|password|pasahitz|clave|olvid|oblid|record|recuer|recup|regist|crear/i.test(says); }))) el = el.parentElement;
     return el === document.body ? null : el;
   };
-  const signIns = elements.filter((el) => isSecret(el)).map((el) => (el as HTMLInputElement).form ?? (seen(el) ? around(el) : null)).filter((el) => el !== null);
+  /** Out of sight together with a button of its own: a sign-in box that is not open. In a form around the whole page it would make everything the rider's. */
+  const closed = (el: Element) => {
+    let box = el;
+    while (!seen(box) && box.parentElement && !seen(box.parentElement)) box = box.parentElement;
+    return !seen(box) && box.querySelector('button,a,[role="button"],input[type="submit"]') !== null;
+  };
+  const signIns = elements.filter((el) => isSecret(el) && !closed(el)).map((el) => (el as HTMLInputElement).form ?? (seen(el) ? around(el) : null)).filter((el) => el !== null);
   const isSignIn = (el: Element) => isSecret(el) || signIns.some((part) => part === (el as HTMLInputElement).form || part.contains(el));
   if (q.op === "scroll") {
     for (const el of [document.scrollingElement, ...elements]) if (el && el.scrollHeight > el.clientHeight + 40 && (el === document.scrollingElement || /auto|scroll/.test(style(el).overflowY))) el.scrollTop = el.scrollHeight;
