@@ -80,6 +80,12 @@ export interface StaticFeedConfig {
    */
   reportTimetableGaps?: boolean;
   /**
+   * A downloaded bundle is skipped (next source, else the ingest fails and the last good data stays) when any of the next
+   * 14 days has fewer than this share of the trips of the busiest of them (store/source.ts). Unset: not checked. For
+   * feeds with full service every day of the week.
+   */
+  minDayShare?: number;
+  /**
    * "exact" (default): stop times are the timetable. "headway-band": the operator runs the service by
    * frequency and the published times are nominal; answers say so (nominalTime) and never present
    * them as exact. Read from the config when answering (not stored), so it needs no re-ingest.

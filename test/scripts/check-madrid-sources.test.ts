@@ -37,7 +37,7 @@ group("check:madrid-sources", () => {
     expect(describe(assess([], "private", [{ feedId: "crtm-urbanos", itemId: "e".repeat(32) }], NOW)).join("\n")).toContain("ACTION: crtm-urbanos");
   });
 
-  it("finds the Madrid region's ArcGIS items (CRTM buses and Metro Ligero)", () => {
-    expect(configuredItems(madrid.staticFeeds).map((c) => c.feedId)).toEqual(["crtm-interurbanos", "crtm-urbanos", "crtm-metro-ligero"]);
+  it("finds the Madrid region's ArcGIS items (CRTM buses, Metro Ligero and its copy of EMT's)", () => {
+    expect(configuredItems(madrid.staticFeeds).map((c) => c.feedId)).toEqual(["crtm-interurbanos", "crtm-urbanos", "crtm-metro-ligero", "emt"]);
   });
 });
