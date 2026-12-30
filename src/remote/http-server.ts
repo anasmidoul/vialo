@@ -7,7 +7,7 @@
  *
  * One AppContext (store, real-time caches, fare engine) is shared by every session; each session gets
  * its own McpServer from the same createServer() the stdio entry uses, so both transports expose the
- * same ten tools with the same schemas, attribution and store leasing.
+ * same tools with the same schemas, attribution and store leasing.
  *
  * Checks before a request reaches the SDK, in order: Host header (DNS rebinding protection, port-
  * agnostic like the SDK's hostHeaderValidation middleware), Origin (allowlist; requests without one,

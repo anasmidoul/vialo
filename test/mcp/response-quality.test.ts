@@ -65,7 +65,7 @@ describe("text block", () => {
 describe("tool annotations and server instructions", () => {
   it("every tool is read-only; only tools that may fetch live feeds are open-world; titles kept", async () => {
     const tools = (await client.listTools()).tools;
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(11);
     const openWorld = Object.fromEntries(tools.map((t) => [t.name, t.annotations?.openWorldHint]));
     expect(openWorld).toEqual({
       fare_quote: false,
@@ -73,6 +73,7 @@ describe("tool annotations and server instructions", () => {
       resolve_stop: false,
       lines_at_stop: false,
       coverage_report: false,
+      transport_card: false,
       stop_board: true,
       nearby: true,
       service_alerts: true,

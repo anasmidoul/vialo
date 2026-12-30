@@ -6,6 +6,7 @@ import { briefView } from "./brief.js";
 import { z } from "zod";
 import type { ToolContext } from "./context.js";
 import { RegionRouter, withNote } from "./router.js";
+import { registerCardTools } from "./tools/cards.js";
 import { registerCoverageTools } from "./tools/coverage.js";
 import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
@@ -13,7 +14,7 @@ import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
-fares, journeys, real-time disruptions and stop departures. Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full").
+fares, journeys, real-time disruptions and stop departures; and about transport cards of all Spain (transport_card: where to see and top up a card). Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full"; transport_card: the summary alone, no credits).
 How to answer:
 - Be brief, in the user's language: the answer first, no general explanation of operators or sources, no ids, no JSON, no repeated metadata. Departures: one short opening line ("Next buses at Centre Miquel Martí i Pol:"), then one line per departure as the summary gives them, line → destination · minutes · label ("L77 → Gavà Mar · 11 min · EN TIEMPO REAL"; for "when does it pass…" the clock time in place of the minutes), then at most one short sentence, only when useful (a line without live data, a stale feed, an alert, a cancellation). Give more departures only when asked or useful.
 - Departure times are as of the call (the summary's "as of HH:MM"). When the user asks again, asks for an update, or time has passed since the last answer, call stop_board again and answer from the new result; never reuse or recompute an earlier answer. An earlier answer does not update by itself.
@@ -44,13 +45,13 @@ const servedNames = (ctx: ToolContext) => (ctx.coverageName ?? ctx.region.name).
 
 /** First in the instructions when one server covers several regions: a client may cut long instructions. */
 const coverageInstructions = (router: RegionRouter): string =>
-  `This server covers only ${servedNames(router)}. The rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name.`;
+  `Transport cards (transport_card) cover all of Spain; stops, departures, journeys and fares cover only ${servedNames(router)}. For those the rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name.`;
 
 /** A place that is not resolved may be a city elsewhere whose name only streets here have: the answer says what is covered. */
 function withCoverage(ctx: ToolContext, tool: string, r: CallToolResult): CallToolResult {
   const s = (r.structuredContent ?? {}) as { status?: string; error?: { code: string } };
   const open = tool === "resolve_stop" ? s.status === "ambiguous" || s.status === "not-found" : ["place-ambiguous", "region-ambiguous"].includes(s.error?.code ?? "");
-  return open ? withNote(r, `This server covers only ${servedNames(ctx)}: if the rider means a city elsewhere, say it is not covered yet.`) : r;
+  return open ? withNote(r, `Stops and timetables here cover only ${servedNames(ctx)}: if the rider means a city elsewhere, say it is not covered yet.`) : r;
 }
 
 /** Added to the instructions when one server covers several regions (RegionRouter). */
@@ -66,6 +67,7 @@ export function regionsInstructions(router: RegionRouter): string {
 export function createServer(ctx: ToolContext): McpServer {
   const instructions = ctx instanceof RegionRouter ? `${coverageInstructions(ctx)}\n${SERVER_INSTRUCTIONS}\n${regionsInstructions(ctx)}` : SERVER_INSTRUCTIONS;
   const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions });
+  registerCardTools(server); // before leaseEveryTool: it needs no store, region or timetable credits
   leaseEveryTool(server, ctx);
   registerFareTools(server, ctx);
   registerStopTools(server, ctx);
@@ -76,11 +78,11 @@ export function createServer(ctx: ToolContext): McpServer {
 }
 
 /**
- * Run every tool handler inside ctx.runLeased(), so a store refresh (daily re-ingest) can never
- * close the static store underneath an in-flight call, whatever the tool awaits. The request's
- * cancellation signal is passed along so a cancelled call releases its lease (see runLeased for the
- * lease cap). Each answer also gets its source credits (attribution.ts). Done once here instead of
- * in each tool file.
+ * Run the handler of every tool registered after it inside ctx.runLeased(), so a store refresh
+ * (daily re-ingest) can never close the static store underneath an in-flight call, whatever the
+ * tool awaits. The request's cancellation signal is passed along so a cancelled call releases its
+ * lease (see runLeased for the lease cap). Each answer also gets its source credits
+ * (attribution.ts). Done once here instead of in each tool file.
  */
 /** Feeds of the store leased for this call; [] when none has been ingested. */
 function storeFeedIds(ctx: ToolContext): string[] {
@@ -107,7 +109,7 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
     const handler = a[a.length - 1];
     const router = ctx instanceof RegionRouter ? ctx : null;
     const config = a[1] as { inputSchema?: Record<string, unknown> } | undefined;
-    // Several regions: every tool takes an optional region (one-region servers keep their schemas unchanged).
+    // Several regions: every tool but transport_card takes an optional region (one-region servers keep their schemas unchanged).
     if (router && config?.inputSchema) {
       // operator_id (resolve_stop) was described from the default region alone: list every region's, refuse others.
       const opIds = [...new Set(router.contexts.flatMap((c) => c.region.operators.map((o) => o.id)))] as [string, ...string[]];
