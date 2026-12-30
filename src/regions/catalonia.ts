@@ -427,6 +427,12 @@ export const catalonia: RegionConfig = {
       "How many journeys a title includes and how long it is valid are NOT in GTFS-Fares v2; they are configured here from ATM's published title conditions.",
       `ATM title conditions: ${ATM_CONDITIONS} (per-title pages cited on each product).`,
     ],
+    // Approved 2026-12-15 (web.gencat.cat, "Así quedan las tarifas de transporte de la ATM"); the feed of 2026-12-30 had the old prices.
+    supersededPrices: {
+      productId: "TC1",
+      amountCents: 1300,
+      note: "These are the 2026 prices: the official fare file does not have the 2027 ones yet. From 1 January 2027 ATM's titles cost about 4.2% more on average (1-zone T-casual €13.60 instead of €13.00). Tell the rider, and to check the price before buying.",
+    },
     outOfScope: [
       "Non-integrated Renfe medium/long-distance fares",
       "FGC special lines (e.g. Montserrat rack railway)",
