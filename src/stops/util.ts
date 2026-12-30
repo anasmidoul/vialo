@@ -4,7 +4,8 @@ import { toLocal } from "../core/time.js";
 import { operatorOf as sharedOperatorOf } from "../regions/operator-of.js";
 import type { RealtimeProvenance } from "../core/types.js";
 import type { LocalizedText } from "../realtime/types.js";
-import { describeExpired, expiredTimetables } from "../store/index.js";
+import { describeExpired, expiredTimetables, type ExpiredTimetable } from "../store/index.js";
+import { thinServiceAt, type ThinServiceNote, type TimetableGapNote } from "../store/gaps.js";
 import { compileVocabulary, isGenericToken, nameTokens, normalizeName, type CompiledVocabulary } from "../store/text.js";
 import type { RouteRow, StaticStore, StopRow } from "../store/types.js";
 import type { LocationRefusal, TransitMode } from "./types.js";
@@ -112,7 +113,7 @@ export function pickText(t: LocalizedText, languages: readonly string[]): { text
  */
 export const SAME_POLE_M = 30;
 export const SAME_POLE_EXACT_M = 10;
-const publisher = (stopId: string) => stopId.split("_")[0];
+export const publisher = (stopId: string) => stopId.split("_")[0]!;
 /** Same normalized name, or a significant word in common (not generic, not a bare number). */
 function namesAgree(a: string, b: string, vocab: CompiledVocabulary): boolean {
   if (normalizeName(a, vocab) === normalizeName(b, vocab)) return true;
@@ -121,7 +122,7 @@ function namesAgree(a: string, b: string, vocab: CompiledVocabulary): boolean {
   return sig(b).some((t) => mine.has(t));
 }
 
-export function samePole(region: RegionConfig, store: StaticStore, stop: StopRow): StopRow[] {
+export function samePole(region: Pick<RegionConfig, "stopNameVocabulary">, store: StaticStore, stop: StopRow): StopRow[] {
   if (!stop.stopCode || stop.parentStation || stop.locationType !== 0) return [];
   return store.findStopsByCode(stop.stopCode).filter((s) => {
     if (s.locationType !== 0 || s.parentStation || publisher(s.stopId) === publisher(stop.stopId)) return false;
@@ -131,7 +132,7 @@ export function samePole(region: RegionConfig, store: StaticStore, stop: StopRow
 }
 
 /** The stop, its platforms, and the same pole as published by other operators (samePole). */
-export function stopFamily(region: RegionConfig, store: StaticStore, stop: StopRow): string[] {
+export function stopFamily(region: Pick<RegionConfig, "stopNameVocabulary">, store: StaticStore, stop: StopRow): string[] {
   const own = (s: StopRow) => [s.stopId, ...store.childStops(s.stopId).map((c) => c.stopId)];
   return [...own(stop), ...samePole(region, store, stop).flatMap(own)];
 }
@@ -145,6 +146,10 @@ export function fmtDelay(s: number): string {
   const a = Math.abs(s);
   return `${s > 0 ? "+" : "−"}${a < 60 ? `${a} s` : `${Math.round(a / 60)} min`}`;
 }
+
+export const outsideRegion = ({ bbox: [minLon, minLat, maxLon, maxLat] }: Pick<RegionConfig, "bbox">, lat: number, lon: number): boolean =>
+  lat < minLat || lat > maxLat || lon < minLon || lon > maxLon;
+export const outsideText = (coverageName: string): string => `The location is outside the area this server covers (${coverageName}); no stops or alerts are known there.`;
 
 /**
  * One-shot location gate. Coordinates are used for this call only: never stored, logged or echoed.
@@ -174,10 +179,7 @@ export function checkLocation(
   if (!Number.isFinite(args.lat) || !Number.isFinite(args.lon) || Math.abs(args.lat) > 90 || Math.abs(args.lon) > 180) {
     return refuse("invalid-location", "The coordinates are not a valid latitude/longitude.");
   }
-  const [minLon, minLat, maxLon, maxLat] = region.bbox;
-  if (args.lat < minLat || args.lat > maxLat || args.lon < minLon || args.lon > maxLon) {
-    return refuse("out-of-region", `The location is outside the area this server covers (${coverageName}); no stops or alerts are known there.`);
-  }
+  if (outsideRegion(region, args.lat, args.lon)) return refuse("out-of-region", outsideText(coverageName));
   return null;
 }
 
@@ -203,11 +205,29 @@ export function stopOperatorIds(region: RegionConfig, store: StaticStore, stop: 
   return ids;
 }
 
-/** Expired-timetable sentence for these operators on `now`'s local date, or null. */
+/** Expired timetables of these operators on `date` (YYYYMMDD). */
+export function expiredFor(region: RegionConfig, store: StaticStore, opIds: Iterable<string>, date: string): ExpiredTimetable[] {
+  const wanted = new Set(opIds);
+  return expiredTimetables(store, region, date).filter((e) => wanted.has(e.operatorId));
+}
+
+/** Expired-timetable sentence (English) for these operators on `now`'s local date, or null. */
 export function expiredNote(region: RegionConfig, store: StaticStore, opIds: Iterable<string>, now: number): string | null {
   const date = toLocal(now, region.timezone).date;
-  const wanted = new Set(opIds);
-  return describeExpired(expiredTimetables(store, region, date).filter((e) => wanted.has(e.operatorId)), date);
+  return describeExpired(expiredFor(region, store, opIds, date), date);
+}
+
+/** Days the published timetable cannot be taken at its word (store/gaps.ts), except for lines whose timetable ended or lapsed. */
+export function thinServiceNotes(
+  region: { operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds">>; staticFeeds?: Parameters<typeof thinServiceAt>[1] },
+  store: StaticStore,
+  routes: Iterable<RouteRow>,
+  date: string,
+  expired: ExpiredTimetable[],
+  gaps: TimetableGapNote[] = [],
+): ThinServiceNote[] {
+  const ended = (r: RouteRow) => expired.some((e) => e.operatorId === sharedOperatorOf(region, r.routeId, store)?.id && (!e.routes || e.routes.includes(r.shortName || r.routeId)));
+  return thinServiceAt(store, region.staticFeeds, [...routes].filter((r) => !ended(r)), date, new Set(gaps.flatMap((g) => g.lines)));
 }
 
 /** True when any real-time feed of this operator is served from recorded snapshots (replay mode). */

@@ -115,6 +115,18 @@ describe("Metro stations in answers (Madrid fixture)", () => {
     expect((s.candidates as Array<{ stopId: string; access?: unknown }>).find((x) => x.stopId === "REN_18101")?.access).toBeUndefined();
   });
 
+  it("lines_at_stop at a Metro station says why it lists none; the lines of a stop are counted once each", async () => {
+    const sol = await call("lines_at_stop", { stop_id: "est_90_9958" });
+    expect(sol.s.summary).toBe("No line in the timetable serves SOL. Metro de Madrid: no valid timetable and no open live data, so its departures cannot be listed (station and entrance information only).");
+    expect(sol.s.notes).toHaveLength(1);
+    const ren = (await call("lines_at_stop", { stop_id: "REN_18101" })).s as { summary: string; lines: Array<{ shortName: string }>; notes: string[] };
+    const names = [...new Set(ren.lines.map((l) => l.shortName))];
+    expect(ren.lines.length).toBeGreaterThan(names.length);
+    expect(ren.summary).toContain(`is served by ${names.length} line(s): `);
+    for (const n of names) expect(ren.summary.match(new RegExp(` ${n}(?= \\(|;|\\.)`, "g")), n).toHaveLength(1);
+    expect(ren.notes).toEqual([]);
+  });
+
   it("stop_board at a Metro station: no departures, and why, in es / en / ca; the full reason with the date is structured", async () => {
     const es = await call("stop_board", { stop_id: "est_90_9958", language: "es" });
     expect(es.text).toContain("Metro de Madrid: sin horario válido ni datos abiertos en tiempo real");

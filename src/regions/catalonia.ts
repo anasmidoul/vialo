@@ -17,6 +17,16 @@ const ATM_CONDITIONS = "https://www.atm.cat/titols-tarifes/titols-i-tarifes";
  */
 const AMB_ALERTS_STALE_AFTER_S = 900;
 
+/** The airport's stops are signed "Aeroport T1", "Aeroport T2"…: the names riders use, longest first (the first match wins). */
+const airportNames = ["Aeropuerto de Barcelona-El Prat", "Aeropuerto de Barcelona", "Aeropuerto Barcelona", "Aeropuerto del Prat", "Aeropuerto El Prat", "Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"];
+const airportAliases: Record<string, string> = {
+  ...Object.fromEntries(
+    airportNames.flatMap((name) => ["1", "2"].flatMap((n) => [`T${n}`, `Terminal ${n}`].flatMap((t) => [[`${name} ${t}`, `Aeroport T${n}`], [`${t} ${name}`, `Aeroport T${n}`]]))),
+  ),
+  // Without a terminal, "Aeroport" alone would list Carcassonne's first.
+  ...Object.fromEntries(["Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"].map((name) => [name, "Aeroport de Barcelona"])),
+};
+
 export const catalonia: RegionConfig = {
   id: "catalonia",
   name: "Catalonia (ATM integrated fare system + Rodalies)",
@@ -51,6 +61,8 @@ export const catalonia: RegionConfig = {
     ],
   },
   cityNames: ["Barcelona"],
+  placeAliases: airportAliases,
+  networkWords: { metro: ["TMB_P."], Renfe: ["ROD_", "REG_", "AVE_"] },
 
   staticFeeds: [
     {
@@ -73,6 +85,9 @@ export const catalonia: RegionConfig = {
       // Figueres L2 (2026-12-18 feed): each run is published on the normal route and on a provisional diversion
       // (stops "PROVISIONAL MUNTANER 7", "PROVISIONAL SALVADOR DALI 116"), same service, start and end.
       runsPublishedPerRoute: true,
+      // These agencies keep a working day's trips on both holidays (Girona 738; 122 on a Sunday and on 25 December), read on
+      // 2026-12-30; the others in the file have a holiday's. To review when the file has their 2027 calendar.
+      holidaysNotInTimetable: { dates: ["20270101", "20270106"], agencyIds: ["GIR_TMG", "SAG_13", "GRA_7", "FYT_12", "COS_9", "CIN_5", "BGS_8", "RUB_1"] },
       filterRationale:
         "Rodalies (agency ROD_1071) trips excluded: ATM's copy is partial and its trip ids do not match Renfe real-time; replaced by the Renfe Cercanías feed.",
     },
@@ -316,10 +331,18 @@ export const catalonia: RegionConfig = {
     },
   ],
 
+  coverageNotes: ["High-speed trains (AVE, Avant) are in the timetable at some stations only; at Girona they are missing."],
+  // Checked 2026-12-30 against Renfe's long-distance GTFS: Sants–Girona in about 40 min, where this timetable's best is 79.
+  stopNotes: [
+    { stopIds: ["ROD_79300"], note: "High-speed trains (AVE, Avant) at Girona are not in this timetable: for Barcelona or Figueres they are usually much faster than the options here, so check them with Renfe." },
+  ],
+
   operators: [
     {
       id: "renfe-rodalies",
       name: "Rodalies de Catalunya (Renfe)",
+      // Replacement buses during works are route_type 3 (R3 on 2026-12-30: 443 of its 477 trips).
+      labelBusRoutes: true,
       staticIdPrefixes: ["ROD_"],
       realtimeFeedIds: ["renfe-trip-updates", "renfe-alerts", "renfe-vehicle-positions"],
       resolution: {
@@ -427,6 +450,12 @@ export const catalonia: RegionConfig = {
       "How many journeys a title includes and how long it is valid are NOT in GTFS-Fares v2; they are configured here from ATM's published title conditions.",
       `ATM title conditions: ${ATM_CONDITIONS} (per-title pages cited on each product).`,
     ],
+    // Approved 2026-12-15 (web.gencat.cat, "Así quedan las tarifas de transporte de la ATM"); the feed of 2026-12-30 had the old prices.
+    supersededPrices: {
+      productId: "TC1",
+      amountCents: 1300,
+      note: "These are the 2026 prices: the official fare file does not have the 2027 ones yet. From 1 January 2027 ATM's titles cost about 4.2% more on average (1-zone T-casual €13.60 instead of €13.00). Check the price before buying.",
+    },
     outOfScope: [
       "Non-integrated Renfe medium/long-distance fares",
       "FGC special lines (e.g. Montserrat rack railway)",

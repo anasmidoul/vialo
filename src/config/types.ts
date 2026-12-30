@@ -79,6 +79,10 @@ export interface StaticFeedConfig {
    * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
    */
   reportTimetableGaps?: boolean;
+  /** With reportTimetableGaps: where a route_id carries its town (a regular expression with one group), for feeds in which every town has a line 1. */
+  townInRouteId?: string;
+  /** Public holidays (YYYYMMDD) this feed, or only these agencies of it, does not know about: answers for them say that its timetable may be another day's. */
+  holidaysNotInTimetable?: { dates: string[]; agencyIds?: string[] };
   /**
    * A downloaded bundle is skipped (next source, else the ingest fails and the last good data stays) when any of the next
    * 14 days has fewer than this share of the trips of the busiest of them (store/source.ts). Unset: not checked. For
@@ -258,7 +262,7 @@ export interface OperatorConfig {
   noRealtimeReason: string | null;
   /**
    * (optional) A rail operator whose timetable also has bus routes (route_type 3, e.g. Renfe's C9 replacement bus):
-   * board rows of those routes say "(bus)" after the line. Absent = rows show the line only.
+   * board rows and journey summaries say "(bus)" after the line on those routes. Absent = the line only.
    */
   labelBusRoutes?: boolean;
 }
@@ -347,6 +351,8 @@ export interface FareRegionConfig {
    * them (e.g. a private airport express). Their legs get an unknown fare with the reason.
    */
   nonIntegratedRoutes?: NonIntegratedRoute[];
+  /** Announced new prices the feed does not have yet: while `productId` still costs `amountCents` in it, every price goes with `note`. */
+  supersededPrices?: { productId: string; amountCents: number; note: string };
   /**
    * How to resolve the places where GTFS-Fares v2 is ambiguous or where the region's feed departs
    * from a strict reading. Omitted = strict spec defaults (see FARE_MATCHING_DEFAULTS in
@@ -464,6 +470,11 @@ export interface RegionConfig {
   cityNames?: string[];
   /** (optional) What riders call a place → the words its stops are signed with ("Puerta del Sol" → "Sol"), in a name search. */
   placeAliases?: Record<string, string>;
+  /**
+   * (optional) Words riders put before or after a place to say which network they mean ("metro Sol") → id prefixes of that
+   * network's stations. A name search also looks for the place without the word and lists those stations first.
+   */
+  networkWords?: Record<string, string[]>;
   staticFeeds: StaticFeedConfig[];
   realtimeFeeds: RealtimeFeedConfig[];
   operators: OperatorConfig[];
@@ -476,6 +487,8 @@ export interface RegionConfig {
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
   /** (optional) Plain-language lines coverage_report adds after the operators (e.g. a network with no valid timetable, data not in this region). */
   coverageNotes?: string[];
+  /** (optional) plan_journey adds the note to journeys that start or end at one of these stops: what the timetable lacks there. */
+  stopNotes?: Array<{ stopIds: string[]; note: string }>;
   /**
    * (optional) plan_journey lists published alerts that name a leg of an alternative while that leg runs
    * (src/journey/alerts.ts): warnings only. Absent = no alert is fetched when planning (alerts stay in

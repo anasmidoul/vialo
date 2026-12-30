@@ -98,6 +98,8 @@ export function registerFareTools(server: McpServer, ctx: ToolContext): void {
         quote.notes.push(v1);
         for (const e of quote.effectiveLegs) if (e.status === "unknown" && e.reason) e.reason = `${e.reason} ${v1}`;
       }
+      const old = quote.status === "unknown" ? null : s.fares!.oldPricesNote();
+      if (old) quote.notes.unshift(old);
       const summary = `Fare from ${from} to ${to}: ${explainFareQuote(quote)}`;
       return ok(summary, {
         quote,
@@ -173,8 +175,10 @@ export function registerFareTools(server: McpServer, ctx: ToolContext): void {
         if (v1) {
           rec.reason = `${rec.reason ?? "Fare unknown."} ${v1}`;
           rec.notes.push(v1);
-          rec.explanation = explainRecommendation(rec);
         }
+        const old = rec.status === "ok" ? s.fares!.oldPricesNote() : null;
+        if (old) rec.notes.unshift(old);
+        if (v1 || old) rec.explanation = explainRecommendation(rec);
         return ok(rec.explanation, {
           recommendation: rec,
           purchase: purchaseInfo(s.region),

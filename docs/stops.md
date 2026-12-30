@@ -46,6 +46,11 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
 - Interpolated store times: `scheduledLabel = "scheduled (estimated between timetable points)"`.
 - Stop-code operators (TMB iBus): predictions go to `liveArrivals`, kept only if the code resolves to this stop **and** the line serves it.
 - A 30-min look-back keeps delayed trains scheduled before `now`. Rows ending at this stop (arrivals only) are left out.
+- Calls where the timetable says nobody can board (GTFS `pickup_type` 1, e.g. an express that only sets down in the city) are left
+  out of boards and `nearby`, and journeys never board there nor get off where `drop_off_type` is 1; riding through is fine.
+  A trip whose values would let nobody ride at all is a feed error and stays a normal trip. When another publisher of the same
+  pole lists that bus without the limit (the Generalitat's copies), the board and `nearby` leave its copy out too; journeys still trust the
+  copy. `towards` a stop where the bus lets nobody off still finds it when riders can get off within a minute's walk of there.
 - Repeated trips (tested): a trip the timetable publishes again under another trip id, with the same stops and times for the whole
   trip, is one row (626 such copies in the ATM feed, 474 of them on Figueres L2). A live feed names one copy only, so the most live
   copy is kept, whichever it is; when that copy has already left (live time past), no copy is listed. Trips that share only the
@@ -71,6 +76,10 @@ per-status `counts`. Overall `coverage` is `live` only when every operator is li
 - **Expired timetable:** `stopBoard`, `linesAtStop` and `nearby` call `expiredTimetables`/`describeExpired` (`src/store/horizon.ts`)
   for the operators at the stop or in the area. The sentence goes into `notes` and opens the `summary`, so "no departures" is never
   the only message when the loaded timetable ends before the requested date.
+- **Nearly empty days:** the store records, for each operator that runs at the ingest, the dates with under a tenth of the trips
+  usual on that weekday (`thin_service`, `src/store/gaps.ts`; line by line in feeds with `reportTimetableGaps`). Boards, `nearby`
+  and journeys then say that the published timetable has little or no service that day and that it is not proof of no service.
+  `holidaysNotInTimetable` lists public holidays a feed is known to miss.
 - **Alerts:** only alerts from a `live` alert snapshot are called current. Alerts from a stale or clock-skewed snapshot are listed
   "for reference only — not reliable as current" (`snapshotCoverage` on each alert).
 - **Alert text in summaries:** each quoted alert reads "header — description" (the description only when it adds

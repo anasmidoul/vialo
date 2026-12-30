@@ -27,7 +27,7 @@ type Structured = Record<string, any>;
 const NOW_MS = (RENFE_TU_TS + 30) * 1000;
 const VALENCIA = { lat: 39.4699, lon: -0.3763 };
 const CAT = "Catalonia (ATM integrated fare system + Rodalies)";
-const MAD = "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías)";
+const MAD = "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías; Metro de Madrid stations only, no times)";
 
 async function connect(ctx: ToolContext): Promise<Client> {
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -38,7 +38,10 @@ async function connect(ctx: ToolContext): Promise<Client> {
 }
 const call = async (c: Client, name: string, args: Record<string, unknown> = {}) => {
   const r = await c.callTool({ name, arguments: args });
-  return { isError: !!r.isError, s: r.structuredContent as Structured, text: (r.content as Array<{ text: string }>)[0]!.text };
+  // An unresolved place names the regions served (its own test in router-names.test.ts), which differ between these servers.
+  const own = (t: string) => t.replace(/\nThis server covers only .*/, "");
+  const s = r.structuredContent as Structured;
+  return { isError: !!r.isError, s: typeof s?.summary === "string" ? { ...s, summary: own(s.summary) } : s, text: own((r.content as Array<{ text: string }>)[0]!.text) };
 };
 
 describe("cross-region names and coverage messages", () => {
@@ -128,6 +131,17 @@ describe("cross-region names and coverage messages", () => {
     expect(await call(catMad, "resolve_stop", { query: "Nowhere Xyz" })).toEqual(own);
   });
 
+  it("an unresolved place says which regions are covered, for a city elsewhere; a resolved one does not", async () => {
+    const summary = async (c: Client, name: string, args: Record<string, unknown>) => ((await c.callTool({ name, arguments: args })).structuredContent as Structured).summary as string;
+    const line = (names: string) => `\nThis server covers only ${names}: if the rider means a city elsewhere, say it is not covered yet.`;
+    const both = line("Catalonia and Comunidad de Madrid");
+    for (const query of ["Tarragona", "Santa", "Nowhere Xyz"]) expect(await summary(catMad, "resolve_stop", { query })).toContain(both);
+    expect(await summary(madOnly, "resolve_stop", { query: "Nowhere Xyz" })).toContain(line("Comunidad de Madrid"));
+    for (const [from_query, to_query] of [["Nowhere Xyz", "Nowhere Abc"], ["Santa", "Tarragona"]]) expect(await summary(catMad, "plan_journey", { from_query, to_query })).toContain(both);
+    expect(await summary(catMad, "resolve_stop", { query: "Gelida, Barcelona" })).toMatch(/^Resolved to [^\n]*$/);
+    expect(await summary(catMad, "stop_board", { stop_id: "NOPE_1" })).not.toContain("covers only");
+  });
+
   it("operator_id lists every served region's operators; an id none has is refused", async () => {
     const opDesc = async (c: Client) =>
       ((await c.listTools()).tools.find((t) => t.name === "resolve_stop")!.inputSchema.properties as Structured).operator_id.description as string;
@@ -167,12 +181,12 @@ describe("cross-region names and coverage messages", () => {
       }
     });
 
-    it("plan_journey from coordinates: the same answer as one region, naming no region", async () => {
+    it("plan_journey from coordinates: the same sentence, not 'no stop near you'", async () => {
       const args = { from_lat: VALENCIA.lat, from_lon: VALENCIA.lon, to_lat: 39.48, to_lon: -0.37, location_consent: true, date: "2026-12-11", time: "21:30" };
-      const own = await call(catOnly, "plan_journey", args);
-      expect(own.text).not.toMatch(/Catalonia|Madrid/);
-      expect(await call(catMad, "plan_journey", args)).toEqual(own);
-      expect(await call(madCat, "plan_journey", args)).toEqual(await call(madOnly, "plan_journey", args));
+      for (const [client, names] of [[catOnly, CAT], [madOnly, MAD], [catMad, `${CAT} and ${MAD}`]] as const) {
+        const r = await call(client, "plan_journey", args);
+        expect(r.s.error).toMatchObject({ code: "out-of-region", message: outside(names) });
+      }
     });
   });
 
@@ -217,6 +231,9 @@ describe("cross-region names and coverage messages", () => {
       expect(both.isError).toBe(true);
       expect(both.s.error.code).toBe("region-ambiguous");
       expect(both.text).toMatch(/'catalonia' or 'madrid'/);
+      // A name found nowhere is said to be, and not to exist in both.
+      const half = await call(catMad, "plan_journey", journey("Nowhere Xyz", "Santa"));
+      expect(half.s.error.message).toMatch(/^No stop named 'Nowhere Xyz' in any region covered\. Stops named 'Santa' exist in /);
       // Narrowed by region: that region's own answer.
       await same("plan_journey", { ...journey("Santa", "Tarragona"), region: "madrid" }, ["catalonia", "madrid"], "madrid");
       await same("plan_journey", journey("Nowhere Xyz", "Nowhere Abc"), ["madrid", "catalonia"], "madrid");

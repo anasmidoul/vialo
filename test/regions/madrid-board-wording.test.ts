@@ -55,8 +55,34 @@ describe("Madrid board wording", () => {
     expect((await call("stop_board", { stop_id: "est_10_993", language: "en" })).text).toContain("No timetabled line is listed under this id itself");
   });
 
-  it("only Madrid's Renfe operator labels bus routes; Catalonia's Rodalies does not", () => {
-    expect(madrid.operators.filter((o) => o.labelBusRoutes).map((o) => o.id)).toEqual(["renfe-cercanias-madrid"]);
-    expect(catalonia.operators.some((o) => o.labelBusRoutes)).toBe(false);
+  it("only the Renfe operators label bus routes", () => {
+    expect([madrid, catalonia].flatMap((r) => r.operators.filter((o) => o.labelBusRoutes).map((o) => o.id))).toEqual(["renfe-cercanias-madrid", "renfe-rodalies"]);
+  });
+
+  it("a journey on such a bus says so in its summary and on the leg; a train leg has no mark", async () => {
+    const legs = (r: { s: Record<string, unknown> }) => (r.s.plan as { alternatives: Array<{ itinerary: { legs: Array<{ routeShortName?: string; busRoute?: true }> } }> }).alternatives[0]!.itinerary.legs;
+    const bus = await call("plan_journey", { from_stop_id: "REN_12006", to_stop_id: "REN_12023", date: "2026-12-11", time: "09:20" });
+    expect(bus.text).toMatch(/^Recommended: 09:35 → 10:16 \(41 min\), C9 \(bus\), 0 transfers/);
+    expect(legs(bus)[0]).toMatchObject({ routeShortName: "C9", busRoute: true });
+    const train = await call("plan_journey", { from_query: "Aravaca", to_query: "Majadahonda", date: "2026-12-11", time: "09:20" });
+    expect(legs(train).some((l) => l.busRoute)).toBe(false);
+    expect(train.text).not.toContain("(bus)");
+  });
+
+  it("a line asked for where Metro has no timetable is not said to be missing: it cannot be shown", async () => {
+    const at = async (language: string) => (await call("stop_board", { stop_id: "est_90_991", line: "L99", language })).text;
+    expect(await at("es")).toMatch(/La línea L99 no está en el horario disponible aquí \(líneas en él: .+\); si es de Metro de Madrid, no se puede mostrar\./);
+    expect(await at("en")).toContain("if it is a line of Metro de Madrid, it cannot be shown");
+    expect(await at("ca")).toContain("si és de Metro de Madrid, no es pot mostrar");
+    expect(await at("es")).not.toContain("no para aquí");
+    expect((await call("stop_board", { stop_id: "REN_12006", line: "L99", language: "es" })).text).toContain("La línea L99 no para aquí");
+  });
+
+  it("alerts are quoted without the line hashtags they start with", async () => {
+    const { s, text } = await call("stop_board", { stop_id: "REN_12006", language: "es" });
+    const tagged = (s.alerts as Array<{ header: string | null; description: string | null }>).filter((a) => /^\s*#/.test(a.header ?? a.description ?? ""));
+    expect(tagged.length).toBeGreaterThan(0);
+    expect(text).toMatch(/"(Por|Debido) /);
+    expect(text).not.toContain('"#');
   });
 });

@@ -5,7 +5,7 @@ import { creditsShown, feedsShown, withAttribution } from "./attribution.js";
 import { briefView } from "./brief.js";
 import { z } from "zod";
 import type { ToolContext } from "./context.js";
-import { RegionRouter } from "./router.js";
+import { RegionRouter, withNote } from "./router.js";
 import { registerCoverageTools } from "./tools/coverage.js";
 import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
@@ -39,18 +39,32 @@ export const PACKAGE_VERSION: string = (() => {
   return "0.0.0-unknown";
 })();
 
+/** "Region A and Region B": the served regions' names without what each includes. */
+const servedNames = (ctx: ToolContext) => (ctx.coverageName ?? ctx.region.name).replace(/ \([^)]*\)/g, "");
+
+/** First in the instructions when one server covers several regions: a client may cut long instructions. */
+const coverageInstructions = (router: RegionRouter): string =>
+  `This server covers only ${servedNames(router)}. The rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name.`;
+
+/** A place that is not resolved may be a city elsewhere whose name only streets here have: the answer says what is covered. */
+function withCoverage(ctx: ToolContext, tool: string, r: CallToolResult): CallToolResult {
+  const s = (r.structuredContent ?? {}) as { status?: string; error?: { code: string } };
+  const open = tool === "resolve_stop" ? s.status === "ambiguous" || s.status === "not-found" : ["place-ambiguous", "region-ambiguous"].includes(s.error?.code ?? "");
+  return open ? withNote(r, `This server covers only ${servedNames(ctx)}: if the rider means a city elsewhere, say it is not covered yet.`) : r;
+}
+
 /** Added to the instructions when one server covers several regions (RegionRouter). */
 export function regionsInstructions(router: RegionRouter): string {
   const names = router.contexts.map((c) => `${c.region.name} (${c.region.id})`).join(", ");
   return (
     `- Regions: this server covers ${names}. Work out which one the rider means from what they say (a city, town, operator, line or fare title) or from earlier in the conversation, and pass region with a place name or a fare question; do not ask when that tells you. ` +
     "A stop id or a location selects its region by itself. Give a stop's own name in query, not the city (\"Sol\" with region, not \"Sol, Madrid\"). When nothing tells you, leave region out: resolve_stop searches every region, a journey goes where its place names are, and when several regions match the answer asks: ask the rider then. " +
-    "The rest of Spain is not covered yet: for a place elsewhere say so, and never answer with a stop or street here that only shares its name. Journeys between regions are not available yet: say so instead of combining answers."
+    "Journeys between regions are not available yet: say so instead of combining answers."
   );
 }
 
 export function createServer(ctx: ToolContext): McpServer {
-  const instructions = ctx instanceof RegionRouter ? `${SERVER_INSTRUCTIONS}\n${regionsInstructions(ctx)}` : SERVER_INSTRUCTIONS;
+  const instructions = ctx instanceof RegionRouter ? `${coverageInstructions(ctx)}\n${SERVER_INSTRUCTIONS}\n${regionsInstructions(ctx)}` : SERVER_INSTRUCTIONS;
   const server = new McpServer({ name: "transit-mcp", version: PACKAGE_VERSION }, { instructions });
   leaseEveryTool(server, ctx);
   registerFareTools(server, ctx);
@@ -107,7 +121,7 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
       };
     }
     if (typeof handler === "function") {
-      a[a.length - 1] = (...args: unknown[]) => {
+      a[a.length - 1] = async (...args: unknown[]) => {
         // The SDK passes RequestHandlerExtra (with the request's AbortSignal) as the last argument.
         const extra = args[args.length - 1] as { signal?: unknown } | undefined;
         const signal = extra && extra.signal instanceof AbortSignal ? extra.signal : undefined;
@@ -116,7 +130,7 @@ function leaseEveryTool(server: McpServer, ctx: ToolContext): void {
             const result = (await (handler as (...x: unknown[]) => unknown)(...args)) as CallToolResult;
             return withAttribution(ctx.region, result, storeFeedIds(ctx), briefView(String(a[0]), args[0], (s) => textCredits(ctx, s)));
           }, { signal });
-        return router ? router.dispatch(String(a[0]), args[0], call) : call();
+        return withCoverage(ctx, String(a[0]), await (router ? router.dispatch(String(a[0]), args[0], call) : call()));
       };
     }
     return register(...a);

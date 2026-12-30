@@ -23,7 +23,7 @@ const LATER = NOW + 30 * 86_400;
 describe("expired static timetable is never reported as 'no departures' alone", () => {
   it("lines_at_stop and nearby carry the note too", async () => {
     const l = linesAtStop(makeDeps(store, { now: LATER }), { stopId: "ROD_71802", now: LATER });
-    expect(l.notes[0]).toContain("Rodalies de Catalunya (Renfe) (ends 20261211)");
+    expect(l.notes[0]).toContain("Rodalies de Catalunya (Renfe) (ends 2026-12-11)");
     expect(l.summary).toContain("timetable has expired");
     const n = (await nearby(makeDeps(store, { now: LATER }), { lat: 41.387, lon: 2.17, consent: true, now: LATER })) as NearbyResult;
     expect(n.notes[0]).toContain("Rodalies de Catalunya (Renfe)");
@@ -120,7 +120,7 @@ describe("alert descriptions reach stop_board and service_alerts text", () => {
     expect(d.length).toBe(314);
     expect(d.endsWith(tail)).toBe(true);
     expect(b.summary).not.toContain(tail);
-    expect(b.summary).toMatch(/"Por las obras de Adif[^"]{80,140}…" \(shortened; full text available\)/);
+    expect(b.summary).toMatch(/"Por las obras de Adif[^"]{140,200}…" \(shortened; full text available\)/);
     const es = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, language: "es" });
     expect(es.summary).toContain("…\" (resumido; texto completo disponible)");
     expect(es.alerts).toEqual(b.alerts);

@@ -187,14 +187,13 @@ export class EntityResolver {
 
 /**
  * Match a stop-time update to the trip's static stop_times: by stop_sequence when published (and
- * consistent with the stop id), otherwise by stop id only when that stop occurs exactly once.
+ * consistent with the stop id), otherwise by stop id only when that stop occurs exactly once (a feed may number the
+ * stops differently from the timetable: AMB calls the first stop 1, so two updates of a trip carry the same number).
  */
 export function matchStopTime(stopTimes: StopTimeRow[], stopId: string | null, stopSequence: number | null): StopTimeRow | null {
   if (stopSequence !== null) {
     const st = stopTimes.find((s) => s.stopSequence === stopSequence);
-    if (!st) return null;
-    if (stopId !== null && st.stopId !== stopId) return null;
-    return st;
+    if (st && (stopId === null || st.stopId === stopId)) return st;
   }
   if (stopId === null) return null;
   const hits = stopTimes.filter((s) => s.stopId === stopId);

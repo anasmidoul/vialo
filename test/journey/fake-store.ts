@@ -7,6 +7,7 @@ import type { RealtimeOverlay, TripRealtimeState } from "../../src/core/overlay.
 import { addDays } from "../../src/core/time.js";
 import { formatCents, type FareEngine } from "../../src/fares/index.js";
 import type { CsaRegion } from "../../src/journey/csa.js";
+import { NO_ALIGHTING, NO_BOARDING } from "../../src/store/types.js";
 import type {
   ConnectionBatch,
   Footpath,
@@ -55,6 +56,8 @@ interface TripDef {
   calls: Array<[string, string, string?]>;
   /** Stop sequences whose times are interpolated (GTFS stop_times without published times). */
   interpolated: number[];
+  /** NO_BOARDING / NO_ALIGHTING by stop sequence. */
+  limits: Record<number, number>;
 }
 
 export class FakeNetwork {
@@ -83,7 +86,7 @@ export class FakeNetwork {
     routeId: string,
     calls: TripDef["calls"],
     serviceDate = DATE,
-    opts: { agencyId?: string; interpolated?: number[] } = {},
+    opts: { agencyId?: string; interpolated?: number[]; limits?: Record<number, number> } = {},
   ): this {
     if (!this.routes.some((r) => r.routeId === routeId)) {
       this.routes.push({
@@ -97,7 +100,7 @@ export class FakeNetwork {
         feedId: "synthetic",
       });
     }
-    this.trips.push({ tripId, routeId, serviceDate, headsign: `to ${calls[calls.length - 1]![0]}`, calls, interpolated: opts.interpolated ?? [] });
+    this.trips.push({ tripId, routeId, serviceDate, headsign: `to ${calls[calls.length - 1]![0]}`, calls, interpolated: opts.interpolated ?? [], limits: opts.limits ?? {} });
     return this;
   }
 
@@ -198,7 +201,7 @@ export class FakeStore implements StaticStore {
   }
   connectionsInWindow(date: string, fromSeconds: number, toSeconds: number): ConnectionBatch {
     this.windowCalls.push({ date, from: fromSeconds, to: toSeconds });
-    const rows: Array<[number, number, number, number, number, number]> = [];
+    const rows: Array<[number, number, number, number, number, number, number]> = [];
     const serviceDateOfTrip = new Map<number, string>();
     this.net.trips.forEach((t, ti) => {
       let offset: number;
@@ -211,7 +214,7 @@ export class FakeStore implements StaticStore {
         const b = st[i + 1]!;
         const dep = a.departureSeconds + offset;
         if (dep < fromSeconds || dep > toSeconds) continue;
-        rows.push([this.stopIdx.get(a.stopId)!, this.stopIdx.get(b.stopId)!, dep, b.arrivalSeconds + offset, ti, a.stopSequence]);
+        rows.push([this.stopIdx.get(a.stopId)!, this.stopIdx.get(b.stopId)!, dep, b.arrivalSeconds + offset, ti, a.stopSequence, ((t.limits[a.stopSequence] ?? 0) & NO_BOARDING) | ((t.limits[b.stopSequence] ?? 0) & NO_ALIGHTING)]);
         serviceDateOfTrip.set(ti, t.serviceDate);
       }
     });
@@ -225,6 +228,7 @@ export class FakeStore implements StaticStore {
       arrTime: col(3),
       trip: col(4),
       depSeq: col(5),
+      limits: Uint8Array.from(rows.map((r) => r[6])),
       serviceDateOfTrip,
     };
   }

@@ -65,6 +65,8 @@ describe("static timetable horizon", () => {
         { routeId: "F_RL1", shortName: "RL1", lastServiceDate: "20261231" },
         { routeId: "F_MM", shortName: "MM", lastServiceDate: "20271231" },
         { routeId: "F_OLD", shortName: "OLD", lastServiceDate: "20261101" }, // ended before the ingest: not an expiry
+        { routeId: "F_S5a", shortName: "S5", lastServiceDate: "20261231" }, // a variant ends, the line goes on
+        { routeId: "F_S5b", shortName: "S5", lastServiceDate: "20271231" },
       ],
     };
     const s = {
@@ -78,7 +80,7 @@ describe("static timetable horizon", () => {
     const exp = expiredTimetables(s, region, "20270104");
     expect(exp).toEqual([{ operatorId: "f", name: "F", lastServiceDate: "20261231", routes: ["RL1", "S1"] }]);
     const text = describeExpired(exp, "20270104")!;
-    expect(text).toContain("F lines RL1, S1 (timetable ends 20261231; other lines of this operator continue)");
+    expect(text).toContain("F lines RL1, S1 (timetable ends 2026-12-31; other lines of this operator continue)");
     expect(text).toMatch(/expired, not that there is no service/);
     expect(text).not.toContain("MM");
     // Past the operator's own horizon the whole operator is reported, not a line list.
@@ -100,5 +102,11 @@ describe("relevantExpired: which expiries concern a journey", () => {
     expect(relevantExpired([lines], [leg("b", null, "R4")])).toEqual([lines]);
     expect(relevantExpired([lines], [])).toEqual([lines]);
     expect(relevantExpired([lines], null)).toEqual([lines]);
+  });
+  it("with the lines at both ends: only the operators or lines found there or ridden, never another city's", () => {
+    expect(relevantExpired([whole, lines], [leg("c", "R1")], [leg("c", "R1")])).toEqual([]);
+    expect(relevantExpired([whole, lines], [], [leg("c", "R1")])).toEqual([]);
+    expect(relevantExpired([whole, lines], [], [leg("a", "R9"), leg("b", "R4")])).toEqual([whole, lines]);
+    expect(relevantExpired([whole, lines], [leg("a", "R1")], [leg("c", "R1")])).toEqual([whole]);
   });
 });

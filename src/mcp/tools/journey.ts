@@ -11,6 +11,7 @@ import { overlayInputs } from "../../realtime/overlay.js";
 import type { RtAlert, RtSnapshot } from "../../realtime/types.js";
 import type { Place } from "../../journey/types.js";
 import { resolveStop } from "../../stops/index.js";
+import { outsideRegion, outsideText } from "../../stops/util.js";
 import { CO_LOCATED_M, type NearPoint } from "../../stops/resolve.js";
 import { expiredTimetables } from "../../store/index.js";
 import type { ToolContext } from "../context.js";
@@ -57,13 +58,14 @@ export function resolvePlace(
         `Coordinates were given for '${side}' without location_consent=true. Only use a location the user explicitly shared for this request; otherwise ask for a place name.`,
       );
     }
+    if (outsideRegion(ctx.region, lat, lon)) throw new UserFacingError("out-of-region", outsideText(ctx.coverageName ?? ctx.region.name));
     return { place: { kind: "coord", lat, lon, label: side === "from" ? "your location" : "destination" } as Place, note: null };
   }
   if (query) {
     const r = resolveStop(stopsDeps(ctx), { query, ...(near ? { near } : {}) });
     const first = r.candidates[0];
     if (r.status === "resolved" && first) return { place: { kind: "stop", stopId: first.stopId } as Place, note: null };
-    if (r.status === "ambiguous" && first && r.candidates.every((c) => distanceM(c, first) <= SAME_PLACE_M)) {
+    if (r.status === "ambiguous" && r.candidates.length > 1 && first && r.candidates.every((c) => distanceM(c, first) <= SAME_PLACE_M)) {
       return {
         place: { kind: "coord", lat: first.lat, lon: first.lon, label: first.name } as Place,
         note: `'${query}' matched several co-located stops (${r.candidates.map((c) => c.stopId).join(", ")}); planned from the area around ${first.name}.`,
@@ -271,7 +273,8 @@ export function registerJourneyTools(server: McpServer, ctx: ToolContext): void 
       const experimental = plan.alternatives.some((x) => x.experimental)
         ? "Experimental: some alternatives combine several operators; cross-operator stitching is experimental."
         : null;
-      const fareNote = s.fares ? null : `Fares: unknown — ${NO_FARE_DATA_REASON}.`;
+      const priced = plan.alternatives.some((x) => (x.fare.reference?.cents ?? 0) > 0); // a walk costs 0
+      const fareNote = s.fares ? (priced ? s.fares.oldPricesNote() : null) : `Fares: unknown — ${NO_FARE_DATA_REASON}.`;
       // Alerts on the legs (regions that opt in): fetched per operator on the plan, warnings only.
       let alertNotes: string[] = [];
       let alertData = {};

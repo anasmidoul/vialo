@@ -274,6 +274,9 @@ export function createHttpServer(ctx: ToolContext, config: HttpConfig, opts: Htt
       } catch {
         return send(res, 400, rpcError(-32700, "Parse error: invalid JSON"));
       }
+      // One message per request (MCP dropped batches in 2025-06-18): a batch would run many tools for one request, unlogged and past the rate limit.
+      if (Array.isArray(body) && body.length > 1) return send(res, 400, rpcError(-32600, "Invalid Request: send one JSON-RPC message per request"));
+      if (Array.isArray(body) && body.length === 1) body = body[0]; // so that its call is logged like any other
     }
 
     if (config.stateless) {

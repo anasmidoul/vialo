@@ -18,11 +18,12 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import type { PlannerConfig, RegionConfig, StaticFeedConfig, StopNameVocabulary } from "../config/types.js";
-import { parseGtfsTime } from "../core/time.js";
+import { parseGtfsTime, toLocal } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
-import { recordRouteServiceDays } from "./gaps.js";
+import { NO_ALIGHTING, NO_BOARDING } from "./types.js";
+import { recordRouteServiceDays, recordThinService } from "./gaps.js";
 import { emptyRepairCounts, mergeRepeatedRuns, repairWarnings, splitImpossibleHops, type RepairCounts } from "./repair.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
@@ -91,6 +92,8 @@ export interface FeedCounts {
   stopTimesDropped: number;
   /** Rows of a trip that re-appeared after its block was flushed (file not grouped by trip). */
   stopTimesNonContiguous: number;
+  /** Trips whose pickup_type / drop_off_type let nobody ride at all: a feed error, their limits are ignored. */
+  tripsNobodyCouldRide: number;
   stopsKept: number;
   stopsFiltered: number;
   /** Stops already provided by an earlier feed (earlier row kept, not duplicated). */
@@ -192,7 +195,7 @@ function emptyCounts(): FeedCounts {
     agencies: 0, routesKept: 0, routesFiltered: 0, tripsKept: 0, tripsFiltered: 0, tripsWithoutStopTimes: 0,
     frequencyTemplates: 0, frequencyTripsExpanded: 0, frequencyTripsRejected: 0, frequencyRowsIgnored: 0, identicalTripsDropped: 0,
     idCollisions: { routes: 0, services: 0, trips: 0 }, stopTimesKept: 0, stopTimesFiltered: 0,
-    stopTimesInterpolated: 0, stopTimesDropped: 0, stopTimesNonContiguous: 0, stopsKept: 0, stopsFiltered: 0,
+    stopTimesInterpolated: 0, stopTimesDropped: 0, stopTimesNonContiguous: 0, tripsNobodyCouldRide: 0, stopsKept: 0, stopsFiltered: 0,
     stopsMerged: 0, danglingStops: 0, services: 0, calendarRows: 0, calendarDatesRows: 0, transfersUsed: 0,
     transfersSkipped: 0, fareRows: {}, fareRowsRejected: 0,
   };
@@ -229,6 +232,8 @@ interface RawStopTime {
   dist: number | null;
   /** GTFS timepoint (0 approximate, 1 exact), null when the column is absent/empty. */
   timepoint?: number | null;
+  /** NO_BOARDING | NO_ALIGHTING as published (absent = none). */
+  limits?: number;
   /** Set by interpolateTrip when the source row had neither arrival nor departure time. */
   interpolated?: boolean;
 }
@@ -241,6 +246,7 @@ interface TimedStopTime {
   /** Time is an estimate: the source row had empty arrival AND departure (not a published time). */
   interpolated: boolean;
   timepoint: number | null;
+  limits: number;
 }
 
 /**
@@ -302,10 +308,17 @@ export function interpolateTrip(rows: RawStopTime[]): { rows: TimedStopTime[]; i
       stopId: r.stopId,
       interpolated: r.interpolated === true,
       timepoint: r.timepoint ?? null,
+      limits: r.limits ?? 0,
     })),
     interpolated,
     dropped,
   };
+}
+
+/** Whether some stop allows boarding and a later one alighting. */
+function rideable(rows: TimedStopTime[]): boolean {
+  const board = rows.findIndex((r) => !(r.limits & NO_BOARDING));
+  return board >= 0 && rows.slice(board + 1).some((r) => !(r.limits & NO_ALIGHTING));
 }
 
 interface StopEntry {
@@ -527,7 +540,7 @@ class StoreBuilder {
     const insTrip = db.prepare(
       "INSERT INTO trips (trip_idx, trip_id, route_idx, service_idx, headsign, direction_id, feed_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
-    const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const insStopTime = db.prepare("INSERT OR IGNORE INTO stop_times (trip_idx, stop_seq, stop_idx, arr, dep, interp, timepoint, limits) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     const emittedTemplates = new Set<string>();
     let feedFrequencyCapHit = false;
     // dropIdenticalTrips: one digest per stored trip of this feed (route, service, headsign, direction, stops and times).
@@ -549,7 +562,7 @@ class StoreBuilder {
       insTrip.run(idx, tripId, g.routeIdx, g.serviceIdx, g.headsign, g.directionId, feed.id);
       for (const st of timed) {
         const sIdx = stopIndexFor(st.stopId);
-        insStopTime.run(idx, st.seq, sIdx, st.arr + offset, st.dep + offset, st.interpolated ? 1 : 0, st.timepoint);
+        insStopTime.run(idx, st.seq, sIdx, st.arr + offset, st.dep + offset, st.interpolated ? 1 : 0, st.timepoint, st.limits);
         this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
       }
       c.stopTimesKept += timed.length;
@@ -569,10 +582,15 @@ class StoreBuilder {
       buf = [];
       c.stopTimesInterpolated += interpolated;
       c.stopTimesDropped += dropped;
+      if (timed.some((t) => t.limits) && !rideable(timed)) {
+        // The bus does run: an error in the feed must not take a real service off boards and journeys.
+        for (const t of timed) t.limits = 0;
+        c.tripsNobodyCouldRide++;
+      }
       if (g.lateIdx !== null) {
         for (const st of timed) {
           const sIdx = stopIndexFor(st.stopId);
-          insStopTime.run(g.lateIdx, st.seq, sIdx, st.arr, st.dep, st.interpolated ? 1 : 0, st.timepoint);
+          insStopTime.run(g.lateIdx, st.seq, sIdx, st.arr, st.dep, st.interpolated ? 1 : 0, st.timepoint, st.limits);
           this.stopRoutes.add(sIdx * 100_000 + g.routeIdx);
         }
         c.stopTimesNonContiguous += timed.length;
@@ -611,7 +629,7 @@ class StoreBuilder {
       }
       if (feed.dropIdenticalTrips) {
         const digest = createHash("sha1")
-          .update(JSON.stringify([g.routeIdx, g.serviceIdx, g.headsign, g.directionId, timed.map((t) => [t.stopId, t.arr, t.dep])]))
+          .update(JSON.stringify([g.routeIdx, g.serviceIdx, g.headsign, g.directionId, timed.map((t) => [t.stopId, t.arr, t.dep, t.limits])]))
           .digest("base64");
         if (tripDigests.has(digest)) {
           c.identicalTripsDropped++;
@@ -665,6 +683,7 @@ class StoreBuilder {
         stopId,
         dist: toFloat(r.opt("shape_dist_traveled")),
         timepoint: toInt(r.opt("timepoint")),
+        limits: (toInt(r.opt("pickup_type")) === 1 ? NO_BOARDING : 0) | (toInt(r.opt("drop_off_type")) === 1 ? NO_ALIGHTING : 0),
       });
     }
     flush();
@@ -678,6 +697,11 @@ class StoreBuilder {
     if (c.frequencyRowsIgnored > 0) {
       warnings.push(
         `frequencies.txt: ${c.frequencyRowsIgnored} row(s) not expanded (frequencies: "ignore"); each trip keeps its own stop_times (count: frequencyRowsIgnored). ${feed.filterRationale ?? ""}`.trim(),
+      );
+    }
+    if (c.tripsNobodyCouldRide > 0) {
+      warnings.push(
+        `stop_times: in ${c.tripsNobodyCouldRide} trip(s) pickup_type and drop_off_type leave no stop to board at before one to alight at; they are ignored in those trips, which are kept as normal service (count: tripsNobodyCouldRide).`,
       );
     }
     if (c.identicalTripsDropped > 0) {
@@ -944,15 +968,18 @@ class StoreBuilder {
       this.log("recording route service days (timetable gaps)");
       recordRouteServiceDays(db, this.region.staticFeeds);
     }
+    this.log("recording days with almost no service");
+    recordThinService(db, this.region.staticFeeds, Number(toLocal(Date.now() / 1000, this.region.timezone).date));
 
     this.log("deriving connections (LEAD over stop_times)");
     const windowed = `
-      SELECT trip_idx, stop_seq, stop_idx, dep,
-             LEAD(stop_idx) OVER w AS next_stop, LEAD(arr) OVER w AS next_arr
+      SELECT trip_idx, stop_seq, stop_idx, dep, limits,
+             LEAD(stop_idx) OVER w AS next_stop, LEAD(arr) OVER w AS next_arr, LEAD(limits) OVER w AS next_limits
       FROM stop_times WINDOW w AS (PARTITION BY trip_idx ORDER BY stop_seq)`;
     db.exec(`
-      INSERT INTO connections (service_idx, dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq)
-      SELECT t.service_idx, s.dep, max(s.next_arr, s.dep), s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq
+      INSERT INTO connections (service_idx, dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, limits)
+      SELECT t.service_idx, s.dep, max(s.next_arr, s.dep), s.stop_idx, s.next_stop, s.trip_idx, s.stop_seq,
+             (s.limits & ${NO_BOARDING}) | (s.next_limits & ${NO_ALIGHTING})
       FROM (${windowed}) s JOIN trips t ON t.trip_idx = s.trip_idx
       WHERE s.next_stop IS NOT NULL AND s.next_arr >= s.dep - ${SUBMINUTE_BACKWARD_TOLERANCE_S}
       ORDER BY t.service_idx, s.dep, s.trip_idx, s.stop_seq`);

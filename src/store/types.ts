@@ -44,6 +44,10 @@ export interface TripRow {
   feedId: string;
 }
 
+/** Bits of stop_times.limits and ConnectionBatch.limits (GTFS pickup_type 1 / drop_off_type 1). */
+export const NO_BOARDING = 1;
+export const NO_ALIGHTING = 2;
+
 export interface StopTimeRow {
   tripId: string;
   stopId: string;
@@ -52,6 +56,8 @@ export interface StopTimeRow {
   departureSeconds: number;
   /** True if the times are estimates interpolated at ingest (the feed published no time for this stop). */
   interpolated: boolean;
+  /** Set when nobody can alight here (GTFS drop_off_type 1). */
+  noAlighting?: true;
 }
 
 import type { LineWithoutTrips, WeekdayLapse } from "./gaps.js";
@@ -74,6 +80,8 @@ export interface ScheduledDeparture {
   isLastStop: boolean;
   /** True if the time is an estimate interpolated at ingest, not a published timetable time. */
   timeInterpolated: boolean;
+  /** Set when nobody can board here (GTFS pickup_type 1). */
+  noBoarding?: true;
   /** Set when the feed's timetableRepair split this run (store/repair.ts): what the board should say about it. */
   timetableRepairs?: TimetableRepair[];
 }
@@ -108,6 +116,8 @@ export interface ConnectionBatch {
   trip: Int32Array;
   /** stop_sequence of the departure stop within the trip. */
   depSeq: Int32Array;
+  /** NO_BOARDING at the departure stop, NO_ALIGHTING at the arrival stop (riding through is always allowed). */
+  limits: Uint8Array;
   /** Service date each connection's trip runs on (YYYYMMDD), per trip index. */
   serviceDateOfTrip: Map<number, string>;
 }
@@ -213,7 +223,8 @@ export interface StaticStore {
   /**
    * Scheduled departures at any of `stopIds` for the given local date, between fromSeconds and
    * toSeconds (seconds since local midnight of `date`), including previous-service-day trips that
-   * run past midnight. Sorted by departure time, at most `limit`.
+   * run past midnight. Calls where nobody can board are included, marked `noBoarding`: a caller must not
+   * offer them as departures. Sorted by departure time, at most `limit`.
    */
   departuresAtStops(
     stopIds: string[],
@@ -235,6 +246,8 @@ export interface StaticStore {
   linesWithoutTrips?(): LineWithoutTrips[];
   /** Lines of feeds with reportTimetableGaps whose service ends on some weekdays long before others (store/gaps.ts). */
   weekdayLapses?(): WeekdayLapse[];
+  /** thin_service by key (store/gaps.ts thinServiceAt). Optional: older stores and fakes. */
+  thinService?(): ReadonlyMap<string, { lastDate: number; dates: ReadonlySet<number> }>;
   /** Whether any route whose id starts with `prefix` has a trip. Optional: older fakes. */
   hasTripsForRouteIdPrefix?(prefix: string): boolean;
   /** Walking links from a stop index (precomputed at ingest). */

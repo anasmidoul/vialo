@@ -15,9 +15,15 @@ import coverageBaseline from "./madrid.coverage-baseline.json" with { type: "jso
 const CRTM_LICENCE = "https://www.crtm.es/licencia-de-uso/";
 const arcgisItem = (id: string) => `https://www.arcgis.com/sharing/rest/content/items/${id}/data`;
 
+/**
+ * Read in CRTM's files on 2026-12-30: most lines keep a working day's service on these holidays (Metro Ligero 974 trips
+ * on 1 January, 467 on a Sunday). To review when CRTM publishes its 2027 calendar.
+ */
+const HOLIDAYS_NOT_IN_CRTM = { dates: ["20270101", "20270106"] };
+
 export const madrid: RegionConfig = {
   id: "madrid",
-  name: "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías)",
+  name: "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías; Metro de Madrid stations only, no times)",
   timezone: "Europe/Madrid",
   // From every served stop of the ingested feeds (2026-12-16: lon -4.581…-2.825, lat 39.604…41.132; CRTM
   // interurban lines reach Guadalajara, Toledo, Segovia and Ávila), padded by about 5 km.
@@ -56,9 +62,14 @@ export const madrid: RegionConfig = {
     "Aeropuerto Madrid-Barajas": "Aeropuerto",
     "Aeropuerto de Barajas": "Aeropuerto",
     "Aeropuerto Barajas": "Aeropuerto",
+    "Barajas T1": "Aeropuerto T1",
+    "Barajas T2": "Aeropuerto T2",
+    "Barajas T3": "Aeropuerto T3",
     "Barajas T4": "Aeropuerto T4",
     IFEMA: "Feria de Madrid",
   },
+  // est_90_…: interchanges, all with Metro entrances (checked 2026-12-30).
+  networkWords: { metro: ["est_4_", "est_90_"], Renfe: ["REN_"] },
 
   staticFeeds: [
     {
@@ -93,6 +104,7 @@ export const madrid: RegionConfig = {
       hasFares: false,
       // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
       reportTimetableGaps: true,
+      holidaysNotInTimetable: HOLIDAYS_NOT_IN_CRTM,
       filterRationale: null,
       // Checked 2026-12-16: 5,787 trips repeat an earlier one field for field (route, service, headsign, direction, stops, times; only the
       // trip_id differs), so boards listed e.g. two 628 buses at Moncloa at 22:05.
@@ -118,6 +130,8 @@ export const madrid: RegionConfig = {
       hasFares: false,
       // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
       reportTimetableGaps: true,
+      townInRouteId: "__(\\d{3})_$",
+      holidaysNotInTimetable: HOLIDAYS_NOT_IN_CRTM,
       filterRationale: null,
       // As crtm-interurbanos: 1,008 repeated trips on 2026-12-16.
       dropIdenticalTrips: true,
@@ -137,6 +151,7 @@ export const madrid: RegionConfig = {
       hasFares: false,
       // Coverage audit F10–F13: lines without trips and weekday lapses are reported in answers (store/gaps.ts).
       reportTimetableGaps: true,
+      holidaysNotInTimetable: HOLIDAYS_NOT_IN_CRTM,
       filterRationale: null,
     },
     {

@@ -3,9 +3,12 @@
  * call: they are not stored, logged, cached or echoed in the result.
  */
 import { accessOnlyOperators, boardCore, operatorCoverages } from "./board.js";
+import { toLocal } from "../core/time.js";
 import { RequestContext } from "./context.js";
+import { boardPhrases } from "./phrases.js";
 import type { DepartureStatus, LocationRefusal, NearbyResult, NearbyStop, OperatorCoverage, StopsDeps } from "./types.js";
-import { REPLAY_LABEL, checkLocation, expiredNote, isReplay, modeOf, operatorOf, sortLines, stopFamily } from "./util.js";
+import { reportsTimetableGaps, timetableGapsAt } from "../store/gaps.js";
+import { REPLAY_LABEL, checkLocation, expiredFor, isReplay, modeOf, operatorOf, sortLines, stopFamily, thinServiceNotes } from "./util.js";
 
 const NEXT_DEPARTURES = 3;
 /** Cap on station groups examined, so the call stays fast in dense areas. */
@@ -120,15 +123,23 @@ export async function nearby(
     return `${s.name} (${lines}) ${s.distanceM} m, ~${s.walkingMinutes} min walk${next}`;
   };
   const opIds = new Set(stops.flatMap((s) => s.operators.map((o) => o.operatorId).filter((x): x is string => x !== null)));
-  const expired = expiredNote(region, store, opIds, now);
-  const notes = expired ? [expired] : [];
+  const today = toLocal(now, region.timezone).date;
+  const ended = expiredFor(region, store, opIds, today);
+  const P = boardPhrases("en");
+  const routesHere = new Map(stops.flatMap((s) => store.routesServingStops(s.platformIds)).map((r) => [r.routeId, r]));
+  const gaps = reportsTimetableGaps(region) ? timetableGapsAt(store, new Set(routesHere.keys()), today) : [];
+  const notes = [
+    ...(ended.length ? [P.expired(ended, today)] : []),
+    ...gaps.map((g) => P.weekdayGap(g.lines, g.weekdays, g.lastDate)),
+    ...thinServiceNotes(region, store, routesHere.values(), today, ended, gaps).map((n) => (n.kind === "thin" ? P.thinService(n.lines) : P.holidayNotInTimetable(n.lines))),
+  ];
   const noTimetableText = [...new Set(noTimetable.flatMap((n) => n.operatorIds))]
     .map((opId) => {
       const at = noTimetable.filter((n) => n.operatorIds.includes(opId)).slice(0, 3);
       return ` ${region.operators.find((o) => o.id === opId)?.name ?? opId}: no valid timetable and no open live data, so no departures are listed for ${at.map((n) => `${n.name} [${n.stopId}] ${n.distanceM} m`).join(", ")}.`;
     })
     .join("");
-  const summary = `${expired ? `${expired} ` : ""}${
+  const summary = `${notes.map((n) => `${n} `).join("")}${
     stops.length
       ? `Closest public transport within ${radiusM} m: ${stops.slice(0, 5).map(describe).join("; ")}. ${cov.coverageNote}`
       : `No served stop within ${radiusM} m. Try a larger radius, or give a place or stop name.`

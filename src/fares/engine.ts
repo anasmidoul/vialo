@@ -229,6 +229,12 @@ export class FareEngine {
     return [...(this.stopAreas.get(stopId) ?? [])];
   }
 
+  /** The region's warning that the loaded prices are older than the announced ones, until the feed has the new ones. */
+  oldPricesNote(): string | null {
+    const old = this.config.supersededPrices;
+    return old && this.productsById.get(old.productId)?.some((p) => p.amountCents === old.amountCents) ? old.note : null;
+  }
+
   /** In a zoned system, a stop whose only fare areas are universal ones lies in no zone. */
   private inNoZone(areas: string[]): boolean {
     return this.zonedSystem && areas.length > 0 && areas.every((a) => this.universalAreas.includes(a));

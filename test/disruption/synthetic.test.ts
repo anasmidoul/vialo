@@ -10,6 +10,7 @@ import { CsaPlanner } from "../../src/journey/csa.js";
 import type { TransitLeg } from "../../src/journey/types.js";
 import type { OverlayInput } from "../../src/realtime/overlay.js";
 import type { RtAlert, RtSnapshot } from "../../src/realtime/types.js";
+import { isoDay } from "../../src/store/horizon.js";
 import { DATE, FakeNetwork, type FakeStore, hm, overlayOf, stubFareEngine, TEST_REGION } from "../journey/fake-store.js";
 
 const OP = "synthetic-rail";
@@ -289,7 +290,7 @@ describe("checkJourney (synthetic) — review cycle 2", () => {
   it("#1 an expired timetable is said, and 'no journey' at an expired end is NOT 'no service'", async () => {
     const expired = () => [{ operatorId: OP, name: "Synthetic Rail", lastServiceDate: "20261210" }];
     const ok = await checkJourney(journey, { ...deps(network(), onTime([10, 20])), expiredTimetables: expired });
-    expect(ok.explanation).toContain(`The loaded timetable does not cover ${DATE} for: Synthetic Rail (ends 20261210).`);
+    expect(ok.explanation).toContain(`The loaded timetable does not cover ${isoDay(DATE)} for: Synthetic Rail (ends 2026-12-10).`);
     const later = { ...journey, date: "20261215" };
     await expect(checkJourney(later, { ...deps(network(), []), expiredTimetables: expired })).rejects.toMatchObject({
       code: "timetable-expired",
@@ -306,7 +307,7 @@ describe("checkJourney (synthetic) — review cycle 2", () => {
     const other = await checkJourney(journey, { ...deps(network(), onTime([10, 20])), expiredTimetables: partial(["ZZ9"]) });
     expect(other.explanation).not.toContain("does not cover");
     const own = await checkJourney(journey, { ...deps(network(), onTime([10, 20])), expiredTimetables: partial([line]) });
-    expect(own.explanation).toContain(`Synthetic Rail lines ${line} (timetable ends 20261210; other lines of this operator continue)`);
+    expect(own.explanation).toContain(`Synthetic Rail lines ${line} (timetable ends 2026-12-10; other lines of this operator continue)`);
   });
 });
 
