@@ -6,40 +6,50 @@ import { Readable } from "node:stream";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { MAX_CSV_RECORD_CHARS, readCsv } from "../../src/store/csv.js";
-import { MAX_ENTRY_BYTES, openFeedSource, resolveFeedSource } from "../../src/store/source.js";
+import { MAX_ENTRY_BYTES, openFeedSource, resolveFeedSource, thinTimetable } from "../../src/store/source.js";
 import type { StaticFeedConfig } from "../../src/config/types.js";
 
-/** A one-entry deflated zip whose headers declare `declared` uncompressed bytes. */
-function storedZip(name: string, raw: Buffer, declared = raw.length): Buffer {
-  const n = Buffer.from(name);
-  const crc = crc32(raw);
-  const data = deflateRawSync(raw);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0);
-  local.writeUInt16LE(20, 4);
-  local.writeUInt16LE(8, 8);
-  local.writeUInt32LE(crc, 14);
-  local.writeUInt32LE(data.length, 18);
-  local.writeUInt32LE(declared, 22);
-  local.writeUInt16LE(n.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0);
-  central.writeUInt16LE(20, 4);
-  central.writeUInt16LE(20, 6);
-  central.writeUInt16LE(8, 10);
-  central.writeUInt32LE(crc, 16);
-  central.writeUInt32LE(data.length, 20);
-  central.writeUInt32LE(declared, 24);
-  central.writeUInt16LE(n.length, 28);
-  const cdOffset = 30 + n.length + data.length;
+/** A deflated zip; each entry's headers declare `declared` uncompressed bytes. */
+function zipOf(entries: Array<{ name: string; raw: Buffer; declared?: number }>): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const { name, raw, declared = raw.length } of entries) {
+    const n = Buffer.from(name);
+    const crc = crc32(raw);
+    const data = deflateRawSync(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(declared, 22);
+    local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(declared, 24);
+    central.writeUInt16LE(n.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, n, data);
+    centrals.push(central, n);
+    offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(1, 8);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(46 + n.length, 12);
-  end.writeUInt32LE(cdOffset, 16);
-  return Buffer.concat([local, n, data, central, n, end]);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
 }
+const storedZip = (name: string, raw: Buffer, declared = raw.length): Buffer => zipOf([{ name, raw, declared }]);
 
 function crc32(buf: Buffer): number {
   let c = ~0;
@@ -125,6 +135,52 @@ describe("feed input limits (security review, M2)", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dl-"));
     const src = await resolveFeedSource(feed(URL_), { dataDir, offline: false, fetchImpl: fakeFetch([zip]) });
     expect(readFileSync(src.path)).toEqual(zip);
+    src.close();
+  });
+});
+
+// EMT Madrid's file of 2026-12-30 had Sunday service only: Production would have said "no departures" all week.
+describe("a download with an incomplete timetable (minDayShare)", () => {
+  const ymd = (d: Date): string => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const inDays = (n: number): string => ymd(new Date(Date.now() + n * 86_400_000));
+  /** `weekday` trips from Monday to Saturday and 10 on Sundays; `dates` adds calendar_dates rows. */
+  const timetable = (weekday: number, dates = ""): Buffer =>
+    zipOf(
+      Object.entries({
+        "trips.txt": `route_id,service_id,trip_id\n${[...Array(weekday).keys()].map((i) => `r,wk,w${i}\n`).join("")}${[...Array(10).keys()].map((i) => `r,su,s${i}\n`).join("")}`,
+        "calendar.txt": `service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nwk,1,1,1,1,1,1,0,${inDays(-5)},${inDays(300)}\nsu,0,0,0,0,0,0,1,${inDays(-5)},${inDays(300)}\n`,
+        "calendar_dates.txt": `service_id,date,exception_type\n${dates}`,
+      }).map(([name, text]) => ({ name, raw: Buffer.from(text) })),
+    );
+  const two: StaticFeedConfig = { ...feed("https://example.invalid/a.zip"), minDayShare: 0.25 };
+  two.sources = [...two.sources, { kind: "url", url: "https://example.invalid/b.zip", auth: { kind: "none" } }];
+  const serve = (a: Buffer, b: Buffer): typeof fetch => ((url: string) => fakeFetch([String(url).includes("/a.zip") ? a : b])(url)) as typeof fetch;
+  const resolve = (a: Buffer, b: Buffer, f = two) => resolveFeedSource(f, { dataDir: mkdtempSync(join(tmpdir(), "dl-")), offline: false, fetchImpl: serve(a, b) });
+
+  it("is skipped for the next source; a normal one is used", async () => {
+    const other = await resolve(timetable(1), timetable(20));
+    expect(other.description).toContain("/b.zip");
+    other.close();
+    const first = await resolve(timetable(20), timetable(20));
+    expect(first.description).toContain("/a.zip");
+    first.close();
+  });
+
+  it("fails the ingest when no source is complete, so the last good data stays", async () => {
+    await expect(resolve(timetable(1), timetable(0))).rejects.toThrow(/a\.zip failed: incomplete timetable: 1 trips on .*b\.zip failed: incomplete/s);
+  });
+
+  it("is not checked for feeds that do not ask for it", async () => {
+    const src = await resolve(timetable(1), timetable(20), feed("https://example.invalid/a.zip"));
+    expect(src.description).toContain("/a.zip");
+    src.close();
+  });
+
+  it("counts calendar_dates: a day whose service is removed is an incomplete one", async () => {
+    const p = join(mkdtempSync(join(tmpdir(), "zip-")), "feed.zip");
+    writeFileSync(p, timetable(20, `wk,${inDays(3)},2\nsu,${inDays(3)},2\n`));
+    const src = await openFeedSource(p);
+    expect(await thinTimetable(src, 0.25)).toMatch(new RegExp(`0 trips on ${inDays(3)}`));
     src.close();
   });
 });

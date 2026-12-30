@@ -10,6 +10,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import yauzl from "yauzl";
 import type { AuthConfig, StaticFeedConfig } from "../config/types.js";
+import { readCsv } from "./csv.js";
 
 /** Largest download accepted. The largest real feed (ATM, 2026-12) is 95 MB. */
 export const MAX_DOWNLOAD_BYTES = 1024 ** 3;
@@ -179,9 +180,41 @@ function capBytes(max: number): Transform {
   });
 }
 
+const THIN_CHECK_DAYS = 14;
+const WEEKDAY_COLUMNS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/**
+ * Why a bundle's timetable is not credible for the coming days, or null: one of the next 14 days (from `today`) has
+ * fewer than `minShare` of the trips of the busiest of them. Trips are counted as published, before any route filter.
+ */
+export async function thinTimetable(src: FeedSource, minShare: number, today = new Date()): Promise<string | null> {
+  const rows = async function* (name: string) {
+    if (src.has(name)) yield* readCsv(await src.open(name), { trimFields: true });
+  };
+  const trips = new Map<string, number>();
+  for await (const r of rows("trips.txt")) trips.set(r.get("service_id"), (trips.get(r.get("service_id")) ?? 0) + 1);
+  const days = Array.from({ length: THIN_CHECK_DAYS }, (_, i) => {
+    const d = new Date(today.getTime() + i * 86_400_000);
+    return { date: d.toISOString().slice(0, 10).replace(/-/g, ""), weekday: WEEKDAY_COLUMNS[d.getUTCDay()]!, services: new Set<string>() };
+  });
+  for await (const r of rows("calendar.txt")) {
+    for (const d of days) if (r.get(d.weekday) === "1" && r.get("start_date") <= d.date && d.date <= r.get("end_date")) d.services.add(r.get("service_id"));
+  }
+  for await (const r of rows("calendar_dates.txt")) {
+    const d = days.find((x) => x.date === r.get("date"));
+    if (r.get("exception_type") === "1") d?.services.add(r.get("service_id"));
+    else d?.services.delete(r.get("service_id"));
+  }
+  const counts = days.map((d) => ({ date: d.date, n: [...d.services].reduce((a, s) => a + (trips.get(s) ?? 0), 0) }));
+  const most = counts.reduce((a, b) => (b.n > a.n ? b : a));
+  const least = counts.reduce((a, b) => (b.n < a.n ? b : a));
+  if (most.n > 0 && least.n >= most.n * minShare) return null;
+  return `incomplete timetable: ${least.n} trips on ${least.date}, ${most.n} on ${most.date}`;
+}
+
 /**
  * Resolve a feed's bundle: explicit override, then each configured source in order
- * (local-env first, then url). Downloads go to <dataDir>/downloads/<feedId>/<UTC-stamp>/.
+ * (local-env first, then url; a download with an incomplete timetable is skipped, see minDayShare). Downloads go to <dataDir>/downloads/<feedId>/<UTC-stamp>/.
  */
 export async function resolveFeedSource(feed: StaticFeedConfig, opts: ResolveOptions): Promise<FeedSource> {
   const log = opts.log ?? (() => {});
@@ -224,9 +257,15 @@ export async function resolveFeedSource(feed: StaticFeedConfig, opts: ResolveOpt
       });
       // An unparseable Last-Modified header is no reason to discard a completed download.
       const lmDate = lm ? new Date(lm) : null;
-      return openFeedSource(dest, `url ${src.url}`, lmDate && !Number.isNaN(lmDate.getTime()) ? lmDate.toISOString() : null);
+      const opened = await openFeedSource(dest, `url ${src.url}`, lmDate && !Number.isNaN(lmDate.getTime()) ? lmDate.toISOString() : null);
+      const thin = feed.minDayShare === undefined ? null : await thinTimetable(opened, feed.minDayShare);
+      if (thin === null) return opened;
+      opened.close();
+      throw new Error(thin);
     } catch (err) {
-      tried.push(`${src.url} failed: ${(err as Error).message}`);
+      const why = `${src.url} failed: ${(err as Error).message}`;
+      log(`[${feed.id}] ${why}`);
+      tried.push(why);
     }
   }
   throw new Error(`No usable source for feed '${feed.id}': ${tried.join("; ")}`);
