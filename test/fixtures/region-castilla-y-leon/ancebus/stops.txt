@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon
+CASERIO,Caserío Inventado,41.2400,-6.5200
+SALAMANCA,Salamanca,40.9700,-5.6700

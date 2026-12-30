@@ -1,0 +1,16 @@
+﻿stop_id,stop_name,stop_lat,stop_lon,zone_id,stop_url
+901,"Pº. Estación s/n",40.9720,-5.6480,901,http://example.org/901
+902,"Pº. Estación 900",40.9721,-5.6483,902,http://example.org/902
+903,"C/ Gran Vía 901",40.9650,-5.6600,903,http://example.org/903
+904,"C/ Gran Vía 902",40.9652,-5.6603,904,http://example.org/904
+905,"Avda. Filiberto Villalobos 903",40.9700,-5.6740,905,http://example.org/905
+906,"Avda. Filiberto Villalobos fren. 903",40.9702,-5.6743,906,http://example.org/906
+907,"Pº. San Vicente 904",40.9630,-5.6730,907,http://example.org/907
+908,"Pº de San Vicente s/n (Inventada)",40.9632,-5.6733,908,http://example.org/908
+909,"Pº. Rector Esperabé 905",40.9590,-5.6650,909,http://example.org/909
+910,"Pº. Rector Esperabé s/n",40.9592,-5.6653,910,http://example.org/910
+911,"Pº Tomas y Valiente s/n",40.9670,-5.6780,911,http://example.org/911
+912,"C/ Mayor de Chamberí 906",40.9510,-5.6850,912,http://example.org/912
+913,"Pº. Carmelitas 907",40.9680,-5.6690,913,http://example.org/913
+914,"C/mno. Las Aguas 908",40.9640,-5.6530,914,http://example.org/914
+915,"Avda. de Salamanca s/n",40.9790,-5.6600,915,http://example.org/915

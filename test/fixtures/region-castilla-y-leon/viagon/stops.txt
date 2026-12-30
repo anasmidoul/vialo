@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon
+PUEBLO INVENTADO,pueblo inventado,40.5000,-6.1000
+VILLA INVENTADA,villa inventada,40.6000,-6.5000
