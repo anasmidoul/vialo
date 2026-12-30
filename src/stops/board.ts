@@ -7,7 +7,7 @@ import type { OperatorConfig } from "../config/types.js";
 import { addDays, serviceDayStartEpoch, serviceTimeToEpoch, toLocal } from "../core/time.js";
 import type { RealtimeProvenance } from "../core/types.js";
 import type { RtSnapshot, RtStopArrival, RtStopTimeUpdate, RtTripUpdate } from "../realtime/types.js";
-import type { RouteRow, ScheduledDeparture, StopRow } from "../store/types.js";
+import type { RouteRow, ScheduledDeparture, StopRow, StopTimeRow } from "../store/types.js";
 import { quoteAlert } from "../realtime/alert-text.js";
 import { outdatedFor, predictedAt } from "../realtime/carry.js";
 import { namesNothing, operatorAlerts } from "./alerts.js";
@@ -15,7 +15,7 @@ import { RequestContext, feedInfo } from "./context.js";
 import type { BoardRow, DataStatus, DepartureStatus, LiveStopArrival, OperatorAlerts, OperatorCoverage, StopAlert, StopBoardResult, StopsDeps, WalkTo } from "./types.js";
 import { boardPhrases, type BoardPhrases } from "./phrases.js";
 import { reportsTimetableGaps, timetableGapsAt, type ThinServiceNote, type TimetableGapNote } from "../store/gaps.js";
-import { UNCONFIGURED, expiredFor, fmtDelay, isReplay, lineFilterOf, localTime, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, thinServiceNotes, unconfiguredName } from "./util.js";
+import { UNCONFIGURED, expiredFor, fmtDelay, isReplay, lineFilterOf, localTime, modeOf, operatorOf, publisher, samePole, shortOp, sortLines, stopFamily, stopOperatorIds, thinServiceNotes, unconfiguredName } from "./util.js";
 
 /** Look back this far so delayed trains scheduled shortly before `now` still show. */
 const LOOKBACK_S = 30 * 60;
@@ -386,14 +386,20 @@ export async function boardCore(
   const end = now + windowMinutes * 60;
   const takesLine = filter.line?.trim() ? lineFilterOf(store, filter.line) : null;
   const wantPlace = filter.towards?.trim() ? fold(filter.towards) : null;
-  /** The first later stop of the trip that is `towards` (its id, its station's id, or a name containing it). */
+  /** A trip can set riders down at one record of a place and end at another (Terrassa bus station, M5): the call where they can alight within a minute's walk. */
+  const besideOf = (stopId: string, calls: StopTimeRow[]): StopTimeRow | undefined => {
+    const near = new Set(store.footpathsFrom(store.stopIndexOf(stopId)!).filter((f) => f.seconds <= 60).map((f) => store.stopIdOf(f.toStop)));
+    return calls.find((c) => !c.noAlighting && near.has(c.stopId));
+  };
+  /** The first later stop of the trip where riders can alight that is `towards` (its id, its station's id, or a name containing it). */
   const viaOf = (d: ScheduledDeparture): BoardRow["via"] | null => {
-    for (const st of store.tripStopTimes(d.tripId)) {
-      if (st.stopSequence <= d.stopSequence) continue;
+    const later = store.tripStopTimes(d.tripId).filter((st) => st.stopSequence > d.stopSequence);
+    for (const st of later) {
       const s = store.getStop(st.stopId);
       if (!s) continue;
       if (st.stopId === filter.towards || s.parentStation === filter.towards || fold(s.name).includes(wantPlace!)) {
-        return { stopId: st.stopId, name: s.name, scheduledLocal: localTime(serviceTimeToEpoch(d.serviceDate, st.arrivalSeconds, tz), tz).hhmm };
+        const off = st.noAlighting ? besideOf(st.stopId, later) : st;
+        if (off) return { stopId: off.stopId, name: store.getStop(off.stopId)?.name ?? s.name, scheduledLocal: localTime(serviceTimeToEpoch(d.serviceDate, off.arrivalSeconds, tz), tz).hhmm };
       }
     }
     return null;
@@ -406,12 +412,21 @@ export async function boardCore(
   const rows: Array<BoardRow & { sortKey: number; repeatKey: string }> = [];
   // A repeated timetable copy of a departure whose live copy has already left is not listed: trip id per key.
   const gone = new Map<string, string>();
+  /** Publishers write a line in their own case (e11.1, E11.1). */
+  const busKey = (line: string, scheduledIso: string) => `${line.toUpperCase()}|${scheduledIso.slice(0, 16)}`;
+  /** Publishers whose timetable says nobody can board a bus here, by busKey. */
+  const setDownOnly = new Map<string, Set<string>>();
   for (const { d, epoch } of sched) {
     const route = routes.get(d.routeId) ?? store.getRoute(d.routeId);
     if (takesLine && !takesLine(route)) continue;
     const op = operatorOf(region, d.routeId, store) ?? operatorOf(region, d.stopId, store);
     const ol = op ? operators.get(op.id) : undefined;
     if (epoch > end) continue;
+    if (d.noBoarding) {
+      const k = busKey(route?.shortName ?? d.routeId, localTime(epoch, tz).iso);
+      setDownOnly.set(k, (setDownOnly.get(k) ?? new Set()).add(publisher(d.stopId)));
+      continue;
+    }
     const c = classify(ctx, ol, d, epoch, route?.routeType ?? -1, route?.shortName ?? null, now);
     const dest = d.headsign ?? ctx.lastStopName(d.tripId);
     const trip = store.getTrip(d.tripId);
@@ -507,6 +522,9 @@ export async function boardCore(
       continue;
     }
     const k = `${r.routeShortName ?? r.routeId}|${r.scheduledTime.slice(0, 16)}`;
+    // Another publisher's copy of a bus that only sets down here (the Generalitat's leaves that out) is no departure either.
+    const closed = setDownOnly.get(busKey(r.routeShortName ?? r.routeId, r.scheduledTime));
+    if (closed && !closed.has(publisher(r.stopId))) continue;
     const i = twins.get(k);
     if (i === undefined || kept[i]!.stopId === r.stopId) {
       twins.set(k, kept.length);
