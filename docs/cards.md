@@ -32,13 +32,15 @@ It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it ad
 
 **Its limits.** The rules for buttons go by their words, in Spanish, Catalan, Galician, Basque and English: a site could give a
 paying button a name that nobody foresaw. It then still needs a yes, and most sites pay on the bank's page, which Vialo does not
-touch. With a bank card saved in the operator's account that is not certain, so look at the window before you say yes to a last step.
+touch. With a bank card saved in the operator's account, a press alone can pay: where a page shows one ("Visa **** 1234"), every
+button that would need a yes is left to the rider. A site could show it in another way, so look at the window before a last step.
 An AI passes on the rider's yes itself: approve `press_button` and `write_in_page` one by one in your AI program, and never "always".
 
 **Sites left out.** The operators' legal notices were read on 30 December 2026. None names programs or robots, but Metro de
 Sevilla's and Renfe's allow no other means than their own, and Buscyl, PassVigo, Sant Cugat (Moventis), ten+ móvil and Renfe's shop
 tell robots to stay out. `vialo` does not open those. Four sites could not be read at all, because they turn away automated readers
-(Salamanca, Toledo, Cáceres and Avanza's booking site): there it is not known whether the window opens. The rider answers for the
+(Salamanca, Toledo, Cáceres and Avanza's booking site): there it is not known whether the window opens. The
+notices of Gijón, Sabadell and Monbus could not be read either, so what they say on programs is not known. The rider answers for the
 terms of the site they use.
 
 **To add or correct a site**: `card-sites.ts` holds the first page to see the card and to top it up, the hosts that may be read, and

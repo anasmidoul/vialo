@@ -15,6 +15,8 @@ export async function until(test: () => boolean, what: string, limit = 20_000): 
   for (const end = Date.now() + limit; !test(); await sleep(50)) if (Date.now() > end) throw new Error(`waited too long for: ${what}`);
 }
 
+/** What the rider presses in the window. */
+const once = (what: string, does: string) => `<script>{ const t = setInterval(async () => { if (await (await fetch("/is/${what}")).text() === "yes") { clearInterval(t); ${does} } }, 100) }</script>`;
 /** Goes on by itself once the server says that the rider did their part: nobody types in a headless window. */
 const waitsFor = (what: string, then: string) => `<script>setInterval(async () => { if (await (await fetch("/is/${what}")).text() === "yes") location = "${then}"; }, 100)</script>`;
 export const SECRETS = ["1234567890123456", "1234 5678 9012 3456", "12345678Z", "s3cret-typed", "4111"];
@@ -50,6 +52,12 @@ export class World {
         "x-account": { see: `${origin}/login`, topUp: `${origin}/recargar`, signIn: true, hosts, http: true },
         "x-number": { see: `${origin}/publica`, topUp: `${origin}/recargar`, signIn: false, hosts, http: true },
         "x-only-see": { see: `${origin}/captcha`, signIn: false, hosts, http: true },
+        "x-ccv": { topUp: `${origin}/ccv`, signIn: false, hosts, http: true },
+        "x-tabs": { see: `${origin}/inicio`, topUp: `${origin}/resumen`, signIn: false, hosts, http: true },
+        "x-asks": { see: `${origin}/pregunta`, signIn: false, hosts, http: true },
+        "x-saved": { topUp: `${origin}/guardada`, signIn: false, hosts, http: true },
+        "x-loose": { see: `${origin}/suelto`, signIn: false, hosts, http: true },
+        "x-half": { see: `${origin}/login`, topUp: `${origin}/recargar`, signIn: "see", hosts, http: true },
         "x-bank-card": { topUp: `${origin}/tarjeta-de-credito`, signIn: false, hosts, http: true },
       },
       chromeArgs: ["--headless=new", "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
@@ -90,11 +98,16 @@ export class World {
         <button onclick="fetch('/fuera',{method:'POST'}).then(()=>{location='/login'})">Cerrar sesión</button>`;
       case "/movimientos": return "<h1>Movimientos</h1><p>28/12/2026 Bus 3 -0,85 €</p><a href='/cuenta'>Volver</a> <a href='/login' onclick=\"fetch('/fuera',{method:'POST'})\">Cerrar sesión</a>";
       case "/recargar": return `<h1>Recargar</h1><form method="post" action="/resumen"><label>Tarjeta <input name="card"></label><label>Importe <select name="amount"><option>Elige</option><option>10 €</option><option>20 €</option></select></label><button>Continuar</button></form>`;
-      case "/resumen": return `<h1>Resumen</h1><p>Recarga de 20 €</p><form method="post" action="/directo"><button>Pagar</button><button formaction="/directo">Cargar saldo</button><button formaction="/directo">Siguiente</button></form><a target="_blank" href="${bank}/pago">Abrir la pasarela</a>`;
+      case "/resumen": return `<h1>Resumen</h1><p>Recarga de 20 €</p><form method="post" action="/directo"><button>Pagar</button><button formaction="/directo">Cargar saldo</button><button formaction="/directo">Siguiente</button></form><a target="_blank" href="${bank}/pago">Abrir la pasarela</a>${once("rider-pays", `window.open("${bank}/pago")`)}`;
       case "/directo": return `-> ${bank}/pago`;
       case "/vuelta": return "<h1>Recarga aceptada</h1><p>Pase la tarjeta por el lector del autobús para cargar el saldo.</p>";
       case "/publica": return `<h1>Consulta tu saldo</h1><form action="/saldo"><label>Número de tarjeta <input name="n" value="1234567890123456"></label><button type="submit">Consultar</button></form><form action="/x"><input name="u" value="ana@example.org"><input type="password" value="s3cret-typed"><button>Entrar</button></form>`;
       case "/tarjeta-de-credito": return `<h1>Pago</h1><p>Total 20 €</p><input autocomplete="cc-number" value="4111"><button onclick="fetch('/charged',{method:'POST'})">Continuar</button>`;
+      case "/ccv": return `<h1>Pago</h1><p>Total 20 €</p><input name="numero" value="4111111111111111"><input id="cardCcv" value="987"><button onclick="fetch('/charged',{method:'POST'})">Continuar</button>`;
+      case "/inicio": return `<h1>Inicio</h1>${once("other-tab", `window.open("/cuenta"); setTimeout(() => window.close(), 300);`)}`;
+      case "/pregunta": return `<h1>Mi tarjeta</h1><p>Saldo: 1,00 €</p><button onclick="if (confirm('¿Salir?')) fetch('/fuera',{method:'POST'}).then(()=>{location='/login'})">Cerrar sesión</button>`;
+      case "/guardada": return `<h1>Recarga</h1><p>Visa **** 1111</p><label><input type="checkbox" onclick="fetch('/saved',{method:'POST'})">Deseo almacenar mi tarjeta de crédito</label><button onclick="fetch('/charged',{method:'POST'})">Adelante</button><a href="/movimientos">Movimientos</a>`;
+      case "/suelto": return `<h1>Consulta</h1><div><label>Número <input name="n"></label><button>Consultar</button></div><div><label>Email <input value="ana@example.org"></label><div><input type="password" value="s3cret-typed"><button aria-label="ver">*</button></div><button onclick="fetch('/signed',{method:'POST'})">Entrar</button></div>`;
       case "/captcha": return `<h1>Un momento</h1><iframe src="/captcha-box" width="300" height="80"></iframe>`;
       default: return "<p>nothing</p>";
     }

@@ -13,32 +13,34 @@ export interface Site {
   topUp?: string;
   /** With a dot in front: that domain and all under it. */
   hosts: string[];
-  /** Nothing can be done there before the rider signs in. False: the first page works with the number of the card. */
-  signIn: boolean;
+  /** Which of the two pages needs the rider's account. False: they work with the number of the card. */
+  signIn: boolean | Goal;
   /** Without https. Only for the invented sites of the tests. */
   http?: true;
 }
 
+export const needsAccount = (site: Site, goal: Goal) => site.signIn === true || site.signIn === goal;
+
 const same = (url: string, signIn: boolean, ...hosts: string[]): Site => ({ see: url, topUp: url, signIn, hosts: hosts.length ? hosts : [new URL(url).host] });
 const topUp = (url: string, ...hosts: string[]): Site => ({ topUp: url, signIn: false, hosts: hosts.length ? hosts : [new URL(url).host] });
 const T_MOBILITAT: Site = { see: "https://t-mobilitat.cat/web/t-mobilitat/area-personal", signIn: true, hosts: [".t-mobilitat.cat"] };
-const INTERBUS: Site = { see: "https://comprasweb.interbus.es/venta/bonos-info", topUp: "https://comprasweb.interbus.es/venta/bonos", signIn: false, hosts: ["comprasweb.interbus.es"] };
+const INTERBUS: Site = { see: "https://comprasweb.interbus.es/venta/bonos-info", topUp: "https://comprasweb.interbus.es/venta/bonos", signIn: "topUp", hosts: ["comprasweb.interbus.es"] };
 
 export const SITES: Record<string, Site> = {
-  "cordoba-aucorsa": { see: "https://aucorsa.es/inicia-sesion/", topUp: "https://aucorsa.es/venta-y-gestion-de-tarjetas/", signIn: false, hosts: [".aucorsa.es"] },
+  "cordoba-aucorsa": { see: "https://aucorsa.es/inicia-sesion/", topUp: "https://aucorsa.es/venta-y-gestion-de-tarjetas/", signIn: "see", hosts: [".aucorsa.es"] },
   "costa-del-sol-avanza": topUp("https://booking.avanzabus.com/user/recargaBonos.php"),
   "fuengirola-tarjeta-ciudadana": same("https://www.tarjetaciudadanafuengirola.com/TarjetaCiudadanaFuengirola/ciudadanos/login", true),
   "huelva-emtusa": { see: "https://recargas.emtusahuelva.es/es_ES/Autenticar", topUp: "https://recargas.emtusahuelva.es/?modo=recargas", signIn: true, hosts: [".emtusahuelva.es"] },
   "malaga-metro": same("https://recargas.metromalaga.es/es/home", false),
   "marbella-avanza": topUp("https://marbella.avanzagrupo.com/es/tarifas-y-titulos-de-transporte/recarga-bonos"),
-  "sevilla-tussam": { see: "https://tustar.tussam.es/es/user/login", topUp: "https://recargas.tussam.es/TPW/Common/index.do", signIn: false, hosts: [".tussam.es"] },
+  "sevilla-tussam": { see: "https://tustar.tussam.es/es/user/login", topUp: "https://recargas.tussam.es/TPW/Common/index.do", signIn: "see", hosts: [".tussam.es"] },
   "fraga-urbano": topUp("https://aragon.avanzagrupo.com/es/recarga-bono-fraga"),
   "therpasa-abono-virtual": same("https://therpasa-bono.autobusing.es/auth/login", true),
   "zaragoza-lazo": topUp("https://lazo.app/recarga-lazo/"),
   "zaragoza-tarjeta-ciudadana": { see: "https://mi.tarjeta.zaragoza.es/login", signIn: true, hosts: ["mi.tarjeta.zaragoza.es"] },
   "asturias-conecta": same("https://www.ctaconecta.com/es/area-personal/", true),
   "gijon-tarjeta-ciudadana": same("https://www.gijon.es/app/login", true),
-  "mallorca-tib": { see: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-la-meva-targeta", topUp: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-una-targeta", signIn: false, hosts: ["www.tib.org"] },
+  "mallorca-tib": { see: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-la-meva-targeta", topUp: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-una-targeta", signIn: "see", hosts: ["www.tib.org"] },
   "gran-canaria-autgc": topUp("https://www.bonos.autgc.org/"),
   "las-palmas-bonoguagua": { see: "https://www.guaguas.com/tarifas-carnets/consulta-tu-saldo", topUp: "https://www.guaguas.com/tarifas-carnets/recarga-online/bonoguagua", signIn: false, hosts: ["www.guaguas.com"] },
   "tenerife-ten-mas": same("https://portal.tenmas.es/tpw/entry/show", true, ".tenmas.es"),
@@ -49,7 +51,7 @@ export const SITES: Record<string, Site> = {
   // The way on it, in words: Área de usuario > Bonos.
   "avanza-bono-madrid-segovia": { topUp: "https://www.avanzabus.com/", signIn: true, hosts: [".avanzabus.com"] },
   "segovia-avanza": topUp("https://segovia.avanzagrupo.com/recarga-online"),
-  "valladolid-auvasa": { see: "https://www.auvasa.es/atencion-a-la-ciudadania/saldo-de-la-tarjeta/", topUp: "https://auvasa.e-pase.es/", signIn: false, hosts: ["www.auvasa.es", "auvasa.e-pase.es"] },
+  "valladolid-auvasa": { see: "https://www.auvasa.es/atencion-a-la-ciudadania/saldo-de-la-tarjeta/", topUp: "https://auvasa.e-pase.es/", signIn: "topUp", hosts: ["www.auvasa.es", "auvasa.e-pase.es"] },
   "talavera-urbanos": same("https://bonos.urbanostalavera.com/bonos/es/bonos", true),
   "toledo-unauto": topUp("https://unauto.es/", ".unauto.es"),
   "caceres-vectalia": same("https://caceres.vectalia.es/login/", true),
@@ -64,12 +66,12 @@ export const SITES: Record<string, Site> = {
   "valencia-metrovalencia-tuin": { see: "https://www.metrovalencia.es/es/mis-viajes/", topUp: "https://www.metrovalencia.es/es/recarga-de-titulos/", signIn: true, hosts: ["www.metrovalencia.es"] },
   "galicia-mobt": same("https://mobt.xunta.gal/app/auth/login", true),
   "santiago-stela": same("https://bonobus.stela.gal/es/recargar-tarjeta", false),
-  "pamplona-tuc": { see: "https://www.recargatuc.es/mi-cuenta/", topUp: "https://www.recargatuc.es/#recarga", signIn: false, hosts: [".recargatuc.es"] },
-  "bizkaia-barik": { see: "https://www.ctb.eus/mibarik/", topUp: "https://www.ctb.eus/es/seleccion-tarjeta", signIn: false, hosts: ["www.ctb.eus"] },
+  "pamplona-tuc": { see: "https://www.recargatuc.es/mi-cuenta/", topUp: "https://www.recargatuc.es/#recarga", signIn: "see", hosts: [".recargatuc.es"] },
+  "bizkaia-barik": { see: "https://www.ctb.eus/mibarik/", topUp: "https://www.ctb.eus/es/seleccion-tarjeta", signIn: "see", hosts: ["www.ctb.eus"] },
   // The sign-in goes through three ports of the same host.
   "gipuzkoa-mugi": same("https://gunepribatua.atgipuzkoa.eus:8453/login/es", true, "gunepribatua.atgipuzkoa.eus:8453", "gunepribatua.atgipuzkoa.eus:8454", "gunepribatua.atgipuzkoa.eus:8449"),
   "monbus-bonos": { see: "https://bonos.monbus.es/bonos/es/bonos/user", topUp: "https://bonos.monbus.es/bonos/es/bonos/recarga", signIn: false, hosts: ["bonos.monbus.es"] },
-  "larioja-metropolitano": { see: "https://recargasmetropolitano.jimenezmovilidad.es/", topUp: "https://recargasmetropolitano.jimenezmovilidad.es/recarga-anonima/recarga", signIn: false, hosts: ["recargasmetropolitano.jimenezmovilidad.es"] },
+  "larioja-metropolitano": { see: "https://recargasmetropolitano.jimenezmovilidad.es/", topUp: "https://recargasmetropolitano.jimenezmovilidad.es/recarga-anonima/recarga", signIn: "see", hosts: ["recargasmetropolitano.jimenezmovilidad.es"] },
   "logrono-bonobus": same("https://transporteurbano.logrono.es/fees", true),
   "lorca-limusa": topUp("https://recargas.limusa.es/tienda/"),
   "murcia-interbus-bono-digital": INTERBUS,
@@ -78,7 +80,7 @@ export const SITES: Record<string, Site> = {
 };
 
 /**
- * Left to the rider's own browser. The site tells every robot, or AI ones by name, to stay out of the pages that this needs
+ * Left to the rider's own browser. The site tells every robot, or AI ones by name, to stay out of the pages that Vialo would read
  * (robots.txt), or its terms allow no other means than its own (Metro de Sevilla, Renfe). Read on 30 December 2026.
  */
 export const REFUSED = new Set(["castilla-y-leon-buscyl", "vigo-passvigo", "sant-cugat-moventis", "tenerife-ten-mas-movil", "sevilla-metro", "abono-unico", "renfe-bono-ave", "renfe-regional-avant"]);

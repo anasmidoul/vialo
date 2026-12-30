@@ -10,8 +10,8 @@ import { checkSocket, cleanLeftovers, sessionDir, socketPath } from "./files.js"
 import type { PageView } from "./portal.js";
 import type { Goal } from "../regions/card-sites.js";
 
-/** After these nobody knows whether a press with a yes was still sent. */
-const CUT_OFF = ["cancelled", "closed", "internal"];
+/** If the answer to such a line is lost, nobody knows what the press did. */
+const SURE = /^(ai )?(press \d+ \S+ yes$|fill-yes )/;
 
 /** Sends one line to the background process. */
 export async function ask(line: Line, options: Options, signal?: AbortSignal): Promise<unknown> {
@@ -20,22 +20,20 @@ export async function ask(line: Line, options: Options, signal?: AbortSignal): P
     await cleanLeftovers(options.base);
     if (!existsSync(sessionDir(options.base))) throw new VialoError("no_session");
     if (checkSocket(options.base)) answer = await talk(line, options, signal);
-    if (signal?.aborted) throw new VialoError("cancelled");
+    if (signal?.aborted) throw new VialoError(SURE.test(line) ? "pressed_unknown" : "cancelled");
     if (answer !== null) break;
     // The session is just starting or closing. Say which only when it is settled.
     if (Date.now() > end) throw new VialoError("busy");
     await new Promise((r) => { setTimeout(r, 200); });
   }
-  if (!answer) throw new VialoError("closed");
+  if (!answer) throw new VialoError(SURE.test(line) ? "pressed_unknown" : "closed");
   const reply = JSON.parse(answer) as Reply;
   if (!reply.ok) throw new VialoError(reply.error);
   return reply.data;
 }
 
-/** The same for a line that answers with a page. If the answer to a press with a yes is lost, nobody knows what the press did. */
-export const askPage = (line: Line, options: Options, signal?: AbortSignal) => ask(line, options, signal).catch((error: unknown) => {
-  throw /^(ai )?(press \d+ \S+ yes$|fill-yes )/.test(line) && CUT_OFF.includes(codeOf(error)) ? new VialoError("pressed_unknown") : error;
-}) as Promise<PageView>;
+/** The same for a line that answers with a page. */
+export const askPage = (line: Line, options: Options, signal?: AbortSignal) => ask(line, options, signal) as Promise<PageView>;
 
 /** Undefined: no card is open. */
 export const statusOf = (options: Options) => ask("status", options).catch((error: unknown) => { if (codeOf(error) !== "no_session" && codeOf(error) !== "closed") throw error; }) as Promise<Status | undefined>;

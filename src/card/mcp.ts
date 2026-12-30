@@ -15,7 +15,7 @@ import { codeOf, type ErrorCode, messageOf, VialoError } from "./errors.js";
 import type { PageView } from "./portal.js";
 import { clock, pageNotes } from "./render.js";
 import { maskNumbers } from "./risk.js";
-import { cardOf, type Goal, REFUSED } from "../regions/card-sites.js";
+import { cardOf, type Goal, needsAccount, REFUSED } from "../regions/card-sites.js";
 
 // shortcut: a longer page is cut here and says so; add a "start" to read_page if a real operator's page ever needs it.
 const LONGEST = 30_000;
@@ -76,13 +76,20 @@ export function pageForAi(view: PageView): string {
   ].join("\n"));
 }
 
+const ACCOUNT: Record<string, string> = {
+  true: "The rider signs in, in the window that opens.",
+  false: "It works without an account: the rider types the number of the card in the window that opens.",
+  see: "To see it the rider signs in, in the window that opens. The top-up works without an account, with the number of the card, which the rider types there.",
+  topUp: "To top it up the rider signs in, in the window that opens. Seeing it works without an account, with the number of the card, which the rider types there.",
+};
+
 const localSteps = (options: Options): Steps => (card, visible, payable) => {
   const site = options.sites[card.id];
   if (!site) return webSteps(card, visible, payable);
   const can = [...(site.see ? ['to "see" to see what is on it'] : []), ...(site.topUp ? ['to "top-up" to top it up'] : [])].join(", or ");
   return [
     "How to help the rider (\"you\" above):",
-    `- Call open_card with "${card.id}", ${can}. ${site.signIn ? "The rider signs in, in the window that opens." : "The first page works without an account: the rider types the number of the card in the window that opens."} What you read there enters this conversation.`,
+    `- Call open_card with "${card.id}", ${can}. ${ACCOUNT[String(site.signIn)]} What you read there enters this conversation.`,
     ...(payable ? ['- Before they pay, tell them what they must do afterwards ("After paying") and how long it takes; if they travel sooner, offer "Other ways". Until that step is done say "paid", never "topped up".'] : []),
   ];
 };
@@ -118,9 +125,10 @@ export function vialo(options: Options): McpServer {
     const open = await statusOf(options);
     if (open && !open.ai) throw new VialoError("not_yours");
     if (open && open.card !== card) throw new VialoError("already_open");
-    if (open?.ready) return pageForAi(await askPage(`ai go ${wanted}`, options, signal));
+    const account = needsAccount(site, wanted);
+    if (open && (open.ready || !account)) return pageForAi(await askPage(`ai go ${wanted}`, options, signal));
     if (!open) await openWindow(options, card, wanted, true);
-    if (!site.signIn) return pageForAi(await askPage("ai page", options, signal));
+    if (!account) return pageForAi(await askPage("ai page", options, signal));
     return `A Chrome window is open on the rider's computer, at the sign-in page of ${cardOf(card)?.name ?? "their card"}. Nothing in it is read yet. Tell the rider in one line to sign in there and to tell you when they are in. Then call read_page.`;
   });
 

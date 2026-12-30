@@ -24,6 +24,34 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     expect(posts("/charged")).toBe(0);
   });
 
+  it("knows the three digits by other names, and a sign-in without a form", async () => {
+    w = await World.create();
+    expect(await w.tool("open_card", { card: "x-ccv", to: "top-up" })).toContain("asks for a bank card");
+    await w.tool("close_card");
+    const page = await w.tool("open_card", { card: "x-loose", to: "see" });
+    expect(page).toContain("Consultar");
+    expect(page).not.toMatch(/ana@example|s3cret/);
+    expect(await w.press(page, "Entrar", true)).toContain("that one is the rider's");
+    expect(posts("/")).toBe(0);
+  });
+
+  it("knows that only one of the two pages needs an account", async () => {
+    w = await World.create();
+    expect(await w.tool("open_card", { card: "x-half", to: "see" })).toContain("sign in there");
+    expect(await w.tool("open_card", { card: "x-half", to: "top-up" })).toContain("Recargar");
+  });
+
+  it("does not let a person press by the page that only the AI saw", async () => {
+    w = await World.create();
+    const { openWindow } = await import("../../src/card/ask.js");
+    w.did.add("signed-in");
+    await openWindow(w.options, "x-account", "see", true);
+    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    await w.run("page");
+    await w.press(await w.tool("read_page"), "Movimientos");
+    expect((await w.run("press", "1", "--yes")).code).toBe(16);
+  });
+
   it("stops at a check for people", async () => {
     w = await World.create();
     expect(await w.tool("open_card", { card: "x-only-see", to: "see" })).toContain("a check that only a person can pass");

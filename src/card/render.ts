@@ -3,7 +3,7 @@ import type { PageView } from "./portal.js";
 /** What to know about a page beside its text. "again": how whoever reads this looks at the page again. */
 export const pageNotes = (view: PageView, again: string): string[] => [
   ...(view.rider === "other site" ? [`The window is now on another site, ${view.host || "without a name"}: usually the bank, or a sign-in service. Vialo reads and presses nothing there. The rider finishes it in the Chrome window, which is in front now. Afterwards: ${again}`] : []),
-  ...(view.rider === "bank card" ? [`This page asks for a bank card, so Vialo reads and presses nothing on it. The rider checks the amount and pays in the Chrome window, which is in front now. Afterwards: ${again}`] : []),
+  ...(view.rider === "bank card" ? [`This page asks for a bank card, or for the secret code of the transport card, so Vialo reads and presses nothing on it. The rider fills it in, and pays if it is the payment, in the Chrome window, which is in front now. Afterwards: ${again}`] : []),
   ...(view.rider === "sign-in" ? [`The page asks for a password, which only the rider types, in the Chrome window, which is in front now. Afterwards: ${again}`] : []),
   ...(view.away ? [`Another site, ${view.away}, opened in a tab of its own: usually the bank. Vialo does not read it. The rider finishes it there, in the Chrome window. Afterwards: ${again}`] : []),
   ...(view.question ? ["The site waits for an answer to this question. 1 says yes to it, 2 says no."] : []),

@@ -89,7 +89,7 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
     if (reader === "ai" && !ai) throw new VialoError("not_yours");
     if (command === "close") return (leaving ??= signOut());
     if (leaving) throw new VialoError("closed");
-    if (command === "window") return portal!.show();
+    if (command === "window") { lastUse = Date.now(); return portal!.show(); }
     return exclusive(async (p): Promise<PageView> => {
       // Whoever asks for a page says with it that the rider is in. Before that nothing in the window is looked at.
       if (!ready) { await p.start(); ready = true; }
@@ -104,10 +104,11 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
       portal?.cancel();
       await new Promise((r) => { setTimeout(r, 50); });
     }
-    if (!ready || !site!.signIn) return { signedOut: null };
+    if (!ready) return { signedOut: null };
     // Whatever state the page is in, this must reach the end, where Chrome is closed.
     const tooLong = new Promise<false>((r) => { setTimeout(r, 20_000, false); });
-    return { signedOut: await Promise.race([exclusive((p) => p.signOut()).catch(() => false), tooLong]) };
+    const signedOut = await Promise.race([exclusive((p) => p.signOut()).catch(() => false), tooLong]);
+    return { signedOut: signedOut || (site!.signIn ? false : null) };
   }
 
   function serve(socket: Socket) {
@@ -138,6 +139,7 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
       owns = false;
       const send = () => new Promise<void>((resolve) => { socket.once("close", () => resolve()).end(JSON.stringify(result)); setTimeout(resolve, 1000); });
       if (!(command === "close" && result.ok) && !(!result.ok && result.error === "closed")) return void send();
+      if (leaving) await leaving.catch(() => {}); // Another command, cut short by a close, must not end Chrome before the site has signed out.
       await end((clean) => {
         if (!clean) result = { ok: false, error: "not_deleted" };
         return send();
@@ -160,7 +162,7 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
       }
     }
     chrome = await Chrome.launch(options, dir, start);
-    portal = new Portal(chrome, options, site);
+    portal = new Portal(chrome, options, site, goal);
     void chrome.exited.then(() => end());
     server = createServer(serve);
     await new Promise<void>((resolve, reject) => { server!.once("error", reject).listen(socketPath(options.base), resolve); });

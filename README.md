@@ -38,6 +38,8 @@ git clone https://github.com/anasmidoul/vialo.git
 cd vialo && npm ci && npm run build && npm link
 ```
 
+If `npm link` ends with `EACCES`, run `sudo npm link` in that folder.
+
 **In Claude Code:** `claude mcp add --scope user vialo -- vialo mcp`
 
 **In Claude Desktop:** Settings → Developer → Edit Config, add this, and start Claude again. Put the two paths that `which node` and `which vialo` print:
@@ -65,7 +67,7 @@ vialo close            # signs out, closes the window and deletes its data
 | Chooses the amount and presses "continue", after your yes | Press "pay", and pay at the bank |
 | Says what to do so that the money reaches the card | Save a bank card, turn on automatic top-ups, close the account |
 
-- It never reads a bank page, a page that asks for a bank card or a password. The program enforces this; it is not just an instruction to the AI.
+- It never reads a bank page, a page that asks for a bank card, or what is typed in a sign-in form. Where the card needs an account, it reads nothing of a page that asks for a password. The program enforces this; it is not just an instruction to the AI.
 - Nothing goes through a server of Vialo. If you use an AI, what it reads on your card goes to the company that runs that AI, like the rest of the chat. Long card numbers and ID numbers are shortened first.
 - The window closes, and its data is deleted, when you say so or after half an hour without use.
 

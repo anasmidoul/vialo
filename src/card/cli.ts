@@ -8,7 +8,7 @@ import { codeOf, ERRORS, messageOf, VialoError } from "./errors.js";
 import { serve } from "./mcp.js";
 import type { PageView } from "./portal.js";
 import { clock, pageNotes } from "./render.js";
-import { cardOf, type Goal, REFUSED } from "../regions/card-sites.js";
+import { cardOf, type Goal, needsAccount, REFUSED } from "../regions/card-sites.js";
 
 const HELP = `vialo: see and top up your public transport card, from this terminal or from an AI program
 Unofficial. You sign in and pay yourself, on the operator's own site.
@@ -107,7 +107,8 @@ async function choose(words: string, goal: Goal, options: Options): Promise<Tran
 
 async function open(words: string, goal: Goal, ai: boolean, options: Options): Promise<void> {
   const now = await statusOf(options);
-  if (now && (!words || cardsById(words)[0]?.id === now.card)) return go(await askPage(`go ${goal}`, options), options);
+  const byId = cardsById(words);
+  if (now && (!words || (byId.length ? byId : findCards(words)).some((c) => c.id === now.card))) return go(await askPage(`go ${goal}`, options), options);
   if (now) throw new VialoError("already_open");
   if (!words) throw new VialoError("usage");
   const card = await choose(words, goal, options);
@@ -115,7 +116,7 @@ async function open(words: string, goal: Goal, ai: boolean, options: Options): P
   await openWindow(options, card.id, goal, ai);
   out(`A Chrome window is open for ${card.name}.`);
   if (goal === "topUp" && card.topUp.after) out(`After paying: ${card.topUp.after}`);
-  if (options.sites[card.id]!.signIn) {
+  if (needsAccount(options.sites[card.id]!, goal)) {
     if (!terminal()) return out("Sign in there, and then: vialo page");
     await question("Sign in there, and then press Enter here. ");
   }

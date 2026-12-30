@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPersonalNumber, maskNumbers, risk, riskyChoice } from "../../src/card/risk.js";
+import { isPersonalNumber, keepsCard, maskNumbers, risk, riskyChoice, showsSavedCard } from "../../src/card/risk.js";
 import { REFUSED, SITES } from "../../src/regions/card-sites.js";
 import type { Control } from "../../src/card/look.js";
 import { parse } from "../../src/card/daemon.js";
@@ -10,7 +10,8 @@ const of = (name: string, more: Partial<Control> = {}) => risk({ number: 1, name
 describe("which buttons are whose", () => {
   // Words of the operators' own pages, read on 30 December 2026.
   it.each(["Pagar", "Pagar ahora", "Realizar el pago", "Pago con tarjeta", "Recargar con Bizum", "Finalizar compra", "Comprar", "Cargar", "Carregar", "CARGAR SALDO", "Pay now", "Iniciar sesión", "Acceso con contraseña",
-    "Cerrar sesión", "Crear cuenta", "Dar de Baja", "Eliminar cuenta", "Recarga automática", "Guardar tarjeta bancaria", "Domiciliación", "Transferir saldo", "Cambiar mis datos"])("leaves \"%s\" to the rider", (name) => {
+    "Cerrar sesión", "Crear cuenta", "Dar de Baja", "Eliminar cuenta", "Recarga automática", "Guardar tarjeta bancaria", "Domiciliación", "Transferir saldo", "Cambiar mis datos",
+    "Confirmar Recàrrega", "Realitzar recàrrega", "Finalitza la compra", "Eliminar el meu compte", "Donar-me de baixa", "Pechar a conta", "Kontua ezabatu"])("leaves \"%s\" to the rider", (name) => {
     expect(of(name)).toBe("never");
   });
   it.each(["Recargar", "Continuar", "Siguiente", "Confirmar datos", "Bloquear tarjeta", "Eliminar Tarjeta", "Añadir tarjeta", "Aceptar", "Something nobody knows", ""])("asks before \"%s\"", (name) => {
@@ -25,6 +26,13 @@ describe("which buttons are whose", () => {
     expect(of("20 €", { kind: "choice" })).toBe("free");
     expect(of("Acepto las condiciones", { kind: "choice" })).toBe("yes");
     expect(riskyChoice("Guardar para la próxima vez")).toBe(true);
+    for (const tick of ["Deseo almacenar mi tarjeta de crédito", "Desa la targeta per a pròxims pagaments", "Activar recarga automática"]) { expect(of(tick, { kind: "choice" }), tick).toBe("never"); expect(keepsCard(tick)).toBe(true); }
+    expect(keepsCard("20 €")).toBe(false);
+    for (const last of ["Comprar", "Cargar saldo"]) expect(of(last, { kind: "link" }), last).toBe("yes");
+  });
+  it("knows a saved bank card when it sees one", () => {
+    for (const l of ["Visa **** 1111", "•••• 4242", "Mastercard terminada en 1234", "XXXX-1234"]) expect(showsSavedCard([l]), l).toBe(true);
+    for (const l of ["Saldo: 4,50 €", "Pago con Visa o Mastercard", "30/12/2026", "Tarjeta 1234 5678 9012 3456"]) expect(showsSavedCard([l]), l).toBe(false);
   });
 });
 
@@ -35,6 +43,7 @@ describe("numbers that say who somebody is", () => {
   });
   it("shortens them for an AI, and leaves balances and dates", () => {
     expect(maskNumbers("Tarjeta 1234 5678 9012 3456, DNI 12345678Z, NIE X1234567L")).toBe("Tarjeta …3456, DNI (ID number), NIE (ID number)");
+    expect(maskNumbers("ES9121000418450200051332, 12345678z")).toBe("ES…1332, (ID number)");
     expect(maskNumbers("Saldo 14,50 € el 30/12/2026 a las 10:45")).toBe("Saldo 14,50 € el 30/12/2026 a las 10:45");
   });
 });

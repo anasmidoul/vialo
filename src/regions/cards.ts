@@ -2200,7 +2200,7 @@ export const CARDS: TransportCard[] = [
     validOn: "Interbus intercity buses (coaches) in the Región de Murcia on the route you choose, only with tickets bought on the website; it is not the plastic Interbus card",
     topUp: {
       how: "web",
-      signIn: false,
+      signIn: true,
       at: "comprasweb.interbus.es/venta/bonos (COMPRAR BONOS > BONO POR TRAYECTO > BUSCAR > SELECCIONAR > VISA/MASTERCARD)",
       offers: "10 trips on one route, as a new pass or as a top-up of the digital pass you already have",
       have: "origin and destination; the number and PIN of your digital pass if you already have one, or else the passenger details the form asks for; and a Visa or Mastercard",

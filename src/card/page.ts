@@ -61,11 +61,17 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const elements = all(document.body);
   const isSecret = (el: Element) => el.matches('input[type="password"]');
   // The words of the browser's own autofill, and the three digits on the back. "Card number" alone can be the transport card, and a "security code" a check against robots.
-  const isBank = (el: Element) => el.matches("input,select") && (/(^|\s)cc-/.test(el.getAttribute("autocomplete") ?? "") || /(^|[^a-z])(cv[vc]2?|csc)($|[^a-z])/i.test([el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("aria-label"), ...[...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent)].join(" ")));
+  const isBank = (el: Element) => el.matches("input,select") && (/(^|\s)cc-/.test(el.getAttribute("autocomplete") ?? "") || /(^|[^a-z])(cv[vc]2?|ccv2?|csc)($|[^a-z])/i.test([el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("aria-label"), ...[...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent)].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2")));
   if (elements.some((el) => isBank(el) && seen(el))) return { ...empty, stamp: "bank", bank: true };
   // The fields of a sign-in form, whose values nobody but the rider needs.
-  const signIns = elements.filter((el) => isSecret(el)).map((el) => (el as HTMLInputElement).form);
-  const isSignIn = (el: Element) => isSecret(el) || Boolean((el as HTMLInputElement).form && signIns.includes((el as HTMLInputElement).form));
+  // Without a form it is the smallest part of the page that also holds the name and a button with words, not the eye that shows the password.
+  const around = (secret: Element) => {
+    let el = secret.parentElement;
+    while (el && el !== document.body && !(el.querySelector('input:not([type="password"],[type="hidden"],[type="checkbox"],[type="radio"],[type="submit"],[type="button"])') && [...el.querySelectorAll('button,a,[role="button"],input[type="submit"]')].some((b) => /\p{L}/u.test(b.textContent || (b as HTMLInputElement).value || "")))) el = el.parentElement;
+    return el === document.body ? null : el;
+  };
+  const signIns = elements.filter((el) => isSecret(el)).map((el) => (el as HTMLInputElement).form ?? (seen(el) ? around(el) : null)).filter((el) => el !== null);
+  const isSignIn = (el: Element) => isSecret(el) || signIns.some((part) => part === (el as HTMLInputElement).form || part.contains(el));
   if (q.op === "scroll") {
     for (const el of [document.scrollingElement, ...elements]) if (el && el.scrollHeight > el.clientHeight + 40 && (el === document.scrollingElement || /auto|scroll/.test(style(el).overflowY))) el.scrollTop = el.scrollHeight;
     return { size: elements.length };
@@ -611,7 +617,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const steady = steadyLines.map(timeless).map(finish).filter((l) => !isClock(l)).join("\n").replace(LEFT, "$1") + turning.join("\n");
   let [h1, h2] = [0xdeadbeef, 0x41c6ce57];
   for (const char of `${location.pathname}${location.hash}\n${steady}`) { const c = char.codePointAt(0)!; h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
-  const stamp = [h1, h2].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
+  const stamp = [h1, h2].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("").slice(0, 15) + "f"; // A letter at the end: no long number, which would be shortened for an AI.
 
   if (q.op === "look") {
     const simple = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

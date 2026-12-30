@@ -9,18 +9,23 @@ const any = (...words: string[]) => new RegExp(words.join("|"));
 const RIDER_ONLY = any(
   // Pays, or goes to pay: with a bank card saved in the account, this press alone can charge it.
   "\\b(pagar|pague|paga|pago|pagament|pagamento|ordaindu|ordainketa|pay|payment|checkout|bizum|visa|mastercard|paypal)\\b",
-  "\\b(realizar|finalizar|confirmar|completar|tramitar|terminar|efectuar|formalizar|finalitzar|realitzar|tramitar|completa|finaliza|confirma) (la |el |mi |tu |su |teva |meva )?(compra|pedido|recarga|carrega|comanda|operacion|operacio|venta)\\b", "\\bcomprar (ahora|ara|agora|ya)\\b", "\\b(buy|order|place order) now\\b",
+  "\\b(realizar|finalizar|confirmar|completar|tramitar|terminar|efectuar|formalizar|finalitzar|realitzar|tramitar|completa|finaliza|confirma|realiza|finalitza|realitza) (la |el |mi |tu |su |teva |meva )?(compra|pedido|recarga|recarrega|carrega|comanda|operacion|operacio|venta)\\b", "\\bcomprar (ahora|ara|agora|ya)\\b", "\\b(buy|order|place order) now\\b",
   // Pays by itself later, or keeps a bank card.
   "\\b(auto ?recarga|auto ?recarrega|domicili\\w+|recurrente|recurrent|suscri\\w+|subscri\\w+)\\b", "\\b(recarga|recarrega|carrega|renovacion|renovacio|pago)s? (automatic|periodic|recurrent)\\w*", "\\bautomatic\\w* (top ?up|recarga)",
   "\\b(guardar|recordar|anadir|agregar|registrar|desar|afegir|save|add) (la |esta |una |mi |nueva |nova )*(tarjeta|targeta|tarxeta|card) (bancaria|de credito|de debito|de credit|de debit)",
   // Moves money or ends something for good.
-  "\\b(transferir|traspas\\w+|transfer|reembols\\w+|devolu\\w+|devolver|refund)\\b", "\\b(eliminar|borrar|esborrar|suprimir|cancelar|dar de baja|darse de baja|donar de baixa|tancar|cerrar|delete) (la |el |mi |tu |su |meva |teva |esta |este )*(cuenta|compte|conta|usuario|usuari|perfil|account|registro)\\b", "\\bdar(se|me)? de baja\\b",
+  "\\b(transferir|traspas\\w+|transfer|reembols\\w+|devolu\\w+|devolver|refund)\\b", "\\b(eliminar|borrar|esborrar|suprimir|cancelar|dar de baja|darse de baja|donar de baixa|tancar|cerrar|pechar|delete) (la |el |a |o |mi |tu |su |meu |teu |meva |teva |mina |tua |esta |este )*(cuenta|compte|conta|usuario|usuari|perfil|account|registro)\\b", "\\b(dar|donar) ?(se|me)? de (baja|baixa)\\b", "\\bkontua (ezabatu|itxi)\\b",
   // Signs in or out, and who the rider is.
   "\\b(contrasena|contrasenya|contrasinal|pasahitza|password|clave|pin)\\b", "\\b(iniciar|inicia|inicie|inicio de|iniciar la) (sesion|sessio)\\b", "\\b(log ?in|sign ?in|identificarse|identificar me|saioa hasi)\\b", "\\b(cerrar|pechar|tancar|finalizar) (la |tu |mi )?(sesion|sessio)\\b", "\\b(desconectar(se)?|salir|sair|sortir|logout|log out|sign out|saioa itxi|irten)\\b",
   "\\b(registr(o|arse|arme|ate|a t|e se)|crear (una |tu |mi )?(cuenta|compte|conta)|crea (tu|una) cuenta|sign up)\\b", "\\b(modificar|actualizar|actualitzar|editar|cambiar|canviar) (los |tus |sus |mis |el |la |les |meus |meves |teves |mi |tu |su )*(datos|dades|perfil|telefon|correo|correu|email|direccion|domicili)",
 );
 /** Whole names. On some of these sites that button is the last one before the money moves (TIB "Cargar", Barik "Comprar", Burgos "Cargar saldo"). */
 const LAST = /^(comprar|cargar|carrega|carregar|erosi|kargatu)( (el )?saldo)?$/;
+/** A tick or an entry of a list that keeps the bank card, or pays by itself from then on. In the words of Metro de Málaga: "Deseo almacenar mi tarjeta de crédito". */
+const KEEPS = /\b(guard|record|recuerd|almacen|desa|save|gorde)\w*\b.*\b(tarjeta|targeta|tarxeta|txartela|card)|\bauto ?recarr?e?ga|\b(recarga|recarrega|top ?up)s? (automatic|periodic|recurrent)|\bautomatic\w* (recarga|recarrega|top ?up)/;
+export const keepsCard = (value: string) => KEEPS.test(plainWords(value));
+/** A bank card saved in the account, as "Visa **** 1234" or "terminada en 1234". With one, any button of the page can be the one that pays. */
+export const showsSavedCard = (lines: string[]) => lines.some((l) => /(?:[*•·●]{2,}|\bx{4,}|\.{4,})[ -]?\d{4}\b/i.test(l) || /\b(visa|mastercard|maestro|american express|amex)\b.{0,30}\b\d{4}\b/i.test(l));
 /** Cookies: refusing them changes nothing for the rider. */
 const NO_COOKIES = /^(rechazar|rebutjar|denegar|rexeitar|reject)( all| todo| todas| tot| totes)?( las| les| the)?( cookies)?( opcionales| no necesarias)?$/;
 const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|suprimi|confirm|reserv|solicit|sol licit|pedir|enviar|guardar|desar|gorde|grabar|registrar|acept|accept|onartu|modific|cambi|canvi|aldatu|renov|marcar|tramit|finaliz|(des)?bloquear|(des)?bloquejar|(des)?activar|validar|asignar|(des)?vincular|asociar|anadir|afegir|engadir|gehitu|si$|bai$|ok$)/;
@@ -41,9 +46,9 @@ export function risk(control: Control): "free" | "yes" | "never" {
   // A field or a choice is not sent yet, and "how to pay" is one of them.
   const waits = control.kind === "field" || control.kind === "choice";
   if (!waits && RIDER_ONLY.test(plainWords(control.name + control.hint)) && !(SHOWS.test(name) && !control.acts)) return "never";
-  if (!waits && control.kind !== "link" && LAST.test(name)) return "never";
+  if (!waits && LAST.test(name)) return control.kind === "link" ? "yes" : "never";
   if (control.kind === "field") return "free";
-  if (control.kind === "choice") return name.startsWith("no words") ? "never" : riskyChoice(control.name) ? "yes" : "free";
+  if (control.kind === "choice") return name.startsWith("no words") || keepsCard(name) ? "never" : riskyChoice(control.name) ? "yes" : "free";
   if (NO_COOKIES.test(name)) return "free";
   const changes = CHANGES.test(name) || control.acts;
   if (control.toggle || SHOWS.test(name)) return changes && !SHOWS.test(name) ? "yes" : control.acts ? "yes" : "free";
@@ -63,5 +68,5 @@ export const isPersonalNumber = (value: string) => {
 
 /** What an AI gets of the numbers on a page: enough to tell two cards apart. The rider sees all of them in the window. */
 export const maskNumbers = (text: string) => text
-  .replace(/\b(?:\d{10,}|\d{4}(?:[ -]\d{4}){2,}(?:[ -]\d{1,4})?)\b/g, (n) => `…${n.replace(/\D/g, "").slice(-4)}`)
-  .replace(/\b(?:[XYZ]-?\d{7}|\d{8})[ -]?[A-Z]\b/g, "(ID number)");
+  .replace(/(?<!\d)(?:\d{10,}|\d{4}(?:[ -]\d{4}){2,}(?:[ -]\d{1,4})?)\b/g, (n) => `…${n.replace(/\D/g, "").slice(-4)}`)
+  .replace(/\b(?:[XYZxyz]-?\d{7}|\d{8})(?:[ -]?[A-Z]|[a-z])\b/g, "(ID number)");
