@@ -147,6 +147,10 @@ export function fmtDelay(s: number): string {
   return `${s > 0 ? "+" : "−"}${a < 60 ? `${a} s` : `${Math.round(a / 60)} min`}`;
 }
 
+export const outsideRegion = ({ bbox: [minLon, minLat, maxLon, maxLat] }: Pick<RegionConfig, "bbox">, lat: number, lon: number): boolean =>
+  lat < minLat || lat > maxLat || lon < minLon || lon > maxLon;
+export const outsideText = (coverageName: string): string => `The location is outside the area this server covers (${coverageName}); no stops or alerts are known there.`;
+
 /**
  * One-shot location gate. Coordinates are used for this call only: never stored, logged or echoed.
  * Returns a refusal (structured, not thrown) or null when the location may be used.
@@ -175,10 +179,7 @@ export function checkLocation(
   if (!Number.isFinite(args.lat) || !Number.isFinite(args.lon) || Math.abs(args.lat) > 90 || Math.abs(args.lon) > 180) {
     return refuse("invalid-location", "The coordinates are not a valid latitude/longitude.");
   }
-  const [minLon, minLat, maxLon, maxLat] = region.bbox;
-  if (args.lat < minLat || args.lat > maxLat || args.lon < minLon || args.lon > maxLon) {
-    return refuse("out-of-region", `The location is outside the area this server covers (${coverageName}); no stops or alerts are known there.`);
-  }
+  if (outsideRegion(region, args.lat, args.lon)) return refuse("out-of-region", outsideText(coverageName));
   return null;
 }
 

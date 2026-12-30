@@ -61,6 +61,7 @@ export interface BoardPhrases {
   /** A station id with no line of its own whose board points to stops nearby (Madrid: Metro Ligero stations not linked to their platforms). */
   noOwnLines: string;
   canceledLater: (list: string) => string;
+  skippedLater: (list: string) => string;
   notLive: (list: string) => string;
   liveFeed: (list: string) => string;
   why: Record<string, string>;
@@ -131,6 +132,7 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   busRoute: " (bus)",
   noOwnLines: "No timetabled line is listed under this id itself: ask for one of the stops above.",
   canceledLater: (list) => `Canceled later in the window: ${list}.`,
+  skippedLater: (list) => `Running, but not stopping here: ${list}.`,
   notLive: (list) => `Not live: ${list}.`,
   liveFeed: (list) => `Live feed: ${list}.`,
   why: {
@@ -249,6 +251,7 @@ const SPANISH: BoardPhrases = {
   busRoute: " (autobús)",
   noOwnLines: "Ninguna línea con horario figura bajo este identificador: consulte una de las paradas de arriba.",
   canceledLater: (list) => `Canceladas más tarde: ${list}.`,
+  skippedLater: (list) => `Circulan, pero no paran aquí: ${list}.`,
   notLive: (list) => `Sin tiempo real: ${list}.`,
   liveFeed: (list) => `Datos en tiempo real: ${list}.`,
   why: {
@@ -357,6 +360,7 @@ const CATALAN: BoardPhrases = {
   busRoute: " (autobús)",
   noOwnLines: "Sota aquest identificador no hi ha cap línia programada: consulteu una de les parades de dalt.",
   canceledLater: (list) => `Cancel·lades més tard: ${list}.`,
+  skippedLater: (list) => `Circulen, però no paren aquí: ${list}.`,
   notLive: (list) => `Sense temps real: ${list}.`,
   liveFeed: (list) => `Dades en temps real: ${list}.`,
   why: {

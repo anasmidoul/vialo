@@ -181,12 +181,12 @@ describe("cross-region names and coverage messages", () => {
       }
     });
 
-    it("plan_journey from coordinates: the same answer as one region, naming no region", async () => {
+    it("plan_journey from coordinates: the same sentence, not 'no stop near you'", async () => {
       const args = { from_lat: VALENCIA.lat, from_lon: VALENCIA.lon, to_lat: 39.48, to_lon: -0.37, location_consent: true, date: "2026-12-11", time: "21:30" };
-      const own = await call(catOnly, "plan_journey", args);
-      expect(own.text).not.toMatch(/Catalonia|Madrid/);
-      expect(await call(catMad, "plan_journey", args)).toEqual(own);
-      expect(await call(madCat, "plan_journey", args)).toEqual(await call(madOnly, "plan_journey", args));
+      for (const [client, names] of [[catOnly, CAT], [madOnly, MAD], [catMad, `${CAT} and ${MAD}`]] as const) {
+        const r = await call(client, "plan_journey", args);
+        expect(r.s.error).toMatchObject({ code: "out-of-region", message: outside(names) });
+      }
     });
   });
 
@@ -231,6 +231,9 @@ describe("cross-region names and coverage messages", () => {
       expect(both.isError).toBe(true);
       expect(both.s.error.code).toBe("region-ambiguous");
       expect(both.text).toMatch(/'catalonia' or 'madrid'/);
+      // A name found nowhere is said to be, and not to exist in both.
+      const half = await call(catMad, "plan_journey", journey("Nowhere Xyz", "Santa"));
+      expect(half.s.error.message).toMatch(/^No stop named 'Nowhere Xyz' in any region covered\. Stops named 'Santa' exist in /);
       // Narrowed by region: that region's own answer.
       await same("plan_journey", { ...journey("Santa", "Tarragona"), region: "madrid" }, ["catalonia", "madrid"], "madrid");
       await same("plan_journey", journey("Nowhere Xyz", "Nowhere Abc"), ["madrid", "catalonia"], "madrid");

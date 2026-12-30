@@ -28,4 +28,6 @@ it("board (es, ca, en) and nearby say the published timetable is nearly empty to
   expect(en.notes.join(" ")).toMatch(/little or no service today/);
   const n = (await nearby(makeDeps(store), { lat: 41.3917, lon: 2.1649, consent: true, now: NOW })) as NearbyResult;
   expect(n.summary).toMatch(/little or no service today/);
+  // A board asked for one line says nothing of the others.
+  expect((await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, line: "R11" })).summary).not.toMatch(/Lines? [^:]*R2/);
 });

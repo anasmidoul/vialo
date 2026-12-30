@@ -12,7 +12,7 @@
  *   date (SqliteStore.loadGaps): a works variant beside the line's regular routes.
  *
  * Thin days (thin_service, every feed): dates on which an operator that is running now has under a tenth of the trips it
- * has at most on that weekday, or none after its last date. A hole in the published file (no metro on a Friday), an
+ * usually has on that weekday (usualByWeekday), or none after its last date. A hole in the published file (no metro on a Friday), an
  * operator's timetable that ends, or a holiday: answers say the timetable is nearly empty, not which of them it is.
  */
 import type Database from "better-sqlite3";
@@ -72,18 +72,42 @@ const THIN_MIN_TRIPS = 10;
 /** Running now: it has trips within this many days of the ingest. Seasonal services out of season are not thin. */
 const THIN_RUNNING_DAYS = 21;
 
-/** The operator (one agency, one mode), or for feeds with reportTimetableGaps the line, whose thin days are counted together. */
-const thinKey = (r: { agencyId: string; routeType: number; feedId: string; shortName: string | null }, byLine: boolean): string =>
-  JSON.stringify([r.agencyId, r.routeType, ...(byLine ? [r.feedId, r.shortName] : [])]);
+/** Weeks around the ingest that say what is usual now: a summer peak or an old exception does not. */
+const USUAL_DAYS = 42;
+/** A weekday is usual when this many of its dates in those weeks have at least half its fullest day's trips. */
+const USUAL_MIN_DATES = 3;
+/** The one weekday that is not may be a hole in the file (every Friday but the holidays) when its fullest day has this share of the busiest weekday's. */
+const HOLE_MIN_SHARE = 0.4;
+
+type GapFeed = Pick<StaticFeedConfig, "id" | "reportTimetableGaps" | "townInRouteId">;
+
+/** The operator (one agency, one mode), or for feeds with reportTimetableGaps the line (of its town), whose thin days are counted together. */
+const thinKey = (r: { agencyId: string; routeType: number; feedId: string; shortName: string | null; routeId: string }, feed: GapFeed | undefined): string => {
+  const town = feed?.townInRouteId ? (new RegExp(feed.townInRouteId).exec(r.routeId)?.[1] ?? "") : "";
+  return JSON.stringify([r.agencyId, r.routeType, ...(feed?.reportTimetableGaps ? [r.feedId, r.shortName, ...(town ? [town] : [])] : [])]);
+};
+
+/**
+ * The trips usual on each weekday (Monday = 0), 0 where the operator does not normally run: a line that runs only at
+ * weekends also runs on a holiday that falls on a Wednesday, and its other Wednesdays are not a hole.
+ */
+function usualByWeekday(perDay: Map<number, number>, today: number): number[] {
+  const [from, to] = [addDays(today, -USUAL_DAYS), addDays(today, USUAL_DAYS)];
+  const near = [0, 1, 2, 3, 4, 5, 6].map((w) => [...perDay].filter(([d]) => d >= from && d <= to && weekdayOf(d) === w).map(([, n]) => n));
+  const most = near.map((ns) => Math.max(0, ...ns));
+  const rare = near.map((ns, w) => ns.filter((n) => n >= most[w]! / 2).length < USUAL_MIN_DATES);
+  const oneHole = rare.filter(Boolean).length === 1;
+  return most.map((n, w) => (!rare[w] || (oneHole && n >= Math.max(...most) * HOLE_MIN_SHARE) ? n : 0));
+}
 
 /** Fills thin_service. Run after timetable repairs. `today`: YYYYMMDD. */
 export function recordThinService(db: Database.Database, feeds: StaticFeedConfig[], today: number): void {
-  const byLine = new Set(feeds.filter((f) => f.reportTimetableGaps).map((f) => f.id));
+  const feedOf = new Map(feeds.map((f) => [f.id, f]));
   const groups = new Map<string, Map<number, number>>(); // key → service → trips
   for (const r of db
-    .prepare("SELECT r.agency_id AS agencyId, r.route_type AS routeType, r.feed_id AS feedId, r.short_name AS shortName, t.service_idx AS service, count(*) AS n FROM trips t JOIN routes r ON r.route_idx = t.route_idx GROUP BY 1, 2, 3, 4, 5")
-    .iterate() as Iterable<{ agencyId: string; routeType: number; feedId: string; shortName: string | null; service: number; n: number }>) {
-    const key = thinKey(r, byLine.has(r.feedId));
+    .prepare("SELECT r.agency_id AS agencyId, r.route_type AS routeType, r.feed_id AS feedId, r.short_name AS shortName, r.route_id AS routeId, t.service_idx AS service, count(*) AS n FROM trips t JOIN routes r ON r.route_idx = t.route_idx GROUP BY 1, 2, 3, 4, 5, 6")
+    .iterate() as Iterable<{ agencyId: string; routeType: number; feedId: string; shortName: string | null; routeId: string; service: number; n: number }>) {
+    const key = thinKey(r, feedOf.get(r.feedId));
     const g = groups.get(key) ?? new Map<number, number>();
     groups.set(key, g.set(r.service, (g.get(r.service) ?? 0) + r.n));
   }
@@ -98,19 +122,18 @@ export function recordThinService(db: Database.Database, feeds: StaticFeedConfig
         if (!ds) dates.set(s, (ds = [...serviceDates(db, s)]));
         for (const d of ds) perDay.set(d, (perDay.get(d) ?? 0) + n);
       }
-      const most = [0, 0, 0, 0, 0, 0, 0];
+      const usual = usualByWeekday(perDay, today);
       let last = 0;
       let running = false;
-      for (const [d, n] of perDay) {
-        most[weekdayOf(d)] = Math.max(most[weekdayOf(d)]!, n);
+      for (const d of perDay.keys()) {
         if (d > last) last = d;
         if (d >= from && d <= to) running = true;
       }
-      if (!running || Math.max(...most) < THIN_MIN_TRIPS) continue;
+      if (!running || Math.max(...perDay.values()) < THIN_MIN_TRIPS) continue;
       const thin: number[] = [];
       for (let d = today; d <= last; d = addDays(d, 1)) {
-        const usual = most[weekdayOf(d)]!;
-        if (usual >= THIN_MIN_TRIPS && (perDay.get(d) ?? 0) < usual * THIN_SHARE) thin.push(d);
+        const n = usual[weekdayOf(d)]!;
+        if (n >= THIN_MIN_TRIPS && (perDay.get(d) ?? 0) < n * THIN_SHARE) thin.push(d);
       }
       ins.run(key, last, JSON.stringify(thin));
     }
@@ -210,7 +233,7 @@ export interface ThinServiceNote {
 /** Those of `routes`, on `date` (YYYYMMDD), except the lines another note already explains (`except`, by name). */
 export function thinServiceAt(
   store: Pick<StaticStore, "thinService">,
-  feeds: ReadonlyArray<Pick<StaticFeedConfig, "id" | "reportTimetableGaps" | "holidaysNotInTimetable">> | undefined,
+  feeds: ReadonlyArray<GapFeed & Pick<StaticFeedConfig, "holidaysNotInTimetable">> | undefined,
   routes: Iterable<RouteRow>,
   date: string,
   except: ReadonlySet<string> = new Set(),
@@ -221,9 +244,9 @@ export function thinServiceAt(
     const name = r.shortName || r.routeId;
     if (except.has(name)) continue;
     const feed = feeds?.find((f) => f.id === r.feedId);
-    const t = thin?.get(thinKey(r, feed?.reportTimetableGaps === true));
+    const t = thin?.get(thinKey(r, feed));
     if (t && (Number(date) > t.lastDate || t.dates.has(Number(date)))) lines.thin.add(name);
-    else if (feed?.holidaysNotInTimetable?.includes(date)) lines.holiday.add(name);
+    else if (feed?.holidaysNotInTimetable?.dates.includes(date) && (feed.holidaysNotInTimetable.agencyIds?.includes(r.agencyId) ?? true)) lines.holiday.add(name);
   }
   return (["thin", "holiday"] as const).filter((k) => lines[k].size > 0).map((kind) => ({ kind, lines: [...lines[kind]].sort((a, b) => a.localeCompare(b, "en", { numeric: true })) }));
 }
