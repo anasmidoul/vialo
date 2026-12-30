@@ -17,7 +17,7 @@ const arcgisItem = (id: string) => `https://www.arcgis.com/sharing/rest/content/
 
 export const madrid: RegionConfig = {
   id: "madrid",
-  name: "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías)",
+  name: "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías; Metro de Madrid stations only, no times)",
   timezone: "Europe/Madrid",
   // From every served stop of the ingested feeds (2026-12-16: lon -4.581…-2.825, lat 39.604…41.132; CRTM
   // interurban lines reach Guadalajara, Toledo, Segovia and Ávila), padded by about 5 km.

@@ -27,7 +27,7 @@ type Structured = Record<string, any>;
 const NOW_MS = (RENFE_TU_TS + 30) * 1000;
 const VALENCIA = { lat: 39.4699, lon: -0.3763 };
 const CAT = "Catalonia (ATM integrated fare system + Rodalies)";
-const MAD = "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías)";
+const MAD = "Comunidad de Madrid (CRTM, EMT, Renfe Cercanías; Metro de Madrid stations only, no times)";
 
 async function connect(ctx: ToolContext): Promise<Client> {
   const [a, b] = InMemoryTransport.createLinkedPair();

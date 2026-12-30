@@ -74,6 +74,15 @@ describe("stateless Streamable HTTP: protocol", () => {
     expect(a.app.sessionCount()).toBe(0);
   });
 
+  it("one message per request: a batch of tool calls is refused before any tool runs", async () => {
+    const batch = `[${toolCall(1, "plan_journey", PLAN)},${toolCall(2, "plan_journey", PLAN)}]`;
+    const r = await raw(a.port, { method: "POST", headers: PROTO, body: batch });
+    expect(r.status).toBe(400);
+    expect(JSON.parse(r.body).error.code).toBe(-32600);
+    const one = await raw(a.port, { method: "POST", headers: PROTO, body: `[${toolCall(3, "coverage_report", {})}]` });
+    expect(one.status).toBe(200);
+  });
+
   it("lists the same tools, with the same schemas, as the in-memory transport", async () => {
     const { client } = await connect(a.url);
     const tools = (await client.listTools()).tools;
