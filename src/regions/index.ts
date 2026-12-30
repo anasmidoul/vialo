@@ -1,4 +1,5 @@
 import type { RegionConfig } from "../config/types.js";
+import { castillaYLeon } from "./castilla-y-leon.js";
 import { catalonia } from "./catalonia.js";
 import { madrid } from "./madrid.js";
 
@@ -9,6 +10,7 @@ export const DEFAULT_REGION_ID = catalonia.id;
 const REGIONS: Record<string, RegionConfig> = {
   [catalonia.id]: catalonia,
   [madrid.id]: madrid,
+  [castillaYLeon.id]: castillaYLeon,
 };
 
 /**

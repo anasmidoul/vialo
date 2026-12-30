@@ -1,0 +1,324 @@
+{
+  "measuredAt": "2026-12-25T18:31:12.861Z",
+  "regionId": "castilla-y-leon",
+  "storeVersion": "1a10525073a5",
+  "feedVersions": [
+    {
+      "feedId": "salamanca-urbanos",
+      "version": "41217816364c949af561a8840429290ced46947dbd645d6eb69d429da4f3145b"
+    },
+    {
+      "feedId": "valladolid-urbanos",
+      "version": "60a2f956f3785802ac268359069901f5bb7515b9cff542e022fea3aeb8972441"
+    },
+    {
+      "feedId": "avila-urbanos",
+      "version": "2b7f36271a39676022470b108e73fd9fe69065fb500cea855908e23f709b0d21"
+    },
+    {
+      "feedId": "soria-urbanos",
+      "version": "c6957e7519576dc3ece8e1c894d2ac187e7a47832784745e9e98c101fab87ede"
+    },
+    {
+      "feedId": "viagon",
+      "version": "f35192f9ac9f91e39f10357dad6cc88ebdffdeedfc3bf4053b383d09636de100"
+    },
+    {
+      "feedId": "autos-alvarez",
+      "version": "1fe7adb7486766672ddef94917a881a0bacc5450ba00591d9a3c0e7067e63cb6"
+    },
+    {
+      "feedId": "ancebus",
+      "version": "42bf756a88336dacb085ec49dbdd0f019fd37afe7c7e5c24c1d8d2c1df0de27d"
+    },
+    {
+      "feedId": "renfe-cercanias-leon",
+      "version": "dd22fdd39363fc9db428bc4ad2dcbfcdbd071464f4dd82af6437198233fca781"
+    }
+  ],
+  "method": "scripts/measure-coverage.ts --region castilla-y-leon: 3 live snapshot(s) 20s apart of TripUpdates + Alerts (auvasa, renfe-cercanias-leon), resolved against the real static store. Live share = static trips of the operator whose first departure ≤ feed timestamp ≤ last arrival (on an active service date) that have a resolved TripUpdate for that date.",
+  "operators": [
+    {
+      "operatorId": "auvasa",
+      "status": "measured",
+      "measuredAt": "2026-12-25T18:31:12.861Z",
+      "snapshots": 3,
+      "trips": {
+        "resolved": 375,
+        "total": 375,
+        "rate": 1
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 2694,
+        "total": 2694,
+        "rate": 1
+      },
+      "alertInformedEntities": {
+        "resolved": 39,
+        "total": 39,
+        "rate": 1
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 140,
+        "running": 143,
+        "rate": 0.979
+      },
+      "liveShareByRouteType": {
+        "3": {
+          "withUpdate": 140,
+          "running": 143,
+          "rate": 0.979
+        }
+      },
+      "notes": []
+    },
+    {
+      "operatorId": "renfe-cercanias-leon",
+      "status": "measured",
+      "measuredAt": "2026-12-25T18:31:12.861Z",
+      "snapshots": 3,
+      "trips": {
+        "resolved": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "stops": {
+        "resolved": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "stopTimeUpdates": {
+        "matched": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 6,
+        "running": 9,
+        "rate": 0.6667
+      },
+      "liveShareByRouteType": {
+        "2": {
+          "withUpdate": 6,
+          "running": 9,
+          "rate": 0.6667
+        }
+      },
+      "notes": []
+    },
+    {
+      "operatorId": "salamanca-de-transportes",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Salamanca urban buses: timetable only. Salamanca de Transportes publishes no open real-time data."
+      ]
+    },
+    {
+      "operatorId": "avilabus",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Ávila urban buses: timetable only. No open real-time data was found."
+      ]
+    },
+    {
+      "operatorId": "avanza-soria",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Soria urban buses: timetable only. No open real-time data was found."
+      ]
+    },
+    {
+      "operatorId": "viagon",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Autocares Viagón: timetable only. No open real-time data was found."
+      ]
+    },
+    {
+      "operatorId": "autos-alvarez",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Autos Álvarez: timetable only. No open real-time data was found."
+      ]
+    },
+    {
+      "operatorId": "ancebus",
+      "status": "no-realtime",
+      "measuredAt": null,
+      "snapshots": 0,
+      "trips": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stops": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "stopTimeUpdates": {
+        "matched": 0,
+        "total": 0,
+        "rate": null
+      },
+      "alertInformedEntities": {
+        "resolved": 0,
+        "total": 0,
+        "rate": null
+      },
+      "liveShareOfRunningService": {
+        "withUpdate": 0,
+        "running": 0,
+        "rate": null
+      },
+      "notes": [
+        "Ancebus: timetable only. No open real-time data was found."
+      ]
+    }
+  ]
+}

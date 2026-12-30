@@ -1,0 +1,5 @@
+stop_id,stop_code,stop_name,stop_lat,stop_lon
+901,9001,Plaza Fuente Dorada,41.6521,-4.7260
+902,9002,Calle Estación del Norte RENFE,41.6424,-4.7270
+903,9003,Plaza Universidad esquina López Gómez,41.6525,-4.7233
+904,9004,Calle Dulzaina 900 Hospital Río Hortega,41.6275,-4.7120
