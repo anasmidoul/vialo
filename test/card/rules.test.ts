@@ -66,6 +66,8 @@ describe("numbers that say who somebody is", () => {
   it("shortens them for an AI, and leaves balances and dates", () => {
     expect(maskNumbers("Tarjeta 1234 5678 9012 3456, DNI 12345678Z, NIE X1234567L")).toBe("Tarjeta …3456, DNI (ID number), NIE (ID number)");
     expect(maskNumbers("ES9121000418450200051332, 12345678z")).toBe("ES…1332, (ID number)");
+    expect(maskNumbers("Suport 38551111, 6251111 i 900123456")).toBe("Suport …1111, …1111 i …3456");
+    expect(maskNumbers("20261230 12345678Z 1234567.50 45,1234567")).toBe("20261230 (ID number) 1234567.50 45,1234567");
     expect(maskNumbers("Saldo 14,50 € el 30/12/2026 a las 10:45")).toBe("Saldo 14,50 € el 30/12/2026 a las 10:45");
   });
 });

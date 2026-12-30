@@ -93,5 +93,7 @@ export const isPersonalNumber = (value: string) => {
 
 /** What an AI gets of the numbers on a page: enough to tell two cards apart. The rider sees all of them in the window. */
 export const maskNumbers = (text: string) => text
+  // From seven digits on, as in isPersonalNumber. A day written as 20261230 is none.
+  .replace(/(?<![\d.,])(?!20\d{2}[01]\d[0-3]\d(?!\d))\d{7,9}(?![\d\p{L}]|[.,]\d)/gu, (n) => `…${n.slice(-4)}`)
   .replace(/(?<!\d)(?:\d{10,}|\d{4}(?:[ -]\d{4}){2,}(?:[ -]\d{1,4})?)\b/g, (n) => `…${n.replace(/\D/g, "").slice(-4)}`)
   .replace(/\b(?:[XYZxyz]-?\d{7}|\d{8})(?:[ -]?[A-Z]|[a-z])\b/g, "(ID number)");

@@ -15,6 +15,8 @@ export interface Site {
   hosts: string[];
   /** Which of the two pages needs the rider's account. False: they work with the number of the card. */
   signIn: boolean | Goal;
+  /** The page only has a button that leads to the sign-in: its name, after that of what lies in front of it. Vialo presses each once, so that the rider sees the form at once. */
+  enter?: string[];
   /** Without https. Only for the invented sites of the tests. */
   http?: true;
 }
@@ -43,7 +45,7 @@ export const SITES: Record<string, Site> = {
   "zaragoza-tarjeta-ciudadana": { see: "https://mi.tarjeta.zaragoza.es/login", signIn: true, hosts: ["mi.tarjeta.zaragoza.es"] },
   "asturias-conecta": same("https://www.ctaconecta.com/es/area-personal/", true),
   "gijon-tarjeta-ciudadana": same("https://www.gijon.es/app/login", true),
-  "mallorca-tib": { see: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-la-meva-targeta", topUp: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-una-targeta", signIn: "see", hosts: ["www.tib.org"] },
+  "mallorca-tib": { see: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-la-meva-targeta", topUp: "https://www.tib.org/ca/bitllets-i-tarifes/carrega-una-targeta", signIn: "see", enter: ["Accedir"], hosts: ["www.tib.org"] },
   "gran-canaria-autgc": topUp("https://www.bonos.autgc.org/"),
   "las-palmas-bonoguagua": { see: "https://www.guaguas.com/tarifas-carnets/consulta-tu-saldo", topUp: "https://www.guaguas.com/tarifas-carnets/recarga-online/bonoguagua", signIn: false, hosts: ["www.guaguas.com"] },
   "tenerife-ten-mas": same("https://portal.tenmas.es/tpw/entry/show", true, ".tenmas.es"),
@@ -55,7 +57,7 @@ export const SITES: Record<string, Site> = {
   "avanza-bono-madrid-segovia": { topUp: "https://www.avanzabus.com/", signIn: true, hosts: [".avanzabus.com"] },
   "segovia-avanza": topUp("https://segovia.avanzagrupo.com/recarga-online"),
   "valladolid-auvasa": { see: "https://www.auvasa.es/atencion-a-la-ciudadania/saldo-de-la-tarjeta/", topUp: "https://auvasa.e-pase.es/", signIn: "topUp", hosts: ["www.auvasa.es", "auvasa.e-pase.es"] },
-  "talavera-urbanos": same("https://bonos.urbanostalavera.com/bonos/es/bonos", true),
+  "talavera-urbanos": { see: "https://bonos.urbanostalavera.com/bonos/es/bonos/user", topUp: "https://bonos.urbanostalavera.com/bonos/es/bonos", signIn: false, hosts: ["bonos.urbanostalavera.com"] },
   "toledo-unauto": topUp("https://unauto.es/recarga-on-line/", ".unauto.es"),
   "caceres-vectalia": same("https://caceres.vectalia.es/login/", true),
   "barcelona-t-mobilitat": T_MOBILITAT,
@@ -63,7 +65,7 @@ export const SITES: Record<string, Site> = {
   "cambrils-t-bus": topUp("https://www.cambrils.cat/ca/serveis/aparcaments-i-mobilitat-de-cambrils/serveis/transport-public-urba/es-posa-en-marxa-la-t-bus", "www.cambrils.cat", "tramits.cambrils.cat"),
   "girona-atm": { see: "https://www.atmgirona.cat/consulta-de-caducitat/", signIn: false, hosts: ["www.atmgirona.cat"] },
   "lleida-atm": { see: "https://atmlleida.cat/consulta-de-caducitat/", signIn: false, hosts: ["atmlleida.cat"] },
-  "sabadell-t-sabadell": same("https://abt.t-sabadell.es/public/ca/login/", true),
+  "sabadell-t-sabadell": { ...same("https://abt.t-sabadell.es/public/ca/login/", true), enter: ["Entrar"] },
   "terres-ebre-hife-bono-virtual": same("https://www.hife.es/client/login", true),
   "alicante-tam-mobilis": same("https://www.alicantemetropolitano.es/es/mi-tam", true),
   // The way in is its button "Zona personal".
@@ -71,7 +73,7 @@ export const SITES: Record<string, Site> = {
   "valencia-emt": { see: "https://www.emtvalencia.es/wp/", topUp: "https://www.emtvalencia.es/wp/recarga-on-line/", signIn: false, hosts: ["www.emtvalencia.es"] },
   "valencia-metrovalencia-tuin": { see: "https://www.metrovalencia.es/es/mis-viajes/", topUp: "https://www.metrovalencia.es/es/recarga-de-titulos/", signIn: true, hosts: ["www.metrovalencia.es"] },
   // The purse and its movements are on the site of its ticketing company, which the account opens.
-  "galicia-mobt": same("https://mobt.xunta.gal/app/auth/login", true, "mobt.xunta.gal", "amtega.justride.tickets"),
+  "galicia-mobt": { ...same("https://mobt.xunta.gal/app/auth/login", true, ".mobt.xunta.gal", "amtega.justride.tickets"), enter: ["Continuar dende o meu navegador", "Iniciar sesión"] },
   "santiago-stela": same("https://bonobus.stela.gal/es/recargar-tarjeta", false),
   "pamplona-tuc": { see: "https://www.recargatuc.es/mi-cuenta/", topUp: "https://www.recargatuc.es/#recarga", signIn: "see", hosts: [".recargatuc.es"] },
   "bizkaia-barik": { see: "https://www.ctb.eus/mibarik/", topUp: "https://www.ctb.eus/es/seleccion-tarjeta", signIn: "see", hosts: ["www.ctb.eus"] },
@@ -79,7 +81,7 @@ export const SITES: Record<string, Site> = {
   "gipuzkoa-mugi": same("https://gunepribatua.atgipuzkoa.eus:8453/login/es", true, "gunepribatua.atgipuzkoa.eus:8453", "gunepribatua.atgipuzkoa.eus:8454", "gunepribatua.atgipuzkoa.eus:8449"),
   "monbus-bonos": { see: "https://bonos.monbus.es/bonos/es/bonos/user", topUp: "https://bonos.monbus.es/bonos/es/bonos/recarga", signIn: false, hosts: ["bonos.monbus.es"] },
   "larioja-metropolitano": { see: "https://recargasmetropolitano.jimenezmovilidad.es/", topUp: "https://recargasmetropolitano.jimenezmovilidad.es/recarga-anonima/recarga", signIn: "see", hosts: ["recargasmetropolitano.jimenezmovilidad.es"] },
-  "logrono-bonobus": same("https://transporteurbano.logrono.es/fees", true),
+  "logrono-bonobus": { ...same("https://transporteurbano.logrono.es/fees", true), enter: ["Iniciar sesión/Registrarse"] },
   "lorca-limusa": topUp("https://recargas.limusa.es/tienda/"),
   "murcia-interbus-bono-digital": INTERBUS,
   "interbus-bonos-navarra-toledo": INTERBUS,
@@ -89,7 +91,7 @@ export const SITES: Record<string, Site> = {
   "cevesa-bono-virtual": AUTOBUSING("cevesa"),
   "linecar-bono-virtual": AUTOBUSING("linecar"),
   "basebus-bono-virtual": AUTOBUSING("basebus"),
-  "movelia-bonos": same("https://www.movelia.es/es/app#/bonos-ministerio/bono-home", true),
+  "movelia-bonos": { ...same("https://www.movelia.es/es/app#/bonos-ministerio/bono-home", true), enter: ["Añade y gestiona tus bonos"] },
   "jimenez-movilidad-abonos": { topUp: "https://taquilla.jimenezmovilidad.es/", signIn: true, hosts: ["taquilla.jimenezmovilidad.es"] },
 };
 

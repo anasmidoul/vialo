@@ -74,6 +74,14 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     expect(page).toContain("28/12/2026 Bus 3 -0,85 €"); // This account shows no button to sign out.
   });
 
+  it("goes to the sign-in form by itself where the site only has a button for it, also under a notice", async () => {
+    w = await World.create({ riderMs: 20_000 });
+    const opening = w.tool("open_card", { card: "x-enter", to: "see" });
+    await until(() => w.hits.includes("AT /login"), "the form");
+    w.did.add("signed-in");
+    expect(await opening).toContain("Saldo: 4,50 €");
+  });
+
   it("waits while another site proves who the rider is, and reads nothing there", async () => {
     w = await World.create({ riderMs: 20_000 });
     const opening = w.tool("open_card", { card: "x-elsewhere", to: "see" });

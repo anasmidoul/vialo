@@ -2,7 +2,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 import { PRODUCTION } from "../../src/card/config.js";
-import { until, World } from "./world.js";
+import { find, until, World } from "./world.js";
 
 describe("the terminal, the clock and a Chrome or a site that is slow", { timeout: 90_000 }, () => {
   let w: World;
@@ -26,6 +26,27 @@ describe("the terminal, the clock and a Chrome or a site that is slow", { timeou
     expect((await w.run("close")).text).toContain("Closed");
     expect(w.session).toBe(false);
   });
+
+  it("does not go on with a window that an older Vialo left open", async () => {
+    w = await World.create();
+    await w.tool("open_card", { card: "x-number", to: "see" });
+    const [first] = w.chromes();
+    await w.tool("open_card", { card: "x-number", to: "see" });
+    expect(w.chromes()).toContain(first); // The same code goes on with it.
+    w.options.builtAt++; // The program came back updated; the window did not.
+    expect(await w.tool("open_card", { card: "x-number", to: "see" })).toContain("Consulta tu saldo");
+    expect(w.chromes()).not.toContain(first);
+  });
+
+  it("reads a page that never stands still, and presses what only shows something on it", async () => {
+    w = await World.create({ idleMsOfNet: 1_000 });
+    const page = await w.tool("open_card", { card: "x-moving", to: "see" });
+    expect(page).toContain("+ Info");
+    expect(await w.tool("look_behind", find(page, "+ Info"))).toContain("Válido hasta: 09/11/2026");
+    // What changes something still needs the very page that was read.
+    await w.press(page, "Bloquear tarjeta", true);
+    expect(w.hits.join("\n")).not.toContain("/bloqueada");
+  }, 60_000);
 
   it("closes by itself when nobody uses it", async () => {
     w = await World.create({ idleMs: 3_000 });

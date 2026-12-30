@@ -46,6 +46,7 @@ const ASKS = /\b(contrasen\w*|contrasinal|pasahitza|password|(iniciar?|inicie|in
 /** A page between the password and the account, such as one for a code or for a new password. */
 const signsIn = (look: Look) => [look.title, ...look.controls.map((c) => c.name)].some((name) => SIGN_IN.test(plainWords(name))) || (look.controls.some((c) => c.kind === "field") && [look.title, ...look.lines].some((l) => ASKS.test(plainWords(l))));
 const signsOut = (look: Look) => look.controls.some((c) => !c.off && !c.outside && LOG_OUT.test(plainWords(c.name)));
+const DOOR = /^[^?#]*\/[^/?#]*(log-?in|sign-?in|autentica)/i;
 /** What a page says, without what its fields hold. */
 const words = (look: Look) => look.lines.map((l) => l.replace(/\[\d+: [^\]]*\]/g, "")).join("\n");
 /** Nothing was pressed after all. */
@@ -80,6 +81,12 @@ export class Portal {
   /** The rider still has to sign in, and whether they were seen doing it: only after that can a page without a sign-in be the account. */
   #signing: boolean;
   #met = false;
+  /** How many of the site's buttons that lead to the sign-in form are done with. */
+  #entered = 0;
+  /** The rider was at an address of a sign-in, whose form can stand in a part that is not read. */
+  #door = false;
+  /** The buttons that each of them was shown last. */
+  #buttons: Record<Reader, Control[]> = { person: [], ai: [] };
   /** Where an AI looked last, and what that page said. */
   #read = "";
   /** What the site said in a notice of the browser itself, since the last answer. */
@@ -185,9 +192,20 @@ export class Portal {
         if (!look?.captcha) this.#met = true;
         last = "";
       } else if (look) {
+        if (DOOR.test(tab.url)) this.#door = true;
+        else if (this.#door) this.#met = true;
         if (look.stamp !== last) { last = look.stamp; since = Date.now(); }
         // After a wait, the page that comes must stand still first: a sign-in form can come later than the rest of its page.
         const stands = look.lines.length > 0 && !look.loading && Date.now() - since > this.#options.quietMs;
+        if (stands && this.#signing && !this.#met) {
+          const names = this.#site.enter ?? [];
+          const next = names.findIndex((name, i) => i >= this.#entered && look.controls.some((c) => c.name === name && !c.off && !c.outside));
+          if (next >= 0) {
+            this.#entered = next + 1;
+            await this.#ask({ op: "press", stamp: look.stamp, number: look.controls.find((c) => c.name === names[next] && !c.off && !c.outside)!.number, over: true });
+            last = "";
+          }
+        }
         if ((stands || (!waited && !this.#signing)) && done(look, tab.url)) {
           // The rest is for the AI, so the window goes out of the rider's way. show() brings it back.
           if (this.#signing && reader === "ai") this.#chrome.place("hide");
@@ -273,7 +291,7 @@ export class Portal {
    * If a page never stands still, the answer says so: what is not there may still come.
    */
   async #settle(came = () => false): Promise<Seen | undefined> {
-    const end = Date.now() + this.#options.loadMs;
+    const begun = Date.now(), end = begun + this.#options.loadMs;
     let last: Look | undefined, since = 0, scrolled = 0, lost: number | undefined;
     for (;;) {
       if (this.cancelled) throw new VialoError("cancelled");
@@ -304,7 +322,9 @@ export class Portal {
           last = look;
           const running = [...this.#chrome.running.values()];
           const quiet = Math.min(Date.now() - since, Date.now() - this.#chrome.lastRequest);
-          if (!look.loading && running.every((r) => Date.now() - r.since > this.#options.slowMs) && quiet > this.#options.quietMs) {
+          const slow = running.every((r) => Date.now() - r.since > this.#options.slowMs);
+          const idle = slow && Date.now() - Math.max(begun, this.#chrome.lastRequest) > this.#options.idleMsOfNet;
+          if ((!look.loading && slow && quiet > this.#options.quietMs) || idle) {
             if (running.length) return { ...look, loading: true };
             if (look.pdf || look.captcha || scrolled === look.lines.length || !(await this.#ask<{ moved: boolean }>({ op: "scroll" }))?.moved) return look;
             scrolled = look.lines.length;
@@ -344,6 +364,7 @@ export class Portal {
     if (look.captcha && !changed) throw new VialoError("blocked");
     if ((rider || away || look.captcha) && !still) await this.show(); // After a wait it was in front already, and the rider may be looking up their password.
     this.#shown[reader] = look.stamp;
+    this.#buttons[reader] = look.controls;
     if (!look.outside) for (const t of await this.#tabs()) if (t.id === this.#tab) { this.#seen.set(t.id, t.url); if (reader === "ai") this.#read = `${t.url}\n${words(look)}`; }
     const notices = this.#notices.splice(0);
     const of = (level: string) => look.controls.filter((c) => this.#risk(c, look.lines) === level).map((c) => c.number);
@@ -361,12 +382,19 @@ export class Portal {
       if (!command.wait || (still && !this.#signing)) await this.#follow();
       return this.#view(reader, { still });
     }
-    const { number } = command;
-    const stamp = command.stamp === "last" ? this.#shown[reader] : command.stamp;
+    let { number } = command;
+    let stamp = command.stamp === "last" ? this.#shown[reader] : command.stamp;
     // The very page that was read has stood still already.
     const now = this.#chrome.dialog ? undefined : await this.#ask<Look>({ op: "look" });
     const look = now?.stamp === stamp ? now : await this.#stand();
-    if (look.stamp !== stamp) throw new VialoError("view_changed");
+    if (look.stamp !== stamp) {
+      // A banner that moves makes it another page all the time. What only shows something is pressed all the same, if it is there once and was there once.
+      const was = stamp === this.#shown[reader] ? this.#buttons[reader][number - 1] : undefined;
+      const same = (c: Control) => was !== undefined && c.name === was.name && c.hint === was.hint && c.kind === was.kind && c.under === was.under;
+      const now = look.controls.filter(same);
+      if (command.do !== "press" || now.length !== 1 || this.#buttons[reader].filter(same).length !== 1 || this.#risk(now[0]!, look.lines) !== "free") throw new VialoError("view_changed");
+      ({ stamp, number } = { stamp: look.stamp, number: now[0]!.number });
+    }
     const control = look.controls[number - 1];
     if (!control) throw new VialoError("not_pressed");
     this.#away = undefined;

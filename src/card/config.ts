@@ -1,8 +1,13 @@
+import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { type Site, SITES } from "../regions/card-sites.js";
+import { PACKAGE_VERSION } from "../version.js";
 
 export interface Options {
+  /** Which code this is: the version, and when its files were written. A window outlives the AI program that opened it, also when that one comes back updated. */
+  version: string;
+  builtAt: number;
   /** The operators' sites, by the id of the card. */
   sites: Record<string, Site>;
   /** Private folder that holds the session. */
@@ -24,10 +29,14 @@ export interface Options {
   quietMs: number;
   /** After how long one slow answer is no longer waited for. */
   slowMs: number;
+  /** How long nothing may be on its way before a sign of loading, or a banner that keeps moving, is taken for a part of the page. */
+  idleMsOfNet: number;
 }
 
 // There is deliberately no flag or environment variable for any of this. Tests build their own Options.
 export const PRODUCTION: Options = {
+  version: PACKAGE_VERSION,
+  builtAt: Math.max(...readdirSync(new URL(".", import.meta.url)).map((name) => statSync(new URL(name, import.meta.url)).mtimeMs)),
   sites: SITES,
   base: `${homedir()}/${process.platform === "darwin" ? "Library/Caches" : ".cache"}/vialo`,
   chrome: [
@@ -44,5 +53,6 @@ export const PRODUCTION: Options = {
   loadMs: 45_000,
   detourMs: 3_000,
   quietMs: 1_500,
-  slowMs: 20_000,
+  slowMs: 10_000,
+  idleMsOfNet: 4_000,
 };

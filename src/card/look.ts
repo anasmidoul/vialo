@@ -4,7 +4,7 @@ export type PageQuery =
   /** Goes to the end of the page, because some lists only load what is in sight. The answer says whether anything "moved". */
   | { op: "scroll" }
   /** "stamp": the page that the person saw. On any other one the same number can be another button. */
-  | { op: "press"; stamp: string; number: number }
+  | { op: "press"; stamp: string; number: number; /** Also when something lies over it, such as a notice about cookies. Only for the button that leads to the sign-in. */ over?: true }
   | { op: "fill"; stamp: string; number: number; value: string };
 
 /**

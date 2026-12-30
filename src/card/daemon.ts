@@ -25,7 +25,7 @@ export function parse(text: string): PortalCommand | "status" | "window" | "clos
   return more && isWords(more) ? { do: "fill", number: Number(number), stamp, value: more, yes: verb === "fill-yes" } : undefined;
 }
 
-export interface Status { card: string; goal: Goal; /** False: the rider still signs in. */ ready: boolean; ai: boolean }
+export interface Status { card: string; goal: Goal; /** False: the rider still signs in. */ ready: boolean; ai: boolean; version: string; builtAt: number }
 export type Reply = { ok: true; data?: unknown } | { ok: false; error: ErrorCode };
 
 /** The background process: owns Chrome, its profile and the socket, for one card. It ends with the window. */
@@ -86,7 +86,7 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
   async function handle(line: string): Promise<unknown> {
     const reader: Reader = line.startsWith("ai ") ? "ai" : "person";
     const command = parse(line.replace(/^ai /, ""))!;
-    if (command === "status") return { card, goal, ready, ai } satisfies Status;
+    if (command === "status") return { card, goal, ready, ai, version: options.version, builtAt: options.builtAt } satisfies Status;
     if (reader === "ai" && !ai) throw new VialoError("not_yours");
     if (command === "close") return (leaving ??= signOut());
     if (leaving) throw new VialoError("closed");

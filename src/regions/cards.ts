@@ -1325,7 +1325,7 @@ export const CARDS: TransportCard[] = [
       elsewhere: "The customer office, Avenida de Toledo 10.",
     },
     account: {
-      at: "https://bonos.urbanostalavera.com/bonos/es/bonos",
+      at: "https://bonos.urbanostalavera.com/bonos/es/bonos/user (the number of the card and your email, without a password)",
       shows: "your pass, to renew it",
       can: "ask for a new card, which you collect at the office",
       note: "The operator does not say that it shows the trips left.",

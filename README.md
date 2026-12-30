@@ -102,7 +102,7 @@ vialo close            # signs out, closes the window and deletes its data
 | Región de Murcia | `murcia-interbus-bono-digital` | none | `lorca-limusa` |
 | **Coaches between cities** | `samar-bono-virtual`, `jimenez-dorado-bono-virtual`, `cevesa-bono-virtual`, `linecar-bono-virtual`, `basebus-bono-virtual`, `movelia-bonos`, `interbus-bonos-navarra-toledo`, `la-union-burundesa-bono-virtual`, `monbus-bonos`, `terres-ebre-hife-bono-virtual` | none | `jimenez-movilidad-abonos`, `avanza-bono-madrid-segovia` |
 
-**This is new.** It was tested on an invented operator and an invented bank, and on the first public page of some fifteen real ones. One rider has signed in with a real card (T-mobilitat, 30 December 2026) and got the end date of the pass. Nobody has topped up a real card with it yet. Check the amount and the card before you pay. How it works, and its limits: [docs/cards.md](docs/cards.md).
+**This is new.** It was tested on an invented operator and an invented bank, and on the first public page of some sixty real ones, up to the sign-in. What stands behind each sign-in was only tried on invented pages with the words of that site. One rider has signed in with a real card (T-mobilitat, 30 December 2026) and got the end date of the pass. Nobody has topped up a real card with it yet. Check the amount and the card before you pay. How it works, and its limits: [docs/cards.md](docs/cards.md).
 
 ## Where it works today
 

@@ -650,7 +650,7 @@ export function page(q: PageQuery, words: PageWords): unknown {
   const [clientX, clientY] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
   // A person could not press what lies under something else.
   const top = (el.getRootNode() as Document).elementFromPoint(clientX, clientY);
-  if (!top || !(holds(el, top) || holds(top, el))) return { pressed: false, why: "covered" } satisfies Pressed;
+  if (!(q.op === "press" && q.over) && (!top || !(holds(el, top) || holds(top, el)))) return { pressed: false, why: "covered" } satisfies Pressed;
   const view = el.ownerDocument.defaultView as unknown as typeof globalThis;
   const real = boxOf(el) ?? el;
 
@@ -675,8 +675,8 @@ export function page(q: PageQuery, words: PageWords): unknown {
   // The same steps as a real press: some pages listen to the first, others to the last.
   const event = { bubbles: true, cancelable: true, composed: true, clientX, clientY, view: el.ownerDocument.defaultView, button: 0 };
   // A button that lies on this one is another button.
-  const other = controls.some((c) => c.el !== el && holds(el, c.el) && holds(c.el, top));
-  const target = (holds(el, top) && !other ? top : el) as El;
+  const other = controls.some((c) => c.el !== el && holds(el, c.el) && top && holds(c.el, top));
+  const target = (top && holds(el, top) && !other ? top : el) as El;
   target.dispatchEvent(new view.PointerEvent("pointerdown", { ...event, isPrimary: true, pointerType: "mouse" }));
   target.dispatchEvent(new view.MouseEvent("mousedown", event));
   target.dispatchEvent(new view.PointerEvent("pointerup", { ...event, isPrimary: true, pointerType: "mouse" }));

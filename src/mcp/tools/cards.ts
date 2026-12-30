@@ -155,14 +155,15 @@ function answer(status: "found" | "choose" | "not-found", summary: string, cards
   return { content: [{ type: "text", text: summary }], structuredContent: { summary, status, cards: brief } };
 }
 
-export function registerCardTools(server: McpServer, steps = publicSteps): void {
+/** first: what to do before this tool, where the server also has one that opens the card. */
+export function registerCardTools(server: McpServer, steps = publicSteps, first = ""): void {
   server.registerTool(
     "transport_card",
     {
       title: "A rider's transport card: see it and top it up",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "For any question about the rider's own transport card or pass, anywhere in Spain, also where this server has no timetables: how much is left, trips, expiry, last trips, topping up. " +
+        first + "For any question about the rider's own transport card or pass, anywhere in Spain, also where this server has no timetables: how much is left, trips, expiry, last trips, topping up. " +
         "Call it with the rider's words: it lists the cards that may be theirs. Then call it with the id of theirs: it says how that card is topped up (online, in an app, with NFC or only in person) and, when they exist, the official page where the rider signs in and what it shows, the page to pay on, and what must happen after paying before the money is on the card. " +
         "It does not read the card itself: the rider signs in and pays on the operator's page. Never ask for or type a password, PIN, ID or card number, and never pay.",
       inputSchema: {
@@ -181,7 +182,7 @@ export function registerCardTools(server: McpServer, steps = publicSteps): void 
         const list = cards.map((c) => `- ${c.name} [${c.id}]: ${c.validOn}. Top-up: ${TOP_UP[c.topUp.how]}.`).join("\n");
         return answer(
           "choose",
-          "Cards that may be the rider's. Call again with the id of theirs for its pages and steps; when their words do not tell which one it is, ask them first. " +
+          first + "Cards that may be the rider's. Call again with the id of theirs for its pages and steps; when their words do not tell which one it is, ask them first. " +
             `If none is from their town or operator, their community's name alone lists all its cards, and "${NATIONAL}" the passes for trains and coaches between cities; if theirs is not there either, say that Vialo does not know it, and never guess a page:\n` +
             list,
           cards,
