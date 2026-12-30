@@ -2,7 +2,7 @@
 
 **Public transport in Spain, inside your AI assistant.** Add Vialo to Claude once, then ask in your own words:
 
-- **All over Spain:** how to top up your transport card, and where to see what is left on it.
+- **All over Spain:** how to top up your transport card and, where the operator offers it, where to see what is left on it.
 - **In Catalonia and the Community of Madrid:** when the next train or bus leaves, how to get somewhere, and whether there are problems on the way.
 - **In the Barcelona area:** what a trip costs and which pass is cheapest.
 
@@ -40,7 +40,7 @@ Vialo is being built for all of Spain. Transport cards came first; stops and jou
 
 | What | Where |
 |---|---|
-| **Transport cards**: how yours is topped up, the official page to see it or pay, where there is one, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. A few towns are still missing; Vialo then says that it does not know the card |
+| **Transport cards**: how yours is topped up, the official page to see it or pay, where there is one, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. Some smaller towns are still missing (for example Écija, Tomelloso and Villena); Vialo then says that it does not know the card |
 | **Stops, departures, journeys, alerts and disruption checks** | **Catalonia** and the **Community of Madrid** (no Metro de Madrid times: its timetable is not published) |
 | **Live times** | Rodalies and Cercanías trains, and AMB buses in the Barcelona area. The rest, including Barcelona's metro and city buses (TMB) and FGC, by timetable; every answer says which |
 | **Prices and the cheapest pass** | The Barcelona integrated fare area |
@@ -61,11 +61,11 @@ It then works in Claude on the web, on the computer and in the phone apps. The f
 
 ## Your transport card
 
-Two kinds of card can be topped up without going to a sales point, and Vialo tells you whether yours is one of them:
+Two kinds of card can be paid for without going to a sales point, and Vialo tells you whether yours is one of them:
 
 | | See what is on it | Top it up |
 |---|---|---|
-| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Córdoba and many more) | On the operator's website, signed in or with the card number, where it offers that | On the operator's page: Claude gives you the link, you pay, and Claude tells you the step that puts the money on the card (often: hold it to the reader on the bus) |
+| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Córdoba and many more) | On the operator's website, signed in or with the card number, where it offers that | On the operator's page: Claude gives you the link, you pay, and Claude tells you the step that puts the money on the card (often: hold it to the reader on the bus; for a few, such as Bilbao's Barik, at a machine or shop, or with an NFC phone) |
 | **NFC cards** (T-mobilitat in Barcelona, Madrid's public transport card and a few others) | On the operator's website, where it has accounts | Only in the official app with an NFC phone, or in person |
 
 About half of the 141 cards are topped up only in person, and a few only in the operator's app; the answer says so.
@@ -382,7 +382,7 @@ Taken from the tools' zod schemas (`src/mcp/tools/*.ts`). Arguments not marked "
 
 ### Results
 
-Every tool returns one text block (a short rider-facing summary, then every other field as compact JSON) and the same object as MCP `structuredContent` (`summary` plus tool-specific fields). All tools are annotated read-only; those that may fetch live feeds are marked open-world. Answers that involve real-time data carry a coverage label, overall and per operator (`live`, `scheduled-only` or `no-data`, with a reason). They also carry provenance: the real-time source, fetch time and feed timestamp, plus the static store version. On the stop tools these are `coverage`, `perOperator`, `realtimeProvenance` and `staticProvenance`. There are two conventions. The journey and fare tools (`plan_journey`, `check_journey_disruptions`, `fare_quote`, `recommend_fare_title`) report a problem they detect themselves (an unknown stop, an ambiguous place, an invalid date, time or itinerary, conflicting arguments) by setting `isError` and carrying `error.code` and `error.message` in `structuredContent`. The stop tools (`resolve_stop`, `lines_at_stop`, `stop_board`, `nearby`, `service_alerts`) answer with a `status` field instead and do not set `isError`: `resolved`, `ambiguous` or `not-found` for `resolve_stop`; `ok` or `not-found` for a stop; `location-permission-required`, `invalid-location` or `out-of-region` for a location they cannot use. `transport_card` answers the same way, as text without JSON: `choose` for a rider's words (the cards that may be theirs, also when there is only one), `found` for the id of a card (its pages and steps) or `not-found`. Every tool except `coverage_report` and `transport_card` sets `isError` with code `no-static-data` when nothing has been ingested, and so does any tool given conflicting arguments (`bad-input`). Arguments that do not match a tool's input schema (a missing required field, a wrong type, a number out of range) are rejected by the MCP SDK before the tool runs: the client gets `isError` with a plain-text message starting `MCP error -32602: Input validation error`, and no `structuredContent`.
+Every tool returns one text block (a short rider-facing summary, then every other field as compact JSON) and the same object as MCP `structuredContent` (`summary` plus tool-specific fields). `stop_board` and `resolve_stop` end their text with a credits line instead of the JSON, unless `detail` is `full`. All tools are annotated read-only; those that may fetch live feeds are marked open-world. Answers that involve real-time data carry a coverage label, overall and per operator (`live`, `scheduled-only` or `no-data`, with a reason). They also carry provenance: the real-time source, fetch time and feed timestamp, plus the static store version. On the stop tools these are `coverage`, `perOperator`, `realtimeProvenance` and `staticProvenance`. There are two conventions. The journey and fare tools (`plan_journey`, `check_journey_disruptions`, `fare_quote`, `recommend_fare_title`) report a problem they detect themselves (an unknown stop, an ambiguous place, an invalid date, time or itinerary, conflicting arguments) by setting `isError` and carrying `error.code` and `error.message` in `structuredContent`. The stop tools (`resolve_stop`, `lines_at_stop`, `stop_board`, `nearby`, `service_alerts`) answer with a `status` field instead and do not set `isError`: `resolved`, `ambiguous` or `not-found` for `resolve_stop`; `ok` or `not-found` for a stop; `location-permission-required`, `invalid-location` or `out-of-region` for a location they cannot use. `transport_card` answers the same way, as text without JSON: `choose` for a rider's words (the cards that may be theirs, also when there is only one), `found` for the id of a card (its pages and steps) or `not-found`. Every tool except `coverage_report` and `transport_card` sets `isError` with code `no-static-data` when nothing has been ingested, and so does any tool given conflicting arguments (`bad-input`). Arguments that do not match a tool's input schema (a missing required field, a wrong type, a number out of range) are rejected by the MCP SDK before the tool runs: the client gets `isError` with a plain-text message starting `MCP error -32602: Input validation error`, and no `structuredContent`.
 
 ### Disruption statuses
 

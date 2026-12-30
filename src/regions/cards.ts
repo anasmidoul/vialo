@@ -1611,7 +1611,7 @@ export const CARDS: TransportCard[] = [
     places: ["Alicante", "Alacant", "El Campello", "La Vila Joiosa", "Villajoyosa", "Benidorm", "Altea", "Calp", "Calpe", "Benissa", "Teulada", "Dénia", "Denia", "San Vicente del Raspeig", "Sant Vicent del Raspeig"],
     aliases: ["TRAM d'Alacant", "TRAM Alicante", "TRAM de Alicante", "Bono 10 TRAM Alicante", "Bono 30 TRAM Alicante", "Bono 10 Jove TRAM Alicante", "tranvía de Alicante", "TRAM Benidorm", "TRAM Dénia", "FGV"],
     validOn: "TRAM d'Alacant trips that leave zone A (zones B and C, or several zones); not the TAM passes, which cover zone A",
-    topUp: { how: "nfc", elsewhere: "By phone with the TRAM d'Alacant app. In person at the TRAM's sales points: the website does not list them, so ask at a staffed station." },
+    topUp: { how: "app", at: "the TRAM d'Alacant app", elsewhere: "In person at the TRAM's sales points: the website does not list them, so ask at a staffed station." },
     account: {
       at: "https://www.tramalacant.es/es/registrarse/ (Zona personal)",
       shows: "the balance and the trips",

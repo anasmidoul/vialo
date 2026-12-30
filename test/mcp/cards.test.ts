@@ -91,8 +91,8 @@ describe("the card list", () => {
 
   it("the cards that are neither paid on the web nor only in person are the reviewed ones", () => {
     const how = (h: TransportCard["topUp"]["how"]) => ids(CARDS.filter((c) => c.topUp.how === h));
-    expect(how("nfc")).toEqual(["alava-bat", "alicante-tram-fgv", "barcelona-amb-t-metropolitana", "barcelona-t-mobilitat", "castello-tucs-mobilis", "castilla-la-mancha-madrid-crtm", "madrid-crtm", "malaga-emt", "valencia-suma-mobilis"]);
-    expect(how("app")).toEqual(["benidorm-llorente-bus", "elche-avanza-auesa", "lanzarote-intercity-bus", "ponferrada-smt", "renfe-cercanias-renfe-tu"]);
+    expect(how("nfc")).toEqual(["alava-bat", "barcelona-amb-t-metropolitana", "barcelona-t-mobilitat", "castello-tucs-mobilis", "castilla-la-mancha-madrid-crtm", "madrid-crtm", "malaga-emt", "valencia-suma-mobilis"]);
+    expect(how("app")).toEqual(["alicante-tram-fgv", "benidorm-llorente-bus", "elche-avanza-auesa", "lanzarote-intercity-bus", "ponferrada-smt", "renfe-cercanias-renfe-tu"]);
     expect(how("paused")).toEqual(["zaragoza-avanza-tarjeta-bus"]);
     expect(how("none")).toEqual(["castilla-y-leon-buscyl", "extremadura-tarjeta-movilidad"]);
   });
