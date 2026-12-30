@@ -31,7 +31,7 @@ import { platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
 import { modeOf } from "../stops/util.js";
-import type { ConnectionBatch, Footpath, StaticStore } from "../store/types.js";
+import { NO_ALIGHTING, NO_BOARDING, type ConnectionBatch, type Footpath, type StaticStore } from "../store/types.js";
 import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, OUTDATED_UPDATE_DETAIL, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
 import type {
   Itinerary,
@@ -241,11 +241,12 @@ export function scanRounds(
       scanned++;
       const t = conns.trip[i]!;
       if (tripEnter[t] === -1) {
-        if (prev.ready[conns.depStop[i]!]! > dep) continue;
+        if (prev.ready[conns.depStop[i]!]! > dep || conns.limits[i]! & NO_BOARDING) continue;
         tripEnter[t] = i;
       } else if (conns.depSeq[i]! < conns.depSeq[tripEnter[t]!]!) {
         continue; // never alight before the boarding stop, whatever order live times put them in
       }
+      if (conns.limits[i]! & NO_ALIGHTING) continue; // stay aboard
       const a = conns.arrTime[i]!;
       const s = conns.arrStop[i]!;
       if (a >= L.arr[s]!) continue;

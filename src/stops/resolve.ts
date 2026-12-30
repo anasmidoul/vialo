@@ -402,7 +402,7 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
   const saturated = () => serving.every((r) => (sinceNew.get(r.routeId) ?? 0) >= SATURATED);
   for (let from = 0; from < 30 * 3600 && !saturated(); from += 2 * 3600) {
     for (const d of store.departuresAtStops(platformIds, date, from, from + 2 * 3600 - 1, 1000)) {
-      if (d.isLastStop || (sinceNew.get(d.routeId) ?? 0) >= SATURATED) continue;
+      if (d.isLastStop || d.noBoarding || (sinceNew.get(d.routeId) ?? 0) >= SATURATED) continue;
       const byDir = dests.get(d.routeId) ?? new Map<number | null, Set<string>>();
       dests.set(d.routeId, byDir);
       const dir = store.getTrip(d.tripId)?.directionId ?? null;

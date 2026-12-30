@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { serviceTimeToEpoch } from "../../src/core/time.js";
 import { CsaPlanner, REALTIME_LOOKBACK_SECONDS } from "../../src/journey/csa.js";
 import type { Itinerary, PlanRequest, TransitLeg, WalkLeg } from "../../src/journey/types.js";
+import { NO_ALIGHTING, NO_BOARDING } from "../../src/store/types.js";
 import { DATE, FakeNetwork, hm, overlayOf, PREV_DATE, TEST_REGION } from "./fake-store.js";
 
 const TZ = TEST_REGION.timezone;
@@ -287,6 +288,32 @@ describe("CSA planner — real-time recomputation (synthetic overlay)", () => {
     const leg = rides(through.itineraries[0]!)[0]!;
     expect(leg.tripId).toBe("SR_T1");
     expect(leg).toMatchObject({ fromStopSequence: 10, toStopSequence: 30, intermediateStopCount: 0 });
+  });
+
+  it("changes trips only where riders can alight and board, with and without live data", async () => {
+    const net = (limits: { t1?: Record<number, number>; t2?: Record<number, number> }) =>
+      new FakeNetwork()
+        .stop("SR_A").stop("SR_B").stop("SR_C").stop("SR_D")
+        .trip("SR_T1", "SR_R1", [["SR_A", "08:00"], ["SR_B", "08:10"], ["SR_C", "08:20"]], DATE, { limits: limits.t1 ?? {} })
+        .trip("SR_T2", "SR_R2", [["SR_B", "08:30"], ["SR_C", "08:40"], ["SR_D", "08:50"]], DATE, { limits: limits.t2 ?? {} });
+    const boardsT2At = async (n: FakeNetwork, overlay?: ReturnType<typeof overlayOf>) => {
+      const it = (await planner(n).csa.plan(req("SR_A", "SR_D", "07:55", overlay ? { overlay } : {}))).itineraries[0];
+      return it && rides(it)[1]!.fromStopId;
+    };
+    const live = overlayOf([
+      { tripId: "SR_T1", delays: [{ stopSequence: 10, arrivalDelay: 60, departureDelay: 60 }] },
+      { tripId: "SR_T2", delays: [{ stopSequence: 10, arrivalDelay: 60, departureDelay: 60 }] },
+    ]);
+    for (const overlay of [undefined, live]) {
+      expect(await boardsT2At(net({}), overlay)).toBe("SR_B");
+      expect(await boardsT2At(net({ t1: { 20: NO_ALIGHTING } }), overlay)).toBe("SR_C");
+      expect(await boardsT2At(net({ t2: { 10: NO_BOARDING } }), overlay)).toBe("SR_C");
+      expect(await boardsT2At(net({ t1: { 20: NO_ALIGHTING, 30: NO_ALIGHTING } }), overlay)).toBeUndefined();
+    }
+    // T2 skips SR_C: the merged hop SR_B → SR_D keeps the rule of the stop where it is boarded.
+    const skipping = overlayOf([{ tripId: "SR_T2", skippedStopSequences: [20] }]);
+    expect(await boardsT2At(net({}), skipping)).toBe("SR_B");
+    expect(await boardsT2At(net({ t2: { 10: NO_BOARDING } }), skipping)).toBeUndefined();
   });
 
   it("applyRealtime: false yields exactly the scheduled plan", async () => {

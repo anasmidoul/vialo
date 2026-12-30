@@ -47,6 +47,7 @@ const emptyBatch = (): ConnectionBatch => ({
   arrTime: new Int32Array(0),
   trip: new Int32Array(0),
   depSeq: new Int32Array(0),
+  limits: new Uint8Array(0),
   serviceDateOfTrip: new Map(),
 });
 
