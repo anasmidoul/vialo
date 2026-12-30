@@ -338,3 +338,13 @@ describe("Catalonia configuration (ids and patterns only)", () => {
     expect(["AMB_13", "AMB_1300", "AMB_26", "TMB_130"].some(test)).toBe(false);
   });
 });
+
+describe("announced prices the feed does not have yet", () => {
+  const supersededPrices = { productId: "SGL1", amountCents: 300, note: "old prices" };
+  it("warns only while the feed still has the old amount", () => {
+    expect(new FareEngine(tables, { ...config, supersededPrices }).oldPricesNote()).toBe("old prices");
+    const renewed = { ...tables, fareProducts: tables.fareProducts.map((p) => ({ ...p, amountCents: p.amountCents + 10 })) };
+    expect(new FareEngine(renewed, { ...config, supersededPrices }).oldPricesNote()).toBeNull();
+    expect(new FareEngine(tables, config).oldPricesNote()).toBeNull();
+  });
+});

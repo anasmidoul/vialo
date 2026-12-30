@@ -341,6 +341,8 @@ export interface FareRegionConfig {
    * them (e.g. a private airport express). Their legs get an unknown fare with the reason.
    */
   nonIntegratedRoutes?: NonIntegratedRoute[];
+  /** Announced new prices the feed does not have yet: while `productId` still costs `amountCents` in it, every price goes with `note`. */
+  supersededPrices?: { productId: string; amountCents: number; note: string };
   /**
    * How to resolve the places where GTFS-Fares v2 is ambiguous or where the region's feed departs
    * from a strict reading. Omitted = strict spec defaults (see FARE_MATCHING_DEFAULTS in
