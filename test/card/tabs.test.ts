@@ -10,10 +10,10 @@ describe("tabs, the bank and the end of a session, in a real Chrome", { timeout:
     w = await World.create();
     expect(await w.tool("open_card", { card: "x-tabs", to: "top-up" })).toContain("Recarga de 20 €");
     w.did.add("rider-pays");
-    await until(() => w.hits.includes("GET /pago"), "the bank");
+    await until(() => w.hits.includes("AT /pago"), "the bank");
     for (let i = 0; i < 2; i++) expect(await w.tool("read_page")).toContain("Another site, 127.0.0.1");
     w.did.add("paid");
-    await until(() => w.hits.includes("GET /vuelta"), "the way back");
+    await until(() => w.hits.includes("AT /vuelta"), "the way back");
     for (let i = 0; i < 2; i++) expect(await w.tool("read_page")).toContain("Recarga aceptada");
     expect(w.said).not.toContain("BANK PAGE");
   });
@@ -22,13 +22,13 @@ describe("tabs, the bank and the end of a session, in a real Chrome", { timeout:
     w = await World.create();
     await w.tool("open_card", { card: "x-terms", to: "top-up" });
     w.did.add("opens-terms");
-    await until(() => w.hits.includes("GET /condiciones"), "the conditions");
+    await until(() => w.hits.includes("AT /condiciones"), "the conditions");
     expect(await w.tool("read_page")).toContain("Condiciones");
     w.did.add("goes-to-bank");
-    await until(() => w.hits.includes("GET /pago"), "the bank");
+    await until(() => w.hits.includes("AT /pago"), "the bank");
     expect(await w.tool("read_page")).toContain("Another site, 127.0.0.1");
     w.did.add("paid");
-    await until(() => w.hits.includes("GET /vuelta"), "the way back");
+    await until(() => w.hits.includes("AT /vuelta"), "the way back");
     for (let i = 0; i < 2; i++) expect(await w.tool("read_page")).toContain("Recarga aceptada");
   });
 
@@ -48,7 +48,7 @@ describe("tabs, the bank and the end of a session, in a real Chrome", { timeout:
     expect(await w.press(page, "Siguiente", true)).toContain("another site, 127.0.0.1");
     expect(await w.tool("open_card", { card: "x-tabs", to: "see" })).toContain("another site, 127.0.0.1");
     w.did.add("paid");
-    await until(() => w.hits.includes("GET /vuelta"), "the way back");
+    await until(() => w.hits.includes("AT /vuelta"), "the way back");
     expect(await w.tool("read_page")).toContain("Recarga aceptada");
   });
 
@@ -56,7 +56,7 @@ describe("tabs, the bank and the end of a session, in a real Chrome", { timeout:
     w = await World.create();
     expect(await w.tool("open_card", { card: "x-tabs", to: "see" })).toContain("Inicio");
     w.did.add("other-tab");
-    await until(() => w.hits.includes("GET /cuenta"), "the other tab");
+    await until(() => w.hits.includes("AT /cuenta"), "the other tab");
     await new Promise((r) => { setTimeout(r, 800); });
     expect(await w.tool("read_page")).toContain("Saldo: 4,50 €");
     expect(await w.tool("open_card", { card: "x-tabs", to: "top-up" })).toContain("Recarga de 20 €");

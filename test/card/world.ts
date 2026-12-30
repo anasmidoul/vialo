@@ -31,7 +31,7 @@ export class World {
   config = `${this.root}/options.json`;
   /** What the rider did in the window. */
   did = new Set<string>();
-  /** Every request, as "METHOD /path body". */
+  /** Every request, as "METHOD /path body", and "AT /path" once Chrome really shows that page: the request comes a moment before. */
   hits: string[] = [];
   /** All that any tool or command answered. */
   said = "";
@@ -81,10 +81,12 @@ export class World {
       req.on("data", (d) => { body += d; }).on("end", () => {
         const path = req.url!;
         const asked = /^\/is\/(.+)/.exec(path)?.[1];
-        if (!asked) this.hits.push(`${req.method} ${path} ${decodeURIComponent(body)}`.trim());
+        const at = /^\/at(\/.*)/.exec(path)?.[1];
+        if (at) this.hits.push(`AT ${at}`);
+        else if (!asked) this.hits.push(`${req.method} ${path} ${decodeURIComponent(body)}`.trim());
         const html = asked ? (this.did.has(asked) ? "yes" : "no") : page(path);
         const to = /^-> (.*)/.exec(html)?.[1];
-        res.writeHead(to ? 302 : 200, { "content-type": "text/html; charset=utf-8", ...(to ? { location: to } : {}) }).end(asked || to ? html : `<!doctype html><title>x</title><body>${html}`);
+        res.writeHead(to ? 302 : 200, { "content-type": "text/html; charset=utf-8", ...(to ? { location: to } : {}) }).end(asked || to ? html : `<!doctype html><title>x</title><body>${html}<script>fetch("/at" + location.pathname)</script>`);
       });
     });
     this.#servers.push(server);

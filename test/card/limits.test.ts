@@ -54,7 +54,7 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     const { openWindow } = await import("../../src/card/ask.js");
     w.did.add("signed-in");
     await openWindow(w.options, "x-account", "see", true);
-    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    await until(() => w.hits.includes("AT /cuenta"), "the account page");
     await w.run("page");
     await w.press(await w.tool("read_page"), "Movimientos");
     expect((await w.run("press", "1", "--yes")).code).toBe(16);
@@ -73,7 +73,7 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     const { openWindow } = await import("../../src/card/ask.js");
     w.did.add("signed-in");
     await openWindow(w.options, "x-account", "see", false);
-    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    await until(() => w.hits.includes("AT /cuenta"), "the account page");
     const page = await w.run("page");
     expect(page.text).toContain("Saldo: 4,50 €");
     expect(await w.tool("read_page")).toContain("not for an AI");

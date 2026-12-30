@@ -12,7 +12,7 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     expect(await w.tool("open_card", { card: "x-account", to: "see" })).toContain("sign in there");
     expect(await w.tool("read_page")).toContain("asks for a password");
     w.did.add("signed-in");
-    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    await until(() => w.hits.includes("AT /cuenta"), "the account page");
     const account = await w.tool("read_page");
     expect(account).toContain("Saldo: 4,50 €");
     expect(account).toContain("…3456");
@@ -28,7 +28,7 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     w = await World.create();
     w.did.add("signed-in");
     await w.tool("open_card", { card: "x-account", to: "see" });
-    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    await until(() => w.hits.includes("AT /cuenta"), "the account page");
     const account = await w.tool("read_page");
     expect(await w.press(account, "Bloquear")).toContain("Nothing was pressed");
     expect(await w.press(account, "Dar de baja", true)).toContain("that one is the rider's");
@@ -45,7 +45,7 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     w = await World.create();
     w.did.add("signed-in");
     await w.tool("open_card", { card: "x-account", to: "see" });
-    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    await until(() => w.hits.includes("AT /cuenta"), "the account page");
     await w.tool("read_page");
     let page = await w.tool("open_card", { card: "x-account", to: "top-up" });
     expect(await w.tool("write_in_page", { ...find(page, "Tarjeta"), value: "1234 5678 9012 3456" })).toContain("Nothing was written");
@@ -62,7 +62,7 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     expect(w.said).not.toContain("BANK PAGE");
     expect(w.said).not.toContain("4111");
     w.did.add("paid");
-    await until(() => w.hits.includes("GET /vuelta"), "the way back from the bank");
+    await until(() => w.hits.includes("AT /vuelta"), "the way back from the bank");
     expect(await w.tool("read_page")).toContain("Pase la tarjeta por el lector");
     expect([posts("/directo"), posts("/charged")]).toEqual([1, 0]);
   });
