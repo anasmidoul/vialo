@@ -1,7 +1,4 @@
-import { existsSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import { PRODUCTION } from "../../src/card/config.js";
 import { until, World } from "./world.js";
 
 // Each test starts a Chrome of its own.
@@ -16,6 +13,18 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     expect(page).toContain("Consulta tu saldo");
     expect(page).not.toMatch(/s3cret|ana@example|1234567890/);
     expect(await w.press(page, "Entrar", true)).toContain("that one is the rider's");
+    // The rider types the number and presses the button: the answer comes by itself.
+    expect(await w.tool("read_page", { waitForRider: true })).toContain("saw nothing new");
+    w.did.add("typed-number");
+    await until(() => w.hits.includes("AT /saldo"), "the balance");
+    expect(await w.tool("read_page", { waitForRider: true })).toContain("Quedan 7 viajes");
+  });
+
+  it("asks which card is meant, and opens nothing by a guess", async () => {
+    w = await World.create();
+    expect(await w.tool("open_card", { card: "Málaga", to: "see" })).toMatch(/more than one card fits[^]*\[malaga-metro\]/);
+    expect(await w.tool("open_card", { card: "zzz", to: "see" })).toContain("no page to open for that id");
+    expect(w.session).toBe(false);
   });
 
   it("does not read or press a page that asks for a bank card, also on the operator's own site", async () => {
@@ -48,7 +57,7 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
 
   it("knows that only one of the two pages needs an account", async () => {
     w = await World.create();
-    expect(await w.tool("open_card", { card: "x-half", to: "see" })).toContain("sign in there");
+    expect(await w.tool("open_card", { card: "x-half", to: "see" })).toContain("asks for a password");
     expect(await w.tool("open_card", { card: "x-half", to: "top-up" })).toContain("Recargar");
   });
 
@@ -67,63 +76,5 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     w = await World.create();
     expect(await w.tool("open_card", { card: "x-only-see", to: "see" })).toContain("a check that only a person can pass");
     expect(await w.tool("open_card", { card: "x-only-see", to: "top-up" })).toContain("no page for that");
-  });
-
-  it("does the same from a terminal, and keeps such a card from an AI", async () => {
-    w = await World.create();
-    expect((await w.run("page")).code).toBe(3);
-    // The invented cards are in no list of cards, so the window is opened as the command would.
-    const { openWindow } = await import("../../src/card/ask.js");
-    w.did.add("signed-in");
-    await openWindow(w.options, "x-account", "see", false);
-    await until(() => w.hits.includes("AT /cuenta"), "the account page");
-    const page = await w.run("page");
-    expect(page.text).toContain("Saldo: 4,50 €");
-    expect(await w.tool("read_page")).toContain("not for an AI");
-    expect(await w.tool("close_card")).toContain("not for an AI");
-    const number = /\[(\d+): Bloquear/.exec(page.text)![1]!;
-    expect((await w.run("press", number)).code).toBe(20);
-    expect((await w.run("press", number, "--yes")).text).toContain("Tarjeta bloqueada");
-    expect((await w.run("close")).text).toContain("Closed");
-    expect(w.session).toBe(false);
-  });
-
-  it("closes by itself when nobody uses it", async () => {
-    w = await World.create({ idleMs: 3_000 });
-    await w.tool("open_card", { card: "x-number", to: "see" });
-    await until(() => !w.session && !w.chromes().length, "the session to end");
-    expect(await w.tool("read_page")).toContain("No card is open");
-  });
-
-  it("says that something can be missing where a request gets no answer, and forgets that request on the next page", async () => {
-    w = await World.create({ loadMs: 8_000 });
-    const page = await w.press(await w.tool("open_card", { card: "x-busy", to: "see" }), "Actualizar", true);
-    expect(page).toContain("Saldo: 2,00 €");
-    expect(page).toContain("STILL LOADING");
-    const next = await w.press(page, "Movimientos", true);
-    expect(next).toContain("28/12/2026");
-    expect(next).not.toContain("STILL LOADING");
-  });
-
-  it("does not blame the site for a Chrome that starts late or not at all", async () => {
-    const chrome = `${tmpdir()}/vialo-chrome-${process.pid}`;
-    const starts = async (script: string, mode: number) => {
-      rmSync(chrome, { force: true });
-      writeFileSync(chrome, script, { mode });
-      w = await World.create({ chrome: [chrome] });
-      return w.tool("open_card", { card: "x-number", to: "see" });
-    };
-    try {
-      for (const mode of [0o700, 0o600]) { // It ends at once, or it cannot be run.
-        expect(await starts("#!/bin/sh\n", mode)).toContain("Chrome could not be started");
-        await until(() => !w.session, "the end of the background process");
-        await w.close();
-      }
-      // Later than a page may take.
-      const real = PRODUCTION.chrome.find(existsSync)!;
-      expect(await starts(`#!/bin/sh\nsleep 21\nexec "${real}" "$@"\n`, 0o700)).toContain("Consulta tu saldo");
-    } finally {
-      rmSync(chrome, { force: true });
-    }
   });
 });

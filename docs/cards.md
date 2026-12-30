@@ -22,11 +22,16 @@ also keep the tools of each conversation few. The price is that a rider who want
 
 It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it adapts (same author, MIT).
 
-1. `open_card` starts a background process, which opens Google Chrome with an empty profile of its own at the operator's page.
-2. The rider signs in there by hand, or types the card number. Until they say that they are in, nothing in the window is read.
+1. `open_card` starts a background process, which opens Google Chrome with an empty profile of its own at the operator's sign-in
+   page, in front of the other programs.
+2. The rider signs in there by hand, and `open_card` waits. It looks at the page a few times a second, only to know whether they are
+   done: the site's own sign-out button is there, or the password was asked for and now a page without a sign-in stands still. An AI
+   gets nothing of the pages in between, unless they stand there for more than 40 seconds without a password field: then it gets that
+   page, since it may be the account after all. Once they are in, the window is hidden (on Linux it stays) and comes back
+   when the rider is needed. `read_page` waits in the same way while they pay or type the card number.
 3. `read_page` gives the text of the page, with a number on each button and field. `press_button` and `write_in_page` take the
    number and the page it was seen on: if the page has changed since, nothing is pressed.
-4. `close_card` presses the site's own sign-out button when it finds one, closes Chrome and deletes the profile. The same happens
+4. The AI calls `close_card` by itself once it has the answer. It presses the site's own sign-out button when it finds one, closes Chrome and deletes the profile. Chrome closes too
    when the window is closed, after 30 minutes without use and after 12 hours at the latest.
 
 **What it refuses, in code** ([`risk.ts`](../src/card/risk.ts), [`portal.ts`](../src/card/portal.ts), [`page.ts`](../src/card/page.ts)):

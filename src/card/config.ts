@@ -14,6 +14,8 @@ export interface Options {
   /** Without use for so long, the window closes and its data is deleted. */
   idleMs: number;
   totalMs: number;
+  /** How long one answer waits for the rider to sign in, pay or type: less than the minute after which some AI programs give up on a tool. */
+  riderMs: number;
   /** Longest wait for a page to become readable. */
   loadMs: number;
   /** How long the window may pass through another site before Vialo says that it is there. */
@@ -38,6 +40,7 @@ export const PRODUCTION: Options = {
   daemon: [fileURLToPath(new URL("./daemon-main.js", import.meta.url))],
   idleMs: 30 * 60_000,
   totalMs: 12 * 60 * 60_000,
+  riderMs: 40_000,
   loadMs: 45_000,
   detourMs: 3_000,
   quietMs: 1_500,

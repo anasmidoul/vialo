@@ -48,6 +48,8 @@ If `npm link` ends with `EACCES`, run `sudo npm link` in that folder.
 { "mcpServers": { "vialo": { "command": "/path/of/node", "args": ["/path/of/vialo", "mcp"] } } }
 ```
 
+Then just ask: "How much is left on my T-mobilitat?" The sign-in page of your card opens by itself. You sign in, the window goes away, Vialo looks up the answer, signs out and closes everything. You do not have to say that you are done. This works in a program on that computer, not in the phone app or on claude.ai in a browser: they cannot open a window there. If you also have the online Vialo, turn it off for that chat if Claude gives you links instead.
+
 **In the terminal, without any AI:**
 
 ```sh
@@ -67,9 +69,9 @@ vialo close            # signs out, closes the window and deletes its data
 | Chooses the amount and presses "continue", after your yes | Press "pay", and pay at the bank |
 | Says what to do so that the money reaches the card | Save a bank card, turn on automatic top-ups, close the account |
 
-- It never reads a bank page, a page that asks for a bank card, or what is typed in a sign-in form. Where the card needs an account, it reads nothing of a page that asks for a password. The program enforces this; it is not just an instruction to the AI.
+- It never reads a bank page, a page that asks for a bank card, or what is typed in a sign-in form. Where the card needs an account, it reads nothing of a page that asks for a password: while you sign in, it only checks whether you are done. The program enforces this; it is not just an instruction to the AI.
 - Nothing goes through a server of Vialo. If you use an AI, what it reads on your card goes to the company that runs that AI, like the rest of the chat. Long card numbers and ID numbers are shortened first.
-- The window closes, and its data is deleted, when you say so or after half an hour without use.
+- The window closes, and its data is deleted, as soon as your question is answered, when you say so, or after half an hour without use.
 
 **Cards that only top up with NFC** (T-mobilitat, Madrid's card): Vialo can open the T-mobilitat account to see it, but you top up in the official app or in person. **Eight cards are left out** (Renfe's three passes, Metro de Sevilla, Buscyl, PassVigo, Sant Cugat and ten+ móvil), because their terms or their rules for robots keep programs like this one out; Vialo gives you the page instead.
 

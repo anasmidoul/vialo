@@ -118,7 +118,10 @@ async function open(words: string, goal: Goal, ai: boolean, options: Options): P
   if (goal === "topUp" && card.topUp.after) out(`After paying: ${card.topUp.after}`);
   if (needsAccount(options.sites[card.id]!, goal)) {
     if (!terminal()) return out("Sign in there, and then: vialo page");
-    await question("Sign in there, and then press Enter here. ");
+    out("Sign in there. The rest comes here by itself. (Ctrl-C stops waiting, and the card stays open.)");
+    let view: PageView;
+    do view = await askPage("turn", options); while (view.still && view.rider);
+    return go(view, options);
   }
   await go(await askPage("page", options), options);
 }

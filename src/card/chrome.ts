@@ -6,9 +6,9 @@ import type { Readable, Writable } from "node:stream";
 import type { Options } from "./config.js";
 import { type ErrorCode, VialoError } from "./errors.js";
 
-/** Brings that Chrome in front of the other programs of a Mac. It needs no permission. */
-const RAISE = `ObjC.import("AppKit");
-function run([pid]) { const chrome = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid)); if (!chrome.isNil()) chrome.activateWithOptions($.NSApplicationActivateIgnoringOtherApps); }`;
+/** Brings that Chrome in front of the other programs of a Mac, or hides it, and then the program from before is in front again. It needs no permission. */
+const PLACE = `ObjC.import("AppKit");
+function run([pid, to]) { const chrome = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid)); if (chrome.isNil()) return; if (to === "hide") chrome.hide; else { chrome.unhide; chrome.activateWithOptions($.NSApplicationActivateIgnoringOtherApps); } }`;
 
 /** Longest wait for Chrome itself, which can be slow the first time after the computer was turned on. */
 const START_MS = 45_000;
@@ -22,8 +22,8 @@ export class Chrome {
   #buffer: Buffer[] = [];
   /** Longest wait for one answer. */
   #limit = START_MS;
-  /** The network requests now running, by the number that Chrome gives them, and since when nothing changed there. */
-  readonly running = new Map<string, number>();
+  /** The network requests now running, by the number that Chrome gives them: since when, and for which part of the page. */
+  readonly running = new Map<string, { since: number; frame: string }>();
   lastRequest = 0;
   /** How many files the site has given, such as a receipt. */
   files = 0;
@@ -82,9 +82,9 @@ export class Chrome {
     this.#limit = limit;
   }
 
-  /** Without it the window is only behind the others, so nothing waits for it. */
-  raise(): void {
-    if (process.platform === "darwin") spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", RAISE, String(this.process.pid)], { stdio: "ignore" }).on("error", () => {});
+  /** Without it the window is only behind the others, or still in sight, so nothing waits for it. On Linux the window stays where it is. */
+  place(to: "front" | "hide"): void {
+    if (process.platform === "darwin") spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", PLACE, String(this.process.pid), to], { stdio: "ignore" }).on("error", () => {});
   }
 
   #drop(code: ErrorCode) {
@@ -125,12 +125,17 @@ export class Chrome {
 
   #note(method: string, params: any) {
     if (method === "Network.requestWillBeSent") {
-      if (/^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
-      this.running.set(params.requestId, Date.now());
+      // Lines that a page keeps open, and the program of a worker, whose end Chrome tells only to the worker.
+      if (/^(EventSource|WebSocket|Ping)$/.test(params.type) || !params.loaderId) return;
+      this.running.set(params.requestId, { since: Date.now(), frame: params.frameId });
     } else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
     else if (method === "Page.frameNavigated") {
       // Chrome never says what became of the requests of the page before.
       if (!params.frame.parentId) for (const id of this.running.keys()) if (id !== params.frame.loaderId) this.running.delete(id);
+      return;
+    } else if (method === "Page.frameDetached") {
+      // Nor of those of a part that is gone, or that went on as a site of its own.
+      for (const [id, { frame }] of this.running) if (frame === params.frameId) this.running.delete(id);
       return;
     } else if (method === "Browser.downloadWillBegin") this.files++;
     else if (method === "Page.javascriptDialogOpening") {

@@ -5,17 +5,18 @@ import { Chrome } from "./chrome.js";
 import type { Options } from "./config.js";
 import { codeOf, type ErrorCode, VialoError } from "./errors.js";
 import { claim, cleanLeftovers, destroy, readOwner, socketPath } from "./files.js";
-import { type PageView, Portal, type PortalCommand, type Reader } from "./portal.js";
+import { type PageView, Portal, type PortalCommand, type Reader, type Wait } from "./portal.js";
 import { type Goal, isGoal } from "../regions/card-sites.js";
 
 /** What the socket accepts, one line each, with "ai " in front if an AI asks. */
-export type Line = `${"" | "ai "}${"status" | "window" | "close" | "page" | `go ${Goal}` | `press ${number} ${string}` | `fill${"" | "-yes"} ${number} ${string} ${string}`}`;
+export type Line = `${"" | "ai "}${"status" | "window" | "close" | "page" | Wait | `go ${Goal}` | `press ${number} ${string}` | `fill${"" | "-yes"} ${number} ${string} ${string}`}`;
 /** Words to write, on one line. */
 export const cleanWords = (text: string) => text.replace(/[\p{C}\s]+/gu, " ").trim();
 export const isWords = (text: string) => text !== "" && text.length <= 200 && text === cleanWords(text);
 export function parse(text: string): PortalCommand | "status" | "window" | "close" | undefined {
   if (text === "status" || text === "window" || text === "close") return text;
   if (text === "page") return { do: "page" };
+  if (text === "turn" || text === "move") return { do: "page", wait: text };
   const [, verb, rest = ""] = /^(go|press|fill|fill-yes) (.*)$/.exec(text) ?? [];
   if (verb === "go") return isGoal(rest) ? { do: "go", goal: rest } : undefined;
   const [, number, stamp, more] = /^([1-9]\d{0,3}) ([0-9a-f]{16}|last)(?: (.*))?$/.exec(rest) ?? [];
@@ -73,7 +74,7 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
     try {
       return await work;
     } catch (error) {
-      if (["blocked", "pressed_unknown", "several_tabs", "not_there"].includes(codeOf(error))) await active.show(); // These send the rider to the window.
+      if (["blocked", "pressed_unknown", "several_tabs", "not_there", "rider_only", "rider_types"].includes(codeOf(error))) await active.show(); // These send the rider to the window.
       throw error;
     } finally {
       await active.release().catch(() => {});
@@ -91,9 +92,10 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
     if (leaving) throw new VialoError("closed");
     if (command === "window") { lastUse = Date.now(); return portal!.show(); }
     return exclusive(async (p): Promise<PageView> => {
-      // Whoever asks for a page says with it that the rider is in. Before that nothing in the window is looked at.
-      if (!ready) { await p.start(); ready = true; }
+      const waits = command.do === "page" && command.wait !== undefined;
+      if (!ready && !waits) { await p.start(); ready = true; }
       const view = await p.run(command, reader);
+      if (!view.still) ready = true;
       if (command.do === "go") goal = command.goal;
       return view;
     });
@@ -163,6 +165,7 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
     }
     chrome = Chrome.launch(options, dir, start);
     await chrome.started(options.loadMs);
+    chrome.place("front");
     portal = new Portal(chrome, options, site, goal);
     void chrome.exited.then(() => end());
     server = createServer(serve);

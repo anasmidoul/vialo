@@ -23,7 +23,7 @@ export const needsAccount = (site: Site, goal: Goal) => site.signIn === true || 
 
 const same = (url: string, signIn: boolean, ...hosts: string[]): Site => ({ see: url, topUp: url, signIn, hosts: hosts.length ? hosts : [new URL(url).host] });
 const topUp = (url: string, ...hosts: string[]): Site => ({ topUp: url, signIn: false, hosts: hosts.length ? hosts : [new URL(url).host] });
-const T_MOBILITAT: Site = { see: "https://t-mobilitat.cat/web/t-mobilitat/area-personal", signIn: true, hosts: [".t-mobilitat.cat"] };
+const T_MOBILITAT: Site = { see: "https://t-mobilitat.cat/web/t-mobilitat/area-personal-privada", signIn: true, hosts: [".t-mobilitat.cat"] };
 /** The shared platform of several coach companies: an account with the passes and a ticket for each trip. */
 const AUTOBUSING = (company: string) => same(`https://${company}-bono.autobusing.es/auth/login`, true);
 const INTERBUS: Site = { see: "https://comprasweb.interbus.es/venta/bonos-info", topUp: "https://comprasweb.interbus.es/venta/bonos", signIn: "topUp", hosts: ["comprasweb.interbus.es"] };
