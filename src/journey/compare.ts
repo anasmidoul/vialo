@@ -21,6 +21,7 @@ import { operatorsWithoutTimetable } from "../store/horizon.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { stopFamily, thinServiceNotes } from "../stops/util.js";
 import { serviceDayStartEpoch, walkMinutes } from "../core/time.js";
+import { boardPhrases } from "../stops/phrases.js";
 import { CsaPlanner, type CsaRegion, type FetchConnections } from "./csa.js";
 import type { Itinerary, LegConfidence, PlanNote, PlanRequest, TransitLeg } from "./types.js";
 
@@ -233,7 +234,7 @@ export function compareItineraries(
     const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
     const nominal = rides.filter((l) => l.nominalTime && l.realtimeDepartureSeconds === null).length;
     const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
-    const via = rides.length ? rides.map((l) => l.routeShortName ?? l.routeId).join(" → ") : "walk";
+    const via = rides.length ? rides.map((l) => `${l.routeShortName ?? l.routeId}${l.busRoute ? boardPhrases(undefined).busRoute : ""}`).join(" → ") : "walk";
     const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
     const walkSource =
       it.walkSeconds === 0

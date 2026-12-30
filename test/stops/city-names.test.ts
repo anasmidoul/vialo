@@ -6,7 +6,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { catalonia } from "../../src/regions/catalonia.js";
 import { madrid } from "../../src/regions/madrid.js";
 import { resolveStop, type StopsDeps } from "../../src/stops/index.js";
-import { cityInQuery, mixOperators } from "../../src/stops/resolve.js";
+import type { ToolContext } from "../../src/mcp/context.js";
+import { resolvePlace } from "../../src/mcp/tools/journey.js";
+import { cityInQuery, mixOperators, networkInQuery } from "../../src/stops/resolve.js";
 import type { StopCandidate } from "../../src/stops/types.js";
 import { buildMadridFixtureStore } from "../helpers/madrid-fixture.js";
 import { buildRenfeFixtureStore } from "../helpers/store-fixture.js";
@@ -66,6 +68,47 @@ describe("places named with their city", () => {
     expect(signed.length).toBeGreaterThan(0);
     for (const query of ["Puerta del Manzanares", "puerta del manzanares, Madrid"]) expect(resolveStop(deps, { query }).candidates).toEqual(signed);
     expect(resolveStop(mad, { query: "Puerta del Manzanares" }).status).toBe("not-found");
+  });
+});
+
+describe("places named with their network (networkWords)", () => {
+  let mad: StopsDeps;
+  let cat: StopsDeps;
+  beforeAll(async () => {
+    const [c, m] = await Promise.all([buildRenfeFixtureStore(), buildMadridFixtureStore()]);
+    cat = makeDeps(c.store);
+    mad = makeDeps(m.store, { region: madrid });
+  });
+
+  it("networkInQuery: the word at either end, with its 'estación de' and the city; never alone or inside a name", () => {
+    const rest = (q: string) => networkInQuery(madrid, q)?.rest;
+    for (const q of ["Metro Sol", "estación de metro Sol", "Sol metro", "Metro Sol, Madrid", "Sol Renfe"]) expect(rest(q), q).toBe("sol");
+    for (const q of ["Metro", "Estación de Renfe", "Metro, Madrid", "Av. Prueba - Metro Sol", "Metropolitano"]) expect(rest(q), q).toBeUndefined();
+  });
+
+  it("finds the place without the word, that network's station first", () => {
+    const first = (deps: StopsDeps, query: string) => resolveStop(deps, { query }).candidates[0]?.stopId;
+    expect(first(mad, "metro Sol")).toBe("est_90_9958");
+    expect(first(mad, "Sol Renfe")).toBe("REN_18101");
+    expect(resolveStop(mad, { query: "Metro Plaza de Castilla" })).toMatchObject({ status: "resolved", candidates: [{ stopId: "est_4_9904" }] });
+    expect(first(cat, "Sants Renfe")).toBe("ROD_71801");
+  });
+
+  it("never resolves to a stop that only has the word in its name, but lists it", () => {
+    // Read "Prueba" as a network: EMT stop 75 is called "Prueba - Manresa" and no station of it is Manresa.
+    const deps = { ...mad, region: { ...madrid, networkWords: { Prueba: ["est_90_"] } } };
+    expect(resolveStop(mad, { query: "Prueba Manresa" }).status).toBe("resolved");
+    const r = resolveStop(deps, { query: "Prueba Manresa" });
+    expect(r).toMatchObject({ status: "ambiguous", candidates: [{ stopId: "EMT_75" }] });
+    expect(r.summary).toContain("No 'Prueba' station matches 'Prueba Manresa', only the stop below; not picking it.");
+    const ctx = { get: () => deps } as unknown as ToolContext;
+    expect(resolvePlace(ctx, { from_query: "Prueba Manresa" }, "from", undefined)).toHaveProperty("candidates"); // a journey asks too
+  });
+
+  it("the text says how far each candidate is from the first", () => {
+    const r = resolveStop(mad, { query: "Sol" });
+    expect(r.candidates[1]!.distanceHint).toMatch(/ km from /);
+    expect(r.summary).toContain(`(${r.candidates[1]!.distanceHint})`);
   });
 });
 

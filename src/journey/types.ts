@@ -87,6 +87,8 @@ export interface TransitLeg {
   arrivalInterpolated: boolean;
   /** Only when true: the trip's feed runs by frequency (scheduleKind "headway-band"); its timetable times are nominal. */
   nominalTime?: true;
+  /** Only when true: a bus route of a rail operator (labelBusRoutes), e.g. a replacement bus. */
+  busRoute?: true;
 }
 
 export type WalkEnd = { kind: "stop"; stopId: string } | { kind: "coord"; lat: number; lon: number; label?: string };

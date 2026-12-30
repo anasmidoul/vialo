@@ -21,8 +21,8 @@ beforeAll(async () => {
 
 it("board (es, ca, en) and nearby say the published timetable is nearly empty today", async () => {
   const text = async (language: string) => (await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, language })).summary;
-  expect(await text("es")).toMatch(/Líneas .+: el horario publicado tiene hoy poco o ningún servicio/);
-  expect(await text("ca")).toMatch(/Línies .+: l'horari publicat té avui poc servei o cap/);
+  expect(await text("es")).toMatch(/Línea R2: el horario publicado tiene hoy poco o ningún servicio/);
+  expect(await text("ca")).toMatch(/Línia R2: l'horari publicat té avui poc servei o cap/);
   const en = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, language: "en" });
   expect(en.summary).toMatch(/the published timetable has little or no service today/);
   expect(en.notes.join(" ")).toMatch(/little or no service today/);

@@ -62,9 +62,14 @@ export const madrid: RegionConfig = {
     "Aeropuerto Madrid-Barajas": "Aeropuerto",
     "Aeropuerto de Barajas": "Aeropuerto",
     "Aeropuerto Barajas": "Aeropuerto",
+    "Barajas T1": "Aeropuerto T1",
+    "Barajas T2": "Aeropuerto T2",
+    "Barajas T3": "Aeropuerto T3",
     "Barajas T4": "Aeropuerto T4",
     IFEMA: "Feria de Madrid",
   },
+  // est_90_…: interchanges, all with Metro entrances (checked 2026-12-30).
+  networkWords: { metro: ["est_4_", "est_90_"], Renfe: ["REN_"] },
 
   staticFeeds: [
     {

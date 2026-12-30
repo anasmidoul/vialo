@@ -592,8 +592,7 @@ export function operatorCoverages(core: BoardCore): OperatorCoverage[] {
 }
 
 /** Every alert is quoted briefly on a board, marked when shortened; its full text stays in alerts[] (structuredContent) and service_alerts. */
-const ALERT_BOARD_QUOTE_MAX = 140;
-
+const ALERT_BOARD_QUOTE_MAX = 200;
 
 /** Age of each operator's primary live feed, for the summary. */
 export function feedAges(core: BoardCore, prov: RealtimeProvenance[]): Map<string, number | null> {
@@ -774,7 +773,12 @@ export function boardSummary(
     const serves = takesLine ? [...core.routes.values()].some(takesLine) : true;
     head.push(
       !serves
-        ? [P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable), ...noTripLine(deps, f.line!).map(P.lineWithoutTrips)].join(" ")
+        ? [
+            opts.noTimetableOperators?.length
+              ? P.lineNotInTimetable(f.line!, opts.noTimetableOperators.join(", "), linesHere() || P.noLinesInTimetable)
+              : P.lineNotHere(f.line!, linesHere() || P.noLinesInTimetable),
+            ...noTripLine(deps, f.line!).map(P.lineWithoutTrips),
+          ].join(" ")
         : P.noDeparture(f.line, f.towards, opts.windowMinutes ?? 60, notes.length > 0),
     );
   }
@@ -812,7 +816,9 @@ export function boardSummary(
   const lineNames = (a: StopAlert) => [
     ...new Set(a.matchedBy.flatMap((m) => (m.startsWith("route:") ? [m.slice(6).split("@")[0]!] : [])).map((id) => core.routes.get(id)?.shortName ?? id)),
   ];
-  const quote = (a: StopAlert) => quoteAlert(a.header, a.header ? null : a.description, ALERT_BOARD_QUOTE_MAX, P.shortened);
+  // Leading hashtags name the lines, which follow the quote: they would only take its room.
+  const untagged = (s: string | null) => s && (s.replace(/^(\s*#\S+)+\s*/, "") || s);
+  const quote = (a: StopAlert) => quoteAlert(untagged(a.header), a.header ? null : untagged(a.description), ALERT_BOARD_QUOTE_MAX, P.shortened);
   const text = (a: StopAlert) => {
     const bits = [a.effect ? P.effect(a.effect) : null, lineNames(a).length ? P.lines(lineNames(a).join(", ")) : null, a.tripSpecific ? tripNames(a) : null];
     const known = bits.filter(Boolean);

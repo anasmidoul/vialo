@@ -120,7 +120,7 @@ describe("alert descriptions reach stop_board and service_alerts text", () => {
     expect(d.length).toBe(314);
     expect(d.endsWith(tail)).toBe(true);
     expect(b.summary).not.toContain(tail);
-    expect(b.summary).toMatch(/"Por las obras de Adif[^"]{80,140}…" \(shortened; full text available\)/);
+    expect(b.summary).toMatch(/"Por las obras de Adif[^"]{140,200}…" \(shortened; full text available\)/);
     const es = await stopBoard(makeDeps(store), { stopId: "ROD_71802", now: NOW, language: "es" });
     expect(es.summary).toContain("…\" (resumido; texto completo disponible)");
     expect(es.alerts).toEqual(b.alerts);

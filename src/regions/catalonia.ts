@@ -51,6 +51,7 @@ export const catalonia: RegionConfig = {
     ],
   },
   cityNames: ["Barcelona"],
+  networkWords: { metro: ["TMB_P."], Renfe: ["ROD_", "REG_", "AVE_"] },
 
   staticFeeds: [
     {
@@ -326,6 +327,8 @@ export const catalonia: RegionConfig = {
     {
       id: "renfe-rodalies",
       name: "Rodalies de Catalunya (Renfe)",
+      // Replacement buses during works are route_type 3 (R3 on 2026-12-30: 443 of its 477 trips).
+      labelBusRoutes: true,
       staticIdPrefixes: ["ROD_"],
       realtimeFeedIds: ["renfe-trip-updates", "renfe-alerts", "renfe-vehicle-positions"],
       resolution: {

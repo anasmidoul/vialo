@@ -30,6 +30,7 @@ import { serviceTimeToEpoch, walkMinutes } from "../core/time.js";
 import { platformChangedAt } from "../realtime/overlay.js";
 import { operatorOf } from "../regions/operator-of.js";
 import { UserFacingError } from "../core/types.js";
+import { modeOf } from "../stops/util.js";
 import type { ConnectionBatch, Footpath, StaticStore } from "../store/types.js";
 import { buildConnections, delayDetail, ESTIMATE_REASON, lowerBound, OUTDATED_UPDATE_DETAIL, RT_ARR_PREDICTED, RT_DEP_PREDICTED, type RoutingConnections } from "./connections.js";
 import type {
@@ -98,7 +99,7 @@ export function platformChangeDetail(state: TripRealtimeState, fromSeq: number, 
 export interface CsaRegion extends TripFeedRegion {
   timezone: string;
   planner: PlannerConfig;
-  operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason"> & { realtimeFeedIds?: string[]; name?: string }>;
+  operators: Array<Pick<OperatorConfig, "id" | "staticIdPrefixes" | "agencyIds" | "noRealtimeReason" | "labelBusRoutes"> & { realtimeFeedIds?: string[]; name?: string }>;
   /** scheduleKind: nominal times of frequency-run feeds (absent = every feed exact); the rest, for the notes on gaps. */
   staticFeeds?: Array<Pick<StaticFeedConfig, "id" | "scheduleKind" | "reportTimetableGaps" | "holidaysNotInTimetable" | "stopAccess">>;
   stopNameVocabulary?: StopNameVocabulary;
@@ -729,6 +730,7 @@ export class CsaPlanner implements JourneyPlanner {
       departureInterpolated: rowAt(fromSeq)?.interpolated === true,
       arrivalInterpolated: rowAt(toSeq)?.interpolated === true,
       ...(this.region.staticFeeds?.find((f) => f.id === trip.feedId)?.scheduleKind === "headway-band" ? { nominalTime: true as const } : {}),
+      ...(route && modeOf(route.routeType) === "bus" && this.region.operators.some((o) => o.id === operatorId && o.labelBusRoutes) ? { busRoute: true as const } : {}),
     };
   }
 }
