@@ -165,7 +165,8 @@ timestamp. No publisher below endorses, sponsors or takes part in this project.
    or response is committed; the Madrid fixtures are synthetic (entry 8).
 
    a) Consorcio Regional de Transportes de Madrid (CRTM): GTFS of interurban buses (M89), urban
-      buses of other towns (M9) and Metro Ligero (M10), and the ArcGIS layer M4_Red (Metro
+      buses of other towns (M9) and Metro Ligero (M10); its copy of EMT Madrid's GTFS (M6), used
+      only when EMT's own file is incomplete or unavailable; and the ArcGIS layer M4_Red (Metro
       stations and entrances), from CRTM's open-data portal.
       Licence: "Licencia de datos abiertos y estáticos" — https://www.crtm.es/licencia-de-uso/
       - Credit: "Powered by CRTM (www.crtm.es) — datos explotados (procesados)."

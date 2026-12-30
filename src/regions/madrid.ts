@@ -164,7 +164,13 @@ export const madrid: RegionConfig = {
           url: "https://datos.emtmadrid.es/dataset/9b23259a-4491-494b-9695-36a7709b2c12/resource/3cba2058-9833-422c-a704-bf992d31d2ee/download/gtfs_emt.zip",
           auth: { kind: "none" },
         },
+        // CRTM's copy of the same file (red de EMT, M6): same ids and, on 2026-12-30, the same trips per day as EMT's
+        // own file of 19 December. Older, so only used when EMT's own cannot be.
+        { kind: "url", url: arcgisItem("868df0e58fca47e79b942902dffd7da0"), auth: { kind: "none" } },
       ],
+      // EMT's file of 2026-12-30 had 1,208 trips on a working day (38,396 the week before) and 17,009 on a Sunday. A
+      // normal file has at least half of the busiest day's trips on every day.
+      minDayShare: 0.25,
       // Bare numeric ids (stop 72, route 001) would collide with other feeds.
       idPrefix: "EMT_",
       trimFields: true,
