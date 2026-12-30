@@ -113,7 +113,7 @@ export function pickText(t: LocalizedText, languages: readonly string[]): { text
  */
 export const SAME_POLE_M = 30;
 export const SAME_POLE_EXACT_M = 10;
-const publisher = (stopId: string) => stopId.split("_")[0];
+export const publisher = (stopId: string) => stopId.split("_")[0]!;
 /** Same normalized name, or a significant word in common (not generic, not a bare number). */
 function namesAgree(a: string, b: string, vocab: CompiledVocabulary): boolean {
   if (normalizeName(a, vocab) === normalizeName(b, vocab)) return true;

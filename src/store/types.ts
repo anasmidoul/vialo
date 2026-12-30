@@ -80,6 +80,8 @@ export interface ScheduledDeparture {
   isLastStop: boolean;
   /** True if the time is an estimate interpolated at ingest, not a published timetable time. */
   timeInterpolated: boolean;
+  /** Set when nobody can board here (GTFS pickup_type 1). */
+  noBoarding?: true;
   /** Set when the feed's timetableRepair split this run (store/repair.ts): what the board should say about it. */
   timetableRepairs?: TimetableRepair[];
 }
@@ -221,8 +223,8 @@ export interface StaticStore {
   /**
    * Scheduled departures at any of `stopIds` for the given local date, between fromSeconds and
    * toSeconds (seconds since local midnight of `date`), including previous-service-day trips that
-   * run past midnight. Calls where nobody can board are not departures and are left out. Sorted by
-   * departure time, at most `limit`.
+   * run past midnight. Calls where nobody can board are included, marked `noBoarding`: a caller must not
+   * offer them as departures. Sorted by departure time, at most `limit`.
    */
   departuresAtStops(
     stopIds: string[],

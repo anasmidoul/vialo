@@ -111,9 +111,9 @@ export const HOT_QUERIES = {
   calendarDateOf: `SELECT exception_type FROM calendar_dates WHERE service_idx = ? AND date = ?`,
   calendarActiveRange: `SELECT service_idx, days FROM calendar WHERE start_date <= ? AND end_date >= ?`,
   calendarDatesOn: `SELECT service_idx, exception_type FROM calendar_dates WHERE date = ?`,
-  departures: `SELECT st.trip_idx, st.stop_seq, st.arr, st.dep, st.interp, t.trip_id, t.service_idx, t.headsign, t.last_seq, r.route_id
+  departures: `SELECT st.trip_idx, st.stop_seq, st.arr, st.dep, st.interp, st.limits, t.trip_id, t.service_idx, t.headsign, t.last_seq, r.route_id
     FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx JOIN routes r ON r.route_idx = t.route_idx
-    WHERE st.stop_idx = ? AND st.dep BETWEEN ? AND ? AND st.limits & ${NO_BOARDING} = 0`,
+    WHERE st.stop_idx = ? AND st.dep BETWEEN ? AND ?`,
   connections: `SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, limits FROM connections
     WHERE service_idx = ? AND dep_time BETWEEN ? AND ?`,
   footpaths: `SELECT to_idx, seconds, published FROM footpaths WHERE from_idx = ?`,
@@ -391,7 +391,7 @@ export class SqliteStore implements StaticStore {
       if (idx === undefined) continue;
       for (const d of days) {
         const rows = this.stmts.departures.all(idx, fromSeconds + d.shift, toSeconds + d.shift) as Array<{
-          trip_idx: number; stop_seq: number; arr: number; dep: number; interp: number; trip_id: string; service_idx: number;
+          trip_idx: number; stop_seq: number; arr: number; dep: number; interp: number; limits: number; trip_id: string; service_idx: number;
           headsign: string | null; last_seq: number | null; route_id: string;
         }>;
         for (const r of rows) {
@@ -407,6 +407,7 @@ export class SqliteStore implements StaticStore {
             headsign: r.headsign,
             isLastStop: r.last_seq === r.stop_seq,
             timeInterpolated: r.interp === 1,
+            ...(r.limits & NO_BOARDING ? { noBoarding: true as const } : {}),
             ...(this.repairs.has(r.trip_idx) ? { timetableRepairs: this.repairs.get(r.trip_idx)! } : {}),
           });
         }
