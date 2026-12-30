@@ -1,4 +1,7 @@
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
+import { PRODUCTION } from "../../src/card/config.js";
 import { until, World } from "./world.js";
 
 // Each test starts a Chrome of its own.
@@ -90,5 +93,37 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     await w.tool("open_card", { card: "x-number", to: "see" });
     await until(() => !w.session && !w.chromes().length, "the session to end");
     expect(await w.tool("read_page")).toContain("No card is open");
+  });
+
+  it("says that something can be missing where a request gets no answer, and forgets that request on the next page", async () => {
+    w = await World.create({ loadMs: 8_000 });
+    const page = await w.press(await w.tool("open_card", { card: "x-busy", to: "see" }), "Actualizar", true);
+    expect(page).toContain("Saldo: 2,00 €");
+    expect(page).toContain("STILL LOADING");
+    const next = await w.press(page, "Movimientos", true);
+    expect(next).toContain("28/12/2026");
+    expect(next).not.toContain("STILL LOADING");
+  });
+
+  it("does not blame the site for a Chrome that starts late or not at all", async () => {
+    const chrome = `${tmpdir()}/vialo-chrome-${process.pid}`;
+    const starts = async (script: string, mode: number) => {
+      rmSync(chrome, { force: true });
+      writeFileSync(chrome, script, { mode });
+      w = await World.create({ chrome: [chrome] });
+      return w.tool("open_card", { card: "x-number", to: "see" });
+    };
+    try {
+      for (const mode of [0o700, 0o600]) { // It ends at once, or it cannot be run.
+        expect(await starts("#!/bin/sh\n", mode)).toContain("Chrome could not be started");
+        await until(() => !w.session, "the end of the background process");
+        await w.close();
+      }
+      // Later than a page may take.
+      const real = PRODUCTION.chrome.find(existsSync)!;
+      expect(await starts(`#!/bin/sh\nsleep 21\nexec "${real}" "$@"\n`, 0o700)).toContain("Consulta tu saldo");
+    } finally {
+      rmSync(chrome, { force: true });
+    }
   });
 });

@@ -15,10 +15,9 @@ export async function until(test: () => boolean, what: string, limit = 20_000): 
   for (const end = Date.now() + limit; !test(); await sleep(50)) if (Date.now() > end) throw new Error(`waited too long for: ${what}`);
 }
 
-/** What the rider presses in the window. */
-const once = (what: string, does: string) => `<script>{ const t = setInterval(async () => { if (await (await fetch("/is/${what}")).text() === "yes") { clearInterval(t); ${does} } }, 100) }</script>`;
-/** Goes on by itself once the server says that the rider did their part: nobody types in a headless window. */
-const waitsFor = (what: string, then: string) => `<script>setInterval(async () => { if (await (await fetch("/is/${what}")).text() === "yes") location = "${then}"; }, 100)</script>`;
+/** Does it once the server says that the rider did their part: nobody types in a headless window. Not by asking again and again: such a page never stands still. */
+const once = (what: string, does: string) => `<script>new EventSource("/is/${what}").onmessage = (e) => { e.target.close(); ${does} }</script>`;
+const waitsFor = (what: string, then: string) => once(what, `location = "${then}"`);
 export const SECRETS = ["1234567890123456", "1234 5678 9012 3456", "12345678Z", "s3cret-typed", "4111"];
 
 /**
@@ -60,12 +59,13 @@ export class World {
         "x-tabs": { see: `${origin}/inicio`, topUp: `${origin}/resumen`, signIn: false, hosts, http: true },
         "x-asks": { see: `${origin}/pregunta`, signIn: false, hosts, http: true },
         "x-saved": { topUp: `${origin}/guardada`, signIn: false, hosts, http: true },
+        "x-busy": { see: `${origin}/inquieta`, signIn: false, hosts, http: true },
         "x-loose": { see: `${origin}/suelto`, signIn: false, hosts, http: true },
         "x-half": { see: `${origin}/login`, topUp: `${origin}/recargar`, signIn: "see", hosts, http: true },
         "x-bank-card": { topUp: `${origin}/tarjeta-de-credito`, signIn: false, hosts, http: true },
       },
       chromeArgs: ["--headless=new", "--use-mock-keychain", "--disable-popup-blocking", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync"],
-      loadMs: 8_000, detourMs: 1_000, quietMs: 600, ...more,
+      loadMs: 20_000, detourMs: 1_000, quietMs: 600, ...more,
     };
     writeFileSync(w.config, JSON.stringify(w.options));
     const [a, b] = InMemoryTransport.createLinkedPair();
@@ -82,11 +82,17 @@ export class World {
         const path = req.url!;
         const asked = /^\/is\/(.+)/.exec(path)?.[1];
         const at = /^\/at(\/.*)/.exec(path)?.[1];
+        if (asked) {
+          res.writeHead(200, { "content-type": "text/event-stream" }).flushHeaders();
+          const t = setInterval(() => { if (this.did.has(asked)) res.write("data: yes\n\n"); }, 50);
+          return void res.on("close", () => clearInterval(t));
+        }
         if (at) this.hits.push(`AT ${at}`);
-        else if (!asked) this.hits.push(`${req.method} ${path} ${decodeURIComponent(body)}`.trim());
-        const html = asked ? (this.did.has(asked) ? "yes" : "no") : page(path);
+        else this.hits.push(`${req.method} ${path} ${decodeURIComponent(body)}`.trim());
+        if (path === "/nunca") return; // It never answers.
+        const html = page(path);
         const to = /^-> (.*)/.exec(html)?.[1];
-        res.writeHead(to ? 302 : 200, { "content-type": "text/html; charset=utf-8", ...(to ? { location: to } : {}) }).end(asked || to ? html : `<!doctype html><title>x</title><body>${html}<script>fetch("/at" + location.pathname)</script>`);
+        res.writeHead(to ? 302 : 200, { "content-type": "text/html; charset=utf-8", ...(to ? { location: to } : {}) }).end(to ? html : `<!doctype html><title>x</title><body>${html}<script>fetch("/at" + location.pathname)</script>`);
       });
     });
     this.#servers.push(server);
@@ -119,6 +125,7 @@ export class World {
       case "/pregunta": return `<h1>Mi tarjeta</h1><p>Saldo: 1,00 €</p><button onclick="if (confirm('¿Salir?')) fetch('/fuera',{method:'POST'}).then(()=>{location='/login'})">Cerrar sesión</button>`;
       case "/guardada": return `<h1>Recarga</h1><p>Visa **** 1111</p><label><input type="checkbox" onclick="fetch('/saved',{method:'POST'})">Deseo almacenar mi tarjeta de crédito</label><button onclick="fetch('/charged',{method:'POST'})">Adelante</button><a href="/movimientos">Movimientos</a> <a href="/charged">Confirmar</a>`;
       case "/suelto": return `<h1>Consulta</h1><div><label>Número <input name="n"></label><button>Consultar</button></div><div><label>Email <input value="ana@example.org"></label><div><input type="password" value="s3cret-typed"><button aria-label="ver">*</button><a href="/olvido">¿Ha olvidado su contraseña?</a></div><button onclick="fetch('/signed',{method:'POST'})">Entrar</button></div>`;
+      case "/inquieta": return `<h1>Mi tarjeta</h1><p>Saldo: 2,00 €</p><button onclick="fetch('/nunca')">Actualizar</button><button onclick="fetch('/nunca');setTimeout(()=>{location='/movimientos'},300)">Movimientos</button>`;
       case "/captcha": return `<h1>Un momento</h1><iframe src="/captcha-box" width="300" height="80"></iframe>`;
       default: return "<p>nothing</p>";
     }

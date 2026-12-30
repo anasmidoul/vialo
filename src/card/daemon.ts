@@ -161,7 +161,8 @@ export async function runDaemon(options: Options, card: string, first: Goal, ai:
         await new Promise((r) => { setTimeout(r, 200); });
       }
     }
-    chrome = await Chrome.launch(options, dir, start);
+    chrome = Chrome.launch(options, dir, start);
+    await chrome.started(options.loadMs);
     portal = new Portal(chrome, options, site, goal);
     void chrome.exited.then(() => end());
     server = createServer(serve);

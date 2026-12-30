@@ -10,6 +10,9 @@ import { type ErrorCode, VialoError } from "./errors.js";
 const RAISE = `ObjC.import("AppKit");
 function run([pid]) { const chrome = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid)); if (!chrome.isNil()) chrome.activateWithOptions($.NSApplicationActivateIgnoringOtherApps); }`;
 
+/** Longest wait for Chrome itself, which can be slow the first time after the computer was turned on. */
+const START_MS = 45_000;
+
 /** A minimal Chrome DevTools Protocol client over --remote-debugging-pipe: NUL-separated JSON. No port is opened, so no other program can connect to it. */
 export class Chrome {
   readonly process: ChildProcess;
@@ -17,7 +20,8 @@ export class Chrome {
   #next = 1;
   #waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   #buffer: Buffer[] = [];
-  #limit: number;
+  /** Longest wait for one answer. */
+  #limit = START_MS;
   /** The network requests now running, by the number that Chrome gives them, and since when nothing changed there. */
   readonly running = new Map<string, number>();
   lastRequest = 0;
@@ -27,9 +31,8 @@ export class Chrome {
   dialog: { type: string; message: string } | undefined;
   onDialog: (() => void) | undefined;
 
-  private constructor(process: ChildProcess, limit: number) {
+  private constructor(process: ChildProcess) {
     this.process = process;
-    this.#limit = limit;
     this.exited = new Promise((resolve) => process.once("exit", () => resolve()));
     const gone = () => this.#drop("closed");
     process.once("exit", gone);
@@ -41,8 +44,8 @@ export class Chrome {
   get #out() { return this.process.stdio[3] as Writable; }
   get #in() { return this.process.stdio[4] as Readable; }
 
-  /** Opens a visible window, with a new and empty profile, at the start page. */
-  static async launch(options: Options, session: string, start: string): Promise<Chrome> {
+  /** Opens a visible window, with a new and empty profile, at the start page. Then: started(). */
+  static launch(options: Options, session: string, start: string): Chrome {
     const binary = options.chrome.find(existsSync);
     if (!binary) throw new VialoError("chrome_missing");
     const profile = `${session}/profile`;
@@ -62,10 +65,21 @@ export class Chrome {
       ...options.chromeArgs,
       start,
     ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
-    const chrome = new Chrome(child, options.loadMs);
-    const early = await Promise.race([chrome.exited.then(() => true), new Promise<false>((r) => { setTimeout(r, 1000, false); }), new Promise<true>((r) => { child.once("error", () => r(true)); })]);
-    if (early) throw new VialoError("chrome_missing");
-    return chrome;
+    return new Chrome(child);
+  }
+
+  /** Waits for the first tab. Only from then on is a missing answer the site's fault, and each one may take "limit". */
+  async started(limit: number): Promise<void> {
+    const end = Date.now() + START_MS;
+    try {
+      while (!(await this.send("Target.getTargets")).targetInfos.some((t: { type: string }) => t.type === "page")) {
+        if (Date.now() > end) throw new VialoError("chrome_missing");
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+    } catch {
+      throw new VialoError("chrome_missing");
+    }
+    this.#limit = limit;
   }
 
   /** Without it the window is only behind the others, so nothing waits for it. */
@@ -114,7 +128,11 @@ export class Chrome {
       if (/^(EventSource|WebSocket|Ping)$/.test(params.type)) return; // Lines that a page keeps open.
       this.running.set(params.requestId, Date.now());
     } else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") this.running.delete(params.requestId);
-    else if (method === "Browser.downloadWillBegin") this.files++;
+    else if (method === "Page.frameNavigated") {
+      // Chrome never says what became of the requests of the page before.
+      if (!params.frame.parentId) for (const id of this.running.keys()) if (id !== params.frame.loaderId) this.running.delete(id);
+      return;
+    } else if (method === "Browser.downloadWillBegin") this.files++;
     else if (method === "Page.javascriptDialogOpening") {
       this.dialog = { type: params.type, message: params.message };
       this.onDialog?.();
@@ -128,6 +146,7 @@ export class Chrome {
 
   /** Closing the pipe makes Chrome exit by itself. Signals are only the fallback. */
   async close(): Promise<void> {
+    if (this.process.pid === undefined) return; // It never started, so it never exits.
     this.#out.destroy();
     this.#in.destroy();
     for (const signal of ["SIGTERM", "SIGKILL"] as const) {
