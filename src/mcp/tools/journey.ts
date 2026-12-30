@@ -63,7 +63,7 @@ export function resolvePlace(
     const r = resolveStop(stopsDeps(ctx), { query, ...(near ? { near } : {}) });
     const first = r.candidates[0];
     if (r.status === "resolved" && first) return { place: { kind: "stop", stopId: first.stopId } as Place, note: null };
-    if (r.status === "ambiguous" && first && r.candidates.every((c) => distanceM(c, first) <= SAME_PLACE_M)) {
+    if (r.status === "ambiguous" && r.candidates.length > 1 && first && r.candidates.every((c) => distanceM(c, first) <= SAME_PLACE_M)) {
       return {
         place: { kind: "coord", lat: first.lat, lon: first.lon, label: first.name } as Place,
         note: `'${query}' matched several co-located stops (${r.candidates.map((c) => c.stopId).join(", ")}); planned from the area around ${first.name}.`,

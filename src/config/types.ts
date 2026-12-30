@@ -258,7 +258,7 @@ export interface OperatorConfig {
   noRealtimeReason: string | null;
   /**
    * (optional) A rail operator whose timetable also has bus routes (route_type 3, e.g. Renfe's C9 replacement bus):
-   * board rows of those routes say "(bus)" after the line. Absent = rows show the line only.
+   * board rows and journey summaries say "(bus)" after the line on those routes. Absent = the line only.
    */
   labelBusRoutes?: boolean;
 }
@@ -466,6 +466,11 @@ export interface RegionConfig {
   cityNames?: string[];
   /** (optional) What riders call a place → the words its stops are signed with ("Puerta del Sol" → "Sol"), in a name search. */
   placeAliases?: Record<string, string>;
+  /**
+   * (optional) Words riders put before or after a place to say which network they mean ("metro Sol") → id prefixes of that
+   * network's stations. A name search also looks for the place without the word and lists those stations first.
+   */
+  networkWords?: Record<string, string[]>;
   staticFeeds: StaticFeedConfig[];
   realtimeFeeds: RealtimeFeedConfig[];
   operators: OperatorConfig[];

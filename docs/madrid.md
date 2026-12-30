@@ -81,7 +81,8 @@ requested for this work.
 - **Stop names:** CRTM writes upper case with abbreviations; `resolve_stop` folds them, but a name shared by many stops
   (e.g. "Atocha") answers ambiguous. The best stop of each operator is listed among the first; pass `operator_id` to
   narrow it. Names riders use for places signed differently (Puerta del Sol, Aeropuerto de Barajas, IFEMA) are in
-  `placeAliases`.
+  `placeAliases`. "Metro Sol" and "Atocha Renfe" also search without the word (`networkWords`) and list that network's
+  stations first; a bus stop with "Metro" in its name is listed, never picked.
 - **`towards`:** matches stop names, so `towards: "Madrid"` finds nothing (no stop is named just "Madrid").
 
 ## Deployment
@@ -425,9 +426,9 @@ Integration, in one PR, Madrid only:
 
 - **C9 Cercedilla–Cotos is a bus.** Renfe's timetable publishes it as a bus route (`route_type 3`): the train service
   is suspended for works and Renfe runs a bus that needs a seat reservation (Renfe's alert text). Boards show
-  `C9 (autobús) → Los Cotos` (`labelBusRoutes` on the Madrid Renfe operator only; Catalonia's Rodalies replacement
-  buses keep their current wording until that is decided separately). The reservation requirement is only in Renfe's
-  alert, which the board quotes (shortened, with the full text in `alerts`); Vialo does not read conditions out of
+  `C9 (autobús) → Los Cotos` (`labelBusRoutes` on the Renfe operator) and journeys say `C9 (bus)`.
+  Since 2026-12-30 Catalonia's Rodalies replacement buses are labelled the same way: that day 443 of R3's 477 trips
+  were buses. The reservation requirement is only in Renfe's alert, which the board quotes (shortened, with the full text in `alerts`); Vialo does not read conditions out of
   free text. Renfe publishes live predictions for these buses (one ran 25 min late at 13:08 on 2026-12-17), so their
   times keep the usual live labels.
 - **Metro Ligero is never called "Metro".** Its short label in answers is "Metro Ligero" (it was "Metro", which reads
