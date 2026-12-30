@@ -18,13 +18,14 @@ const ATM_CONDITIONS = "https://www.atm.cat/titols-tarifes/titols-i-tarifes";
 const AMB_ALERTS_STALE_AFTER_S = 900;
 
 /** The airport's stops are signed "Aeroport T1", "Aeroport T2"…: the names riders use, longest first (the first match wins). */
-const airportAliases: Record<string, string> = Object.fromEntries(
-  ["T1", "T2", ""].flatMap((t) =>
-    ["Aeropuerto de Barcelona-El Prat", "Aeropuerto de Barcelona", "Aeropuerto Barcelona", "Aeropuerto del Prat", "Aeropuerto El Prat", "Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"].flatMap((name) =>
-      t === "" ? [[name, "Aeroport"]] : [`Terminal ${t.slice(1)}`, t].flatMap((said) => [[`${name} ${said}`, `Aeroport ${t}`], [`${said} ${name}`, `Aeroport ${t}`]]),
-    ),
+const airportNames = ["Aeropuerto de Barcelona-El Prat", "Aeropuerto de Barcelona", "Aeropuerto Barcelona", "Aeropuerto del Prat", "Aeropuerto El Prat", "Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"];
+const airportAliases: Record<string, string> = {
+  ...Object.fromEntries(
+    airportNames.flatMap((name) => ["1", "2"].flatMap((n) => [`T${n}`, `Terminal ${n}`].flatMap((t) => [[`${name} ${t}`, `Aeroport T${n}`], [`${t} ${name}`, `Aeroport T${n}`]]))),
   ),
-);
+  // Without a terminal, "Aeroport" alone would list Carcassonne's first.
+  ...Object.fromEntries(["Barcelona-El Prat airport", "Barcelona airport", "El Prat airport", "El Prat aeroport"].map((name) => [name, "Aeroport de Barcelona"])),
+};
 
 export const catalonia: RegionConfig = {
   id: "catalonia",
