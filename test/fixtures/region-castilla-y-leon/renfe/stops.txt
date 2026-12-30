@@ -1,0 +1,5 @@
+stop_id,stop_name,stop_lat,stop_lon
+99001,Valle Inventado             ,42.8000,-5.1300
+99002,Puente Inventado            ,42.7000,-5.5300
+99003,Feve-León                   ,42.6025,-5.5749
+99009,Estación de otro núcleo     ,40.4000,-3.7000

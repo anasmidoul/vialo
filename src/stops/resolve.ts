@@ -201,6 +201,8 @@ export function cityInQuery(region: RegionConfig, query: string): { city: string
     const city = normalizeName(name, vocab);
     if (q === city) return { city, rest: "" };
     const rest = q.endsWith(` ${city}`) ? q.slice(0, -city.length - 1) : q.startsWith(`${city} `) ? q.slice(city.length + 1) : "";
+    // "Barrio de Salamanca" is a neighbourhood called like a city, not a place in it.
+    if (/(^| )barrio( de)?$/.test(rest)) continue;
     if (rest.split(" ").some((t) => t !== "" && !isGenericToken(t, vocab))) return { city, rest };
   }
   return null;
