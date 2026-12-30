@@ -51,6 +51,7 @@ export const catalonia: RegionConfig = {
     ],
   },
   cityNames: ["Barcelona"],
+  networkWords: { metro: ["TMB_P."], Renfe: ["ROD_", "REG_", "AVE_"] },
 
   staticFeeds: [
     {
@@ -316,10 +317,18 @@ export const catalonia: RegionConfig = {
     },
   ],
 
+  coverageNotes: ["High-speed trains (AVE, Avant) are in the timetable at some stations only; at Girona they are missing."],
+  // Checked 2026-12-30 against Renfe's long-distance GTFS: Sants–Girona in about 40 min, where this timetable's best is 79.
+  stopNotes: [
+    { stopIds: ["ROD_79300"], note: "High-speed trains (AVE, Avant) at Girona are not in this timetable: for Barcelona or Figueres they are usually much faster than the options here, so check them with Renfe." },
+  ],
+
   operators: [
     {
       id: "renfe-rodalies",
       name: "Rodalies de Catalunya (Renfe)",
+      // Replacement buses during works are route_type 3 (R3 on 2026-12-30: 443 of its 477 trips).
+      labelBusRoutes: true,
       staticIdPrefixes: ["ROD_"],
       realtimeFeedIds: ["renfe-trip-updates", "renfe-alerts", "renfe-vehicle-positions"],
       resolution: {
@@ -431,7 +440,7 @@ export const catalonia: RegionConfig = {
     supersededPrices: {
       productId: "TC1",
       amountCents: 1300,
-      note: "These are the 2026 prices: the official fare file does not have the 2027 ones yet. From 1 January 2027 ATM's titles cost about 4.2% more on average (1-zone T-casual €13.60 instead of €13.00). Tell the rider, and to check the price before buying.",
+      note: "These are the 2026 prices: the official fare file does not have the 2027 ones yet. From 1 January 2027 ATM's titles cost about 4.2% more on average (1-zone T-casual €13.60 instead of €13.00). Check the price before buying.",
     },
     outOfScope: [
       "Non-integrated Renfe medium/long-distance fares",

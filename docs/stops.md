@@ -71,6 +71,10 @@ per-status `counts`. Overall `coverage` is `live` only when every operator is li
 - **Expired timetable:** `stopBoard`, `linesAtStop` and `nearby` call `expiredTimetables`/`describeExpired` (`src/store/horizon.ts`)
   for the operators at the stop or in the area. The sentence goes into `notes` and opens the `summary`, so "no departures" is never
   the only message when the loaded timetable ends before the requested date.
+- **Nearly empty days:** the store records, for each operator that runs at the ingest, the dates with under a tenth of the trips
+  usual on that weekday (`thin_service`, `src/store/gaps.ts`; line by line in feeds with `reportTimetableGaps`). Boards, `nearby`
+  and journeys then say that the published timetable has little or no service that day and that it is not proof of no service.
+  `holidaysNotInTimetable` lists public holidays a feed is known to miss.
 - **Alerts:** only alerts from a `live` alert snapshot are called current. Alerts from a stale or clock-skewed snapshot are listed
   "for reference only — not reliable as current" (`snapshotCoverage` on each alert).
 - **Alert text in summaries:** each quoted alert reads "header — description" (the description only when it adds

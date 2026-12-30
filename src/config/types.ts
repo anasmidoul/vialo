@@ -79,6 +79,8 @@ export interface StaticFeedConfig {
    * not evidence of no service. Off by default; read at ingest (route_service_days) and when answering.
    */
   reportTimetableGaps?: boolean;
+  /** Public holidays (YYYYMMDD) this feed does not know about: answers for them say that its timetable may be another day's. */
+  holidaysNotInTimetable?: string[];
   /**
    * A downloaded bundle is skipped (next source, else the ingest fails and the last good data stays) when any of the next
    * 14 days has fewer than this share of the trips of the busiest of them (store/source.ts). Unset: not checked. For
@@ -258,7 +260,7 @@ export interface OperatorConfig {
   noRealtimeReason: string | null;
   /**
    * (optional) A rail operator whose timetable also has bus routes (route_type 3, e.g. Renfe's C9 replacement bus):
-   * board rows of those routes say "(bus)" after the line. Absent = rows show the line only.
+   * board rows and journey summaries say "(bus)" after the line on those routes. Absent = the line only.
    */
   labelBusRoutes?: boolean;
 }
@@ -466,6 +468,11 @@ export interface RegionConfig {
   cityNames?: string[];
   /** (optional) What riders call a place → the words its stops are signed with ("Puerta del Sol" → "Sol"), in a name search. */
   placeAliases?: Record<string, string>;
+  /**
+   * (optional) Words riders put before or after a place to say which network they mean ("metro Sol") → id prefixes of that
+   * network's stations. A name search also looks for the place without the word and lists those stations first.
+   */
+  networkWords?: Record<string, string[]>;
   staticFeeds: StaticFeedConfig[];
   realtimeFeeds: RealtimeFeedConfig[];
   operators: OperatorConfig[];
@@ -478,6 +485,8 @@ export interface RegionConfig {
   realtimeCoverageBaseline?: RealtimeCoverageBaseline | null;
   /** (optional) Plain-language lines coverage_report adds after the operators (e.g. a network with no valid timetable, data not in this region). */
   coverageNotes?: string[];
+  /** (optional) plan_journey adds the note to journeys that start or end at one of these stops: what the timetable lacks there. */
+  stopNotes?: Array<{ stopIds: string[]; note: string }>;
   /**
    * (optional) plan_journey lists published alerts that name a leg of an alternative while that leg runs
    * (src/journey/alerts.ts): warnings only. Absent = no alert is fetched when planning (alerts stay in

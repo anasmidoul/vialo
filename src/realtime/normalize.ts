@@ -128,10 +128,19 @@ function normalizeStu(
       if (arrivalDelay !== null || departureDelay !== null) delaySource = "derived-from-schedule";
     }
   }
+  // Only an arrival at the trip's first stop, before its departure time: the bus coming in from its previous run, not
+  // a departure (AUVASA publishes arrivals only). Nothing says that it leaves early.
+  if (matched && res?.ok && matched.stopSequence === res.stopTimes[0]?.stopSequence && departureDelay === null && !s.departure?.time && (arrivalDelay ?? 0) < 0) {
+    arrivalDelay = null;
+    delaySource = null;
+  }
+  // The timetable's own number: boards and journeys look updates up by it. An update for a stop the trip visits, under
+  // another stop's number, must not pass for that other stop; a stop the trip does not list (platform change) keeps it.
+  const misnumbered = !matched && res?.ok === true && res.stopTimes.some((st) => st.stopId === stopId);
   return {
     rtStopId: s.stopId,
     stopId,
-    stopSequence: s.stopSequence ?? matched?.stopSequence ?? null,
+    stopSequence: matched ? matched.stopSequence : misnumbered ? null : s.stopSequence,
     arrivalTime: s.arrival?.time ?? null,
     departureTime: s.departure?.time ?? null,
     arrivalDelay,

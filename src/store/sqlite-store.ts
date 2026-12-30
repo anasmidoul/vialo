@@ -150,6 +150,8 @@ export class SqliteStore implements StaticStore {
   private readonly repairs = new Map<number, TimetableRepair[]>();
   /** route_service_days (feeds with reportTimetableGaps; a few hundred rows), read on first use. */
   private gaps: { without: LineWithoutTrips[]; lapses: WeekdayLapse[] } | null = null;
+  /** thin_service (one row per operator, or per line), read on first use. */
+  private thin: ReadonlyMap<string, { lastDate: number; dates: ReadonlySet<number> }> | null = null;
   /** hasTripsForRouteIdPrefix answers, per prefix (a handful of operator prefixes). */
   private readonly routePrefixTrips = new Map<string, boolean>();
   private closed = false;
@@ -444,6 +446,13 @@ export class SqliteStore implements StaticStore {
 
   weekdayLapses(): WeekdayLapse[] {
     return this.loadGaps().lapses;
+  }
+
+  thinService(): ReadonlyMap<string, { lastDate: number; dates: ReadonlySet<number> }> {
+    if (this.thin) return this.thin;
+    const exists = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'thin_service'").get();
+    const rows = exists ? (this.db.prepare("SELECT key, last_date, dates FROM thin_service").all() as Array<{ key: string; last_date: number; dates: string }>) : [];
+    return (this.thin = new Map(rows.map((r) => [r.key, { lastDate: r.last_date, dates: new Set(JSON.parse(r.dates) as number[]) }])));
   }
 
   private loadGaps(): { without: LineWithoutTrips[]; lapses: WeekdayLapse[] } {

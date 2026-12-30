@@ -26,8 +26,8 @@ mcp.vialoo.es/mcp
   `ctx.get()` and `ctx.region`. The router implements the same `ToolContext` interface and runs each call inside the
   chosen region's context.
 - **With one region nothing changes:** the process builds a plain `AppContext`, as before. Tool schemas,
-  instructions, answers and `/health` are identical; the tests in `test/mcp/router.test.ts` and
-  `test/remote/stateless.test.ts` check this.
+  instructions, answers and `/health` are identical, except the region names in an unresolved place's answer; the tests
+  in `test/mcp/router.test.ts` and `test/remote/stateless.test.ts` check this.
 
 ### How a call picks its region
 
@@ -43,6 +43,9 @@ mcp.vialoo.es/mcp
 
 The assistant knows more than one call shows (the conversation, the town the rider lives in), so the server's instructions
 ask it to work out the region and pass `region`. The rules above are for the calls that come without it.
+
+A name of a city elsewhere ("Zaragoza") often matches streets here. So the instructions start with the regions served and
+say that the rest of Spain is not covered yet, and every ambiguous or not-found place answer ends with the regions served.
 
 ### The region a place name points to
 

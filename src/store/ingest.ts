@@ -18,11 +18,11 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import type { PlannerConfig, RegionConfig, StaticFeedConfig, StopNameVocabulary } from "../config/types.js";
-import { parseGtfsTime } from "../core/time.js";
+import { parseGtfsTime, toLocal } from "../core/time.js";
 import { readCsv, type CsvRow } from "./csv.js";
 import { acquireIngestLock, DB_FILE_NAME, pruneDownloads, pruneStores, regionStoreDir, writePointer } from "./layout.js";
 import { BASE_DDL, POST_LOAD_DDL, SCHEMA_VERSION } from "./schema.js";
-import { recordRouteServiceDays } from "./gaps.js";
+import { recordRouteServiceDays, recordThinService } from "./gaps.js";
 import { emptyRepairCounts, mergeRepeatedRuns, repairWarnings, splitImpossibleHops, type RepairCounts } from "./repair.js";
 import { resolveFeedSource, type FeedSource } from "./source.js";
 import { boundingBox, compileVocabulary, haversineM, normalizeName, type CompiledVocabulary } from "./text.js";
@@ -944,6 +944,8 @@ class StoreBuilder {
       this.log("recording route service days (timetable gaps)");
       recordRouteServiceDays(db, this.region.staticFeeds);
     }
+    this.log("recording days with almost no service");
+    recordThinService(db, this.region.staticFeeds, Number(toLocal(Date.now() / 1000, this.region.timezone).date));
 
     this.log("deriving connections (LEAD over stop_times)");
     const windowed = `

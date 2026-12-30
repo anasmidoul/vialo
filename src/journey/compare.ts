@@ -15,15 +15,19 @@
 import type { FareEngine, FareQuote, JourneyTitleCost } from "../fares/index.js";
 import type { StaticStore } from "../store/types.js";
 import { formatCents } from "../fares/index.js";
-import { describeExpired, expiredLabel, relevantExpired, type ExpiredTimetable } from "../store/horizon.js";
+import { describeExpired, expiredLabel, isoDay, relevantExpired, type ExpiredTimetable } from "../store/horizon.js";
 import { reportsTimetableGaps, timetableGapsAt } from "../store/gaps.js";
 import { operatorsWithoutTimetable } from "../store/horizon.js";
 import { operatorOf } from "../regions/operator-of.js";
+import { stopFamily, thinServiceNotes } from "../stops/util.js";
 import { serviceDayStartEpoch, walkMinutes } from "../core/time.js";
+import { boardPhrases } from "../stops/phrases.js";
 import { CsaPlanner, type CsaRegion, type FetchConnections } from "./csa.js";
 import type { Itinerary, LegConfidence, PlanNote, PlanRequest, TransitLeg } from "./types.js";
 
 export const TIME_TOLERANCE_SECONDS = 5 * 60;
+/** Lines within this distance of a place given by coordinates are "at" that end of the journey. */
+const END_RADIUS_M = 500;
 /** Fare reason when the region configures no fare data (fares: null). */
 export const NO_FARE_DATA_REASON = "region has no fare data";
 
@@ -230,7 +234,7 @@ export function compareItineraries(
     const interpolated = rides.filter((l) => l.departureInterpolated || l.arrivalInterpolated).length;
     const nominal = rides.filter((l) => l.nominalTime && l.realtimeDepartureSeconds === null).length;
     const experimental = new Set(rides.map((l) => l.operatorId ?? "?")).size > 1;
-    const via = rides.length ? rides.map((l) => l.routeShortName ?? l.routeId).join(" → ") : "walk";
+    const via = rides.length ? rides.map((l) => `${l.routeShortName ?? l.routeId}${l.busRoute ? boardPhrases(undefined).busRoute : ""}`).join(" → ") : "walk";
     const estWalk = it.legs.reduce((acc, l) => acc + (l.mode === "walk" && l.durationSource === "estimated" ? l.durationSeconds : 0), 0);
     const walkSource =
       it.walkSeconds === 0
@@ -358,10 +362,16 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
   const legs = plan.itineraries.flatMap((it) => it.legs.filter((l): l is TransitLeg => l.mode === "transit"));
   // Lines at either end whose published service on this weekday ended (store/gaps.ts): a missing or slower
   // journey may come from a gap in the published timetable, which is not evidence of no service.
-  const endStops = [req.from, req.to].flatMap((p) => (p.kind === "stop" ? [p.stopId] : []));
-  const gapRoutes = new Set([...(endStops.length ? deps.store.routesServingStops(endStops).map((r) => r.routeId) : []), ...legs.map((l) => l.routeId)]);
+  const endStops = [req.from, req.to].flatMap((p) => {
+    if (p.kind === "coord") return deps.store.nearbyStops(p.lat, p.lon, END_RADIUS_M, 50).map((s) => s.stopId);
+    const stop = deps.store.getStop(p.stopId);
+    return stop ? stopFamily(deps.region, deps.store, stop) : [];
+  });
+  const endRoutes = endStops.length ? deps.store.routesServingStops([...new Set(endStops)]) : [];
+  const gapRoutes = new Set([...endRoutes, ...legs].map((r) => r.routeId));
   const gapNotes: PlanNote[] = [];
-  for (const g of reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, gapRoutes, req.date) : []) {
+  const gaps = reportsTimetableGaps(deps.region) ? timetableGapsAt(deps.store, gapRoutes, req.date) : [];
+  for (const g of gaps) {
     gapNotes.push({
       code: "timetable-gap",
       message:
@@ -369,23 +379,39 @@ export async function planAndCompare(req: PlanRequest, deps: CompareDeps): Promi
         "This is a gap in the published data, not evidence that there is no service; the journey cannot use those lines on this date.",
     });
   }
+  const expired = relevantExpired(
+    deps.expiredTimetables?.(req.date) ?? [],
+    legs,
+    [
+      ...endRoutes.map((r) => ({ operatorId: operatorOf(deps.region, r.routeId, deps.store)?.id ?? null, routeShortName: r.shortName, routeId: r.routeId })),
+      ...endStops.map((id) => ({ operatorId: operatorOf(deps.region, id, deps.store)?.id ?? null, routeShortName: null, routeId: "" })),
+    ],
+  );
+  for (const n of thinServiceNotes(deps.region, deps.store, endRoutes, req.date, expired, gaps)) {
+    const lines = `${n.lines.length > 1 ? "lines" : "line"} ${n.lines.slice(0, 8).join(", ")}${n.lines.length > 8 ? ", …" : ""} at the origin or destination`;
+    gapNotes.push({
+      code: "timetable-thin",
+      message:
+        n.kind === "thin"
+          ? `The published timetable of ${lines} has little or no service on ${isoDay(req.date)}, unlike other weeks. It can be a holiday or a hole in the published data, so a slower or missing journey is not evidence that there is no service: check with the operator.`
+          : `${isoDay(req.date)} is a public holiday, and the published timetable of ${lines} may be a normal day's: check with the operator.`,
+    });
+  }
+  for (const s of deps.region.stopNotes ?? []) if (s.stopIds.some((id) => endStops.includes(id))) gapNotes.push({ code: "stop-note", message: s.note });
   notes.push(...gapNotes);
   const excluded = excludedOperatorNotes(deps.store, deps.region);
   notes.push(...excluded);
-  const expired = relevantExpired(deps.expiredTimetables?.(req.date) ?? [], legs);
   const expiredSentence = describeExpired(expired, req.date);
   if (expiredSentence) {
     notes.push({ code: "timetable-expired", message: expiredSentence });
     // "No connection" with an expired timetable at either end is NOT evidence of no service.
-    const endOps = [req.from, req.to].map((p) => (p.kind === "stop" ? (operatorOf(deps.region, p.stopId, deps.store)?.id ?? null) : null));
-    const involved = expired.filter((e) => endOps.some((o) => o === null || o === e.operatorId));
     const i = notes.findIndex((n) => n.code === "no-connection");
-    if (i >= 0 && involved.length > 0) {
+    if (i >= 0) {
       notes[i] = {
         code: "no-connection-timetable-expired",
         message:
-          `No connection could be planned, but the loaded timetable for ${involved.map(expiredLabel).join(", ")} ` +
-          `does not cover ${req.date}: the timetable has expired. This is NOT evidence that there is no service.`,
+          `No connection could be planned, but the loaded timetable for ${expired.map(expiredLabel).join(", ")} ` +
+          `does not cover ${isoDay(req.date)}: the timetable has expired. This is NOT evidence that there is no service.`,
       };
     }
   }

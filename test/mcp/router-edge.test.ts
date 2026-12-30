@@ -235,7 +235,9 @@ describe("router through the MCP protocol", () => {
     }
     for (const t of (await madOnly.listTools()).tools) expect(t.inputSchema.properties ?? {}).not.toHaveProperty("region");
     expect(madOnly.getInstructions()).toBe(SERVER_INSTRUCTIONS);
-    expect(both.getInstructions()!.startsWith(SERVER_INSTRUCTIONS)).toBe(true);
+    // What is covered comes first: a client may cut long instructions.
+    expect(both.getInstructions()).toMatch(/^Transport cards \(transport_card\) cover all of Spain; stops, departures, journeys and fares cover only Catalonia and Comunidad de Madrid\. For those the rest of Spain is not covered yet/);
+    expect(both.getInstructions()).toContain(SERVER_INSTRUCTIONS);
     expect(both.getInstructions()!.match(/- Regions:/g)).toHaveLength(1);
   });
 

@@ -48,7 +48,7 @@ describe("expired timetable (review cycle 2, #1): the fixture's Rodalies timetab
     expect(isError).toBe(false);
     expect(s.plan.alternatives).toEqual([]);
     expect(s.plan.notes.map((n: Structured) => n.code)).toEqual(["no-connection-timetable-expired", "timetable-expired"]);
-    expect(text).toContain("does not cover 20261212: the timetable has expired. This is NOT evidence that there is no service.");
+    expect(text).toContain("does not cover 2026-12-12: the timetable has expired. This is NOT evidence that there is no service.");
     expect(text).not.toContain("No connection found within the search window");
   });
 

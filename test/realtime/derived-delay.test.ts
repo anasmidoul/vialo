@@ -69,4 +69,20 @@ describe("delays derived from the timetable (absolute-times feeds)", () => {
     const out = run("delay-field", [stu("S1", 1, epoch(at(13, 28, 38)), 60)]);
     expect(out.items[0]!.stopTimeUpdates[0]).toMatchObject({ arrivalDelay: 60, delaySource: "feed" });
   });
+
+  // AMB's feed calls the first stop 1 where the timetable says 0: its first two updates are both number 1.
+  it("an update under another stop's number is the stop its id names, with the timetable's number", () => {
+    const [first, second] = run("absolute-times", [stu("S3", 1, epoch(at(13, 41))), stu("S1", 1, epoch(at(13, 24, 30)))]).items[0]!.stopTimeUpdates;
+    expect(first).toMatchObject({ stopId: "X_S3", stopSequence: 3, arrivalDelay: 60 });
+    expect(second).toMatchObject({ stopId: "X_S1", stopSequence: 1, arrivalDelay: 60 });
+  });
+
+  it("an arrival before the first stop's departure time is the previous run coming in, not an early departure", () => {
+    const early = run("absolute-times", [stu("S1", 1, epoch(at(13, 12)))]).items[0]!.stopTimeUpdates[0]!;
+    expect(early).toMatchObject({ arrivalDelay: null, departureDelay: null, delaySource: null });
+    // A published departure is used, early or not; so is a late arrival (first test above) and an early one further on.
+    const dep = run("absolute-times", [{ ...stu("S1", 1, null), arrival: null, departure: { time: epoch(at(13, 22, 30)), delay: null } }]).items[0]!.stopTimeUpdates[0]!;
+    expect(dep).toMatchObject({ departureDelay: -60, delaySource: "derived-from-schedule" });
+    expect(run("absolute-times", [stu("S3", 3, epoch(at(13, 39)))]).items[0]!.stopTimeUpdates[0]).toMatchObject({ arrivalDelay: -60 });
+  });
 });

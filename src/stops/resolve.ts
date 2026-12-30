@@ -4,6 +4,8 @@ import type { RegionConfig } from "../config/types.js";
 import { compileVocabulary, isGenericToken, nameTokens, normalizeName } from "../store/text.js";
 import type { RouteRow, StopRow } from "../store/types.js";
 import type { LineAtStop, LinesAtStopResult, ResolveStopResult, StopAccess, StopCandidate, StopsDeps } from "./types.js";
+import { accessOnlyOperators } from "./board.js";
+import { boardPhrases } from "./phrases.js";
 import { clean, entranceOperator, expiredNote, haversineM, modeOf, operatorOf, samePole, shortOp, sortLines, stopFamily, stopOperatorIds } from "./util.js";
 
 /** Departures in a row that add no new destination before a line counts as fully described. */
@@ -142,7 +144,7 @@ const ids = (c: StopCandidate) => c.operatorStops.map((o) => o.stopId).join(" + 
 const describe = (c: StopCandidate) =>
   `${c.name} [${ids(c)}${c.stopCode ? `, code ${c.stopCode}` : ""}] — ${c.operatorStops
     .map((o) => `${o.operatorName ?? "unknown operator"}${o.lines.length ? `: ${o.lines.join(", ")}` : ": no lines in the timetable"}`)
-    .join("; ")}${c.access ? accessText(c.access) : ""}`;
+    .join("; ")}${c.distanceHint ? ` (${c.distanceHint})` : ""}${c.access ? accessText(c.access) : ""}`;
 
 /** The first five candidates, numbered, each with its ids, operators and lines (also used by the region router). */
 export const listCandidates = (cs: StopCandidate[]) => cs.slice(0, 5).map((c, i) => `${i + 1}. ${describe(c)}`).join("; ");
@@ -204,6 +206,23 @@ export function cityInQuery(region: RegionConfig, query: string): { city: string
   return null;
 }
 
+/**
+ * A query that says which network the rider means ("metro Sol", "estación de metro de Sol", "Sants Renfe"): the word, the
+ * rest of the query (normalized, without its city) and that network's station ids. Null when no such word is at either end.
+ */
+export function networkInQuery(region: RegionConfig, query: string): { word: string; rest: string; stations: string[] } | null {
+  const vocab = compileVocabulary(region.stopNameVocabulary);
+  const q = (cityInQuery(region, query)?.rest || normalizeName(query, vocab)).split(" ");
+  const says = (t: string) => t !== "" && !isGenericToken(t, vocab);
+  const [first, last] = [q.findIndex(says), q.findLastIndex(says)];
+  for (const [word, stations] of Object.entries(region.networkWords ?? {})) {
+    const w = normalizeName(word, vocab);
+    const rest = q[first] === w ? q.slice(first + 1) : q[last] === w ? q.slice(0, last) : [];
+    if (rest.some(says)) return { word, rest: rest.join(" "), stations };
+  }
+  return null;
+}
+
 /** The query with the names riders use replaced by the signed ones (RegionConfig.placeAliases), else unchanged. */
 function signedName(region: RegionConfig, query: string): string {
   const vocab = compileVocabulary(region.stopNameVocabulary);
@@ -218,7 +237,7 @@ function signedName(region: RegionConfig, query: string): string {
  * the whole query in their name ("Universitat de Barcelona"). A street that is merely called like the city ("Av. Madrid -
  * del Sol", in another town) is dropped.
  */
-function searchByName({ store, region }: StopsDeps, asked: string): { found: StopRow[]; searched: string } {
+function searchPlace({ store, region }: StopsDeps, asked: string): { found: StopRow[]; searched: string } {
   const query = signedName(region, asked);
   const found = store.searchStopsByName(query, NAME_SEARCH_LIMIT);
   const named = cityInQuery(region, query);
@@ -236,6 +255,26 @@ function searchByName({ store, region }: StopsDeps, asked: string): { found: Sto
     return n.startsWith(` ${named.city} `) || n.includes(` ${q.join(" ")} `);
   });
   return { found: [...new Map([...kept, ...without].map((s) => [s.stopId, s])).values()].slice(0, NAME_SEARCH_LIMIT), searched: named.rest };
+}
+
+/**
+ * searchPlace, also without the word that names a network ("metro Sol"): that network's stations of the name first, then
+ * the stops called exactly as asked ("Metro Fondo" is a bus stop), then the rest.
+ */
+function searchByName(deps: StopsDeps, asked: string): ReturnType<typeof searchPlace> & { network: ReturnType<typeof networkInQuery> } {
+  const own = searchPlace(deps, asked);
+  const network = networkInQuery(deps.region, asked);
+  if (!network) return { ...own, network };
+  const without = searchPlace(deps, network.rest);
+  const vocab = compileVocabulary(deps.region.stopNameVocabulary);
+  const place = nameTokens(without.searched, vocab).filter((t) => !isGenericToken(t, vocab));
+  const rank = (s: StopRow) => {
+    const name = nameTokens(s.name, vocab);
+    if (network.stations.some((p) => s.stopId.startsWith(p)) && place.every((t) => name.includes(t))) return 0;
+    return name.join(" ") === normalizeName(asked, vocab) ? 1 : 2;
+  };
+  const all = [...new Map([...without.found, ...own.found].map((s) => [s.stopId, s])).values()];
+  return { found: all.sort((a, b) => rank(a) - rank(b)).slice(0, NAME_SEARCH_LIMIT), searched: without.searched, network };
 }
 
 export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?: string; near?: NearPoint }): ResolveStopResult {
@@ -286,7 +325,7 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
   const looksLikeCode = /^\d{1,8}$/.test(query);
 
   // 3. Name search.
-  const { found, searched } = searchByName(deps, query);
+  const { found, searched, network } = searchByName(deps, query);
   const byName = found.filter(ofOp);
   // Letters + digits (e.g. "n000276") is neither an id nor a code: its digits are offered, never assumed.
   const digits = !looksLikeCode && byName.length === 0 ? /^\p{L}{1,3}[\s.\-_#:]*(\d{1,8})$/u.exec(query)?.[1] : undefined;
@@ -324,7 +363,12 @@ export function resolveStop(deps: StopsDeps, args: { query: string; operatorId?:
     const top = all.slice(0, 10);
     const onePlace = top.every((c) => haversineM(c.lat, c.lon, top[0]!.lat, top[0]!.lon) <= CO_LOCATED_M);
     const cands = mixOperators(onePlace ? top : all, hasWords).slice(0, 10);
-    if (cands.length === 1) return result("resolved", cands, `Name match for '${query}'.`);
+    if (cands.length === 1) {
+      // "metro X" is never a bus stop that only has the word in its name.
+      if (network && !network.stations.some((p) => cands[0]!.stopId.startsWith(p)))
+        return result("ambiguous", cands, `No '${network.word}' station matches '${query}', only the stop below; not picking it.`, [], !!op);
+      return result("resolved", cands, `Name match for '${query}'.`);
+    }
     const shown = cands.length < all.length ? `the ${cands.length} best are listed, best first` : "all are listed, best first";
     return result("ambiguous", cands, `'${query}' matches ${total} stops/stations; ${shown}; not picking one.`, [], !!op);
   }
@@ -396,13 +440,27 @@ export function linesAtStop(deps: StopsDeps, args: { stopId: string; now?: numbe
       })),
     };
   });
-  const names = lines.map((l) => `${l.operatorName ? `${shortOp(l.operatorName)} ` : ""}${l.mode} ${l.shortName ?? l.routeId}${l.directions.length ? ` (towards e.g. ${[...new Set(l.directions.flatMap((d) => d.destinations))].join(", ")})` : ""}`);
+  // lines[] has one entry per route; a line published as several (one per direction or variant) is one line to a rider.
+  const grouped = new Map<string, { line: string; to: Set<string> }>();
+  for (const l of lines) {
+    const line = `${l.mode} ${l.shortName ?? l.routeId}`;
+    const key = `${l.operatorName} ${line}`; // the full name: two companies can share a short one
+    const g = grouped.get(key) ?? { line: `${l.operatorName ? `${shortOp(l.operatorName)} ` : ""}${line}`, to: new Set() };
+    for (const d of l.directions) for (const to of d.destinations) g.to.add(to);
+    grouped.set(key, g);
+  }
+  const names = [...grouped.values()].map(({ line, to }) => `${line}${to.size ? ` (towards e.g. ${[...to].join(", ")})` : ""}`);
   const expired = expiredNote(region, store, stopOperatorIds(region, store, stop), nowS);
-  const notes = expired ? [expired] : [];
-  const summary = `${expired ? `${expired} ` : ""}${
+  // As on the board: an operator known here only from its stations has lines, but no timetable to list them from.
+  const accessOnly = accessOnlyOperators(region, store, platformIds.map((id) => store.getStop(id)!), new Set(lines.flatMap((l) => l.operatorId ?? [])));
+  const noTimetable = accessOnly.length ? boardPhrases(undefined).noTimetable(accessOnly.map((o) => o.name).join(", ")) : null;
+  const notes = [expired, noTimetable].filter((n) => n !== null);
+  const summary = [
+    expired,
     lines.length
-      ? `${stop.name} is served by ${lines.length} line(s): ${names.join("; ")}. Destinations are examples from the timetable, not a complete list.`
-      : `No line in the timetable serves ${stop.name}.`
-  }`;
+      ? `${stop.name} is served by ${names.length} line(s): ${names.join("; ")}. Destinations are examples from the timetable, not a complete list.`
+      : `No line in the timetable serves ${stop.name}.`,
+    noTimetable,
+  ].filter((n) => n !== null).join(" ");
   return { status: "ok", stop: { stopId: stop.stopId, name: stop.name, platformIds }, lines, destinationsAreSample: true, notes, staticProvenance, summary };
 }

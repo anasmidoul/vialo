@@ -3,7 +3,11 @@
  * table). Without one, or for a language with no table, the summary keeps its default: English phrases
  * with the Spanish labels. Only the text changes: structuredContent keeps its values (DataStatus, reasons).
  */
+import { describeExpired, isoDay, type ExpiredTimetable } from "../store/horizon.js";
 import type { DataStatus } from "./types.js";
+
+/** At most 8 line names. */
+const capLines = (lines: string[]): string => `${lines.slice(0, 8).join(", ")}${lines.length > 8 ? ", …" : ""}`;
 
 type Plural = (n: number) => string;
 export interface BoardPhrases {
@@ -29,6 +33,8 @@ export interface BoardPhrases {
   noLive: (line: string | undefined, window: number) => string;
   noDeparture: (line: string | undefined, towards: string | undefined, window: number, timetableNote: boolean) => string;
   lineNotHere: (line: string, linesHere: string) => string;
+  /** lineNotHere at a station of an operator without a timetable, which may run the line. */
+  lineNotInTimetable: (line: string, operators: string, linesHere: string) => string;
   /** A line filter that also lists the line's lettered variants (C4 → C4a, C4b). */
   lineVariants: (line: string, variants: string) => string;
   noLinesInTimetable: string;
@@ -40,6 +46,12 @@ export interface BoardPhrases {
   callExcluded: (line: string) => string;
   /** Lines here whose published service on this weekday ended (store/gaps.ts); weekdays Monday = 0, date YYYY-MM-DD. */
   weekdayGap: (lines: string[], weekdays: number[], lastDate: string) => string;
+  /** Operators or lines whose loaded timetable ends before `date` (YYYYMMDD). */
+  expired: (expired: ExpiredTimetable[], date: string) => string;
+  /** Lines with almost no published service today (store/gaps.ts ThinServiceNote). */
+  thinService: (lines: string[]) => string;
+  /** Lines whose published timetable does not know that today is a public holiday. */
+  holidayNotInTimetable: (lines: string[]) => string;
   /** A line asked for that its publisher lists without any trip (store/gaps.ts). */
   lineWithoutTrips: (line: string) => string;
   /** Stops with lines reachable on foot from such a station: "Name [id] (lines; N min walk)" joined. */
@@ -101,10 +113,16 @@ const ENGLISH_PHRASES: Omit<BoardPhrases, "labels" | "canceled" | "notHere"> = {
   noDeparture: (line, towards, w, note) =>
     `No ${line ? `line ${line} ` : ""}departure${towards ? ` stopping later at '${towards}'` : ""} in the next ${w} min${note ? " (see the timetable note: this is not evidence of no service)" : ""}.`,
   lineNotHere: (line, here) => `Line ${line} does not stop here (lines here: ${here}). Not substituted by a similar line.`,
+  lineNotInTimetable: (line, ops, here) => `Line ${line} is not in the timetable available here (lines in it: ${here}); if it is a line of ${ops}, it cannot be shown.`,
   lineVariants: (line, v) => `Line ${line} includes its variants here: ${v}.`,
   noLinesInTimetable: "none in the timetable",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Lines" : "Line"} ${lines.join(", ")}: the published timetable has no ${weekdayRanges(days, EN_DAYS, (a, b) => `${a}–${b}`)} service after ${last}, while other days continue. This is a gap in the published data, not evidence that there is no service.`,
+  expired: (expired, date) => describeExpired(expired, date)!,
+  thinService: (lines) =>
+    `${lines.length > 1 ? "Lines" : "Line"} ${capLines(lines)}: the published timetable has little or no service today, unlike other weeks. It can be a holiday or a hole in the published data, so do not take it as proof that there is no service: check with the operator.`,
+  holidayNotInTimetable: (lines) =>
+    `Today is a public holiday, and the published timetable of ${lines.length > 1 ? "lines" : "line"} ${capLines(lines)} may be a normal day's: check with the operator.`,
   lineWithoutTrips: (line) => `Line ${line} is published without any trips, so its departures cannot be listed (a gap in the published data, not evidence that there is no service).`,
   impossibleHop: (line, from, ft, to, tt, km) => `Line ${line}: the published times from ${from} (${ft}) to ${to} (${tt}) are not possible${km !== null ? ` (${Math.round(km)} km)` : ""}, so journeys are not planned across that stretch; the times shown are as published.`,
   callExcluded: (line) => `Line ${line}: the published time or position of this stop does not fit the rest of the run, so journeys are not planned from or to it here; the time shown is as published.`,
@@ -212,10 +230,17 @@ const SPANISH: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Ninguna salida${line ? ` de la línea ${line}` : ""}${towards ? ` que pare después en '${towards}'` : ""} en los próximos ${w} min${note ? " (ver la nota del horario: no prueba que no haya servicio)" : ""}.`,
   lineNotHere: (line, here) => `La línea ${line} no para aquí (líneas aquí: ${here}). No se sustituye por una línea parecida.`,
+  lineNotInTimetable: (line, ops, here) => `La línea ${line} no está en el horario disponible aquí (líneas en él: ${here}); si es de ${ops}, no se puede mostrar.`,
   lineVariants: (line, v) => `La línea ${line} incluye aquí sus variantes: ${v}.`,
   noLinesInTimetable: "ninguna en el horario",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Líneas" : "Línea"} ${lines.join(", ")}: el horario publicado no tiene servicio ${days.length > 1 ? "los días" : "el"} ${weekdayRanges(days, ES_DAYS, (a, b) => `de ${a} a ${b}`)} después del ${last}, aunque los demás días sigue. Es un hueco en los datos publicados, no prueba de que no haya servicio.`,
+  expired: (expired, date) =>
+    `El horario cargado no cubre el ${isoDay(date)} para: ${expired.map((e) => (e.routes ? `${e.name}, líneas ${capLines(e.routes)} (termina el ${isoDay(e.lastServiceDate)})` : `${e.name} (termina el ${isoDay(e.lastServiceDate)})`)).join("; ")}. Si faltan salidas es porque ese horario ha terminado, no porque no haya servicio.`,
+  thinService: (lines) =>
+    `${lines.length > 1 ? "Líneas" : "Línea"} ${capLines(lines)}: el horario publicado tiene hoy poco o ningún servicio, a diferencia de otras semanas. Puede ser un festivo o un hueco en los datos publicados, así que no prueba que no haya servicio: consulte al operador.`,
+  holidayNotInTimetable: (lines) =>
+    `Hoy es festivo y el horario publicado de ${lines.length > 1 ? "las líneas" : "la línea"} ${capLines(lines)} puede ser el de un día normal: consulte al operador.`,
   lineWithoutTrips: (line) => `La línea ${line} se publica sin ningún viaje, así que no se pueden mostrar sus salidas (un hueco en los datos publicados, no prueba de que no haya servicio).`,
   impossibleHop: (line, from, ft, to, tt, km) => `Línea ${line}: los horarios publicados de ${from} (${ft}) a ${to} (${tt}) no son posibles${km !== null ? ` (${Math.round(km)} km)` : ""}, así que no se planifican viajes por ese tramo; las horas mostradas son las publicadas.`,
   callExcluded: (line) => `Línea ${line}: la hora o la ubicación publicada de esta parada no encaja con el resto del recorrido, así que no se planifican viajes desde ni hasta ella aquí; la hora mostrada es la publicada.`,
@@ -313,10 +338,17 @@ const CATALAN: BoardPhrases = {
   noDeparture: (line, towards, w, note) =>
     `Cap sortida${line ? ` de la línia ${line}` : ""}${towards ? ` que pari després a '${towards}'` : ""} en els propers ${w} min${note ? " (vegeu la nota de l'horari: no prova que no hi hagi servei)" : ""}.`,
   lineNotHere: (line, here) => `La línia ${line} no para aquí (línies aquí: ${here}). No se substitueix per una línia semblant.`,
+  lineNotInTimetable: (line, ops, here) => `La línia ${line} no és a l'horari disponible aquí (línies que hi ha: ${here}); si és de ${ops}, no es pot mostrar.`,
   lineVariants: (line, v) => `La línia ${line} inclou aquí les seves variants: ${v}.`,
   noLinesInTimetable: "cap a l'horari",
   weekdayGap: (lines, days, last) =>
     `${lines.length > 1 ? "Línies" : "Línia"} ${lines.join(", ")}: l'horari publicat no té servei ${days.length > 1 ? "els dies" : "el"} ${weekdayRanges(days, CA_DAYS, (a, b) => `de ${a} a ${b}`)} després del ${last}, tot i que la resta de dies continua. És un buit en les dades publicades, no prova que no hi hagi servei.`,
+  expired: (expired, date) =>
+    `L'horari carregat no cobreix el ${isoDay(date)} per a: ${expired.map((e) => (e.routes ? `${e.name}, línies ${capLines(e.routes)} (acaba el ${isoDay(e.lastServiceDate)})` : `${e.name} (acaba el ${isoDay(e.lastServiceDate)})`)).join("; ")}. Si falten sortides és perquè aquest horari s'ha acabat, no perquè no hi hagi servei.`,
+  thinService: (lines) =>
+    `${lines.length > 1 ? "Línies" : "Línia"} ${capLines(lines)}: l'horari publicat té avui poc servei o cap, a diferència d'altres setmanes. Pot ser un festiu o un buit en les dades publicades, així que no prova que no hi hagi servei: consulteu l'operador.`,
+  holidayNotInTimetable: (lines) =>
+    `Avui és festiu i l'horari publicat de ${lines.length > 1 ? "les línies" : "la línia"} ${capLines(lines)} pot ser el d'un dia normal: consulteu l'operador.`,
   lineWithoutTrips: (line) => `La línia ${line} es publica sense cap viatge, així que no es poden mostrar les seves sortides (un buit en les dades publicades, no prova que no hi hagi servei).`,
   impossibleHop: (line, from, ft, to, tt, km) => `Línia ${line}: els horaris publicats de ${from} (${ft}) a ${to} (${tt}) no són possibles${km !== null ? ` (${Math.round(km)} km)` : ""}, així que no es planifiquen viatges per aquesta part del recorregut; les hores mostrades són les publicades.`,
   callExcluded: (line) => `Línia ${line}: l'hora o la ubicació publicada d'aquesta parada no correspon a la resta del recorregut, així que no es planifiquen viatges des d'ella ni fins a ella aquí; l'hora mostrada és la publicada.`,

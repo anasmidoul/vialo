@@ -82,7 +82,9 @@ that `resolve_stop` with `operator_id` only returns stops where that operator ru
   - `stopNameVocabulary`: abbreviations and spellings folded to one form at ingest and in a search ("Pza." = "Plaza"),
     and generic words that may be missing. Changing it needs a re-ingest;
   - `cityNames`: cities riders add to say where a stop is ("Sol, Madrid"), used to choose the region too;
-  - `placeAliases`: what riders call a place whose stops are signed with another name ("Puerta del Sol" → "Sol").
+  - `placeAliases`: what riders call a place whose stops are signed with another name ("Puerta del Sol" → "Sol");
+  - `networkWords`: words riders add to say which network they mean ("metro Sol", "Atocha Renfe") → id prefixes of that
+    network's stations, which are then listed first.
 - **`languages`:** preferred BCP-47 languages for operator free text (alert headers and
   descriptions), best first. Text in none of them falls back to any available language. Absent =
   the alert's own order. No language is hard-coded in generic code.

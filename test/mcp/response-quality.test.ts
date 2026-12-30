@@ -175,15 +175,15 @@ describe("no server-setup instructions in rider-facing text", () => {
 });
 
 describe("stop_board alerts and monitored fields", () => {
-  it("summary: one brief entry per alert (up to 2, each at most 140 characters) pointing to the full text; alerts[] keeps every description", async () => {
+  it("summary: one brief entry per alert (up to 2, each at most 200 characters) pointing to the full text; alerts[] keeps every description", async () => {
     const { s } = await call("stop_board", { stop_id: "ROD_71802" });
     const alerts = s.alerts as Structured[];
     expect(alerts.length).toBeGreaterThan(0);
     // Header-less alerts are quoted by description; a long one is cut and marked, never silently.
     for (const a of alerts.slice(0, 2)) expect(s.summary).toContain((a.header ?? a.description).replace(/\s+/g, " ").trim().slice(0, 60));
     if (alerts.length > 2) expect(s.summary).toContain(`and ${alerts.length - 2} more`);
-    for (const q of (s.summary as string).match(/"[^"]*"/g) ?? []) expect(q.length).toBeLessThanOrEqual(143);
-    if (alerts.some((a) => ((a.header ?? a.description) as string).length > 140)) expect(s.summary).toContain("(shortened; full text available)");
+    for (const q of (s.summary as string).match(/"[^"]*"/g) ?? []) expect(q.length).toBeLessThanOrEqual(203);
+    if (alerts.some((a) => ((a.header ?? a.description) as string).length > 200)) expect(s.summary).toContain("(shortened; full text available)");
     expect(alerts.every((a) => "description" in a && "url" in a && "effect" in a && "matchedBy" in a)).toBe(true);
   });
 

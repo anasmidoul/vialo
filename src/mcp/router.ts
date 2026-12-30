@@ -23,7 +23,7 @@ import type { AppContext, LeaseOptions, Services, ToolContext } from "./context.
 import { UserFacingError } from "../core/types.js";
 import { resolveStop } from "../stops/index.js";
 import { boardPhrases } from "../stops/phrases.js";
-import { cityInQuery, listCandidates } from "../stops/resolve.js";
+import { cityInQuery, listCandidates, networkInQuery } from "../stops/resolve.js";
 import type { StopCandidate } from "../stops/types.js";
 import { compileVocabulary, isGenericToken, nameTokens, normalizeName } from "../store/text.js";
 import { failure, textOf } from "./respond.js";
@@ -275,7 +275,7 @@ function severalRegions(regions: AppContext[]): CallToolResult {
  *   - else all of them: the rider is asked.
  */
 function regionsNamed<T extends { ctx: AppContext; candidates: unknown }>(query: string, hits: T[]): T[] {
-  const rated = hits.map((h) => ({ h, city: cityInQuery(h.ctx.region, query) !== null, ...nameMatch(h.ctx.region, query, h.candidates) }));
+  const rated = hits.map((h) => ({ h, city: cityInQuery(h.ctx.region, query) !== null, ...nameMatch(h.ctx.region, networkInQuery(h.ctx.region, query)?.rest ?? query, h.candidates) }));
   const city = rated.some((r) => r.city);
   if (!city && !rated.some((r) => r.exact)) return hits;
   const translated = !rated.some((r) => r.literal);
@@ -300,7 +300,7 @@ function nameMatch(region: RegionConfig, query: string, candidates: unknown) {
 }
 
 /** The answer with a line added to its summary (and to the text, right after the summary). */
-function withNote(r: CallToolResult, note: string): CallToolResult {
+export function withNote(r: CallToolResult, note: string): CallToolResult {
   const old = typeof sc(r).summary === "string" ? (sc(r).summary as string) : "";
   const summary = old ? `${old}\n${note}` : note;
   const content = r.content.map((c, i) => (i === 0 && c.type === "text" ? { ...c, text: c.text.startsWith(old) ? summary + c.text.slice(old.length) : `${note}\n${c.text}` } : c));
