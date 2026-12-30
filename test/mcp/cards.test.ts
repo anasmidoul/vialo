@@ -195,7 +195,7 @@ describe("the cards a rider's words may mean", () => {
   });
 
   it("words that name no card or place of the list give none", () => {
-    for (const words of ["Lisboa", "Lucena", "tarjeta", "mi bonobús", "the metro card", "ten trip card", "saldo de mi abono", "¿cuál es el saldo de mi tarjeta?", "tarjeta de persona mayor", "la tarjeta de mi comunidad", ""]) expect(list(words), words).toEqual([]);
+    for (const words of ["Lisboa", "Lucena", "tarjeta", "mi bonobús", "the metro card", "ten trip card", "saldo de mi abono", "¿cuál es el saldo de mi tarjeta?", "tarjeta de persona mayor", "la tarjeta de mi comunidad", "Écija recargar online", "recargar mi tarjeta online", ""]) expect(list(words), words).toEqual([]);
     expect(list("Santa Coloma")).not.toContain("tenerife-ten-mas"); // Santa Cruz de Tenerife
   });
 });

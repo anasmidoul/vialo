@@ -1,44 +1,52 @@
 # Vialo
 
-**Public transport in Spain, inside your AI assistant.** Add Vialo to Claude once, then ask in your own words: when the next train leaves, how to get somewhere, whether your line has problems, and how to see and top up your transport card.
+**Public transport in Spain, inside your AI assistant.** Add Vialo to Claude once, then ask in your own words:
 
-Vialo is a free, open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server. It answers from official open data and says plainly what it does not know: a time is called live only when an official live feed says so, and a missing price is reported as missing, never guessed.
+- **All over Spain:** how to top up your transport card, and where to see what is left on it.
+- **In Catalonia and the Community of Madrid:** when the next train or bus leaves, how to get somewhere, and whether there are problems on the way.
+- **In the Barcelona area:** what a trip costs and which pass is cheapest.
+
+Stops and journeys in the other communities are being added one by one.
+
+Vialo is free and open source, and you need no account. It says plainly what it does not know: a time is called live only when an official live feed says so, and a missing price is reported as missing, never guessed. Technically, it is a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server. [Add it to Claude](#use-it-in-claude) in a minute.
 
 ## What you can ask
 
 **Your transport card, anywhere in Spain**
 
 - "How do I top up my Salamanca bus card?"
-- "How much money is left on my Barik, and where do I check it?"
-- "I paid my Bonobur online. What do I do now?"
+- "Where can I see how much is left on my Barik?"
+- "I paid my Bonobur top-up online. What do I do now?"
 
 **Getting around in Catalonia and the Community of Madrid**
 
 - "When is the next train from Atocha to Alcalá de Henares?"
-- "How do I get from Sants to Girona tomorrow morning?"
-- "Are there any problems on my journey right now?"
-- "Which buses stop at Plaça de Catalunya, and when do they come?"
+- "How do I get from Sants to Sitges tomorrow morning?"
+- "Are there any problems between Sants and Sitges right now?"
+- "Which trains stop at Plaça de Catalunya, and when do they come?"
 
 **Prices in the Barcelona area**
 
-- "How much is a trip from Badalona to the airport?"
-- "I go to work 20 days a month: which pass is cheapest?"
+- "How much is a train trip from Badalona to the airport?"
+- "I take the metro in Barcelona to work 20 days a month: which pass is cheapest?"
+
+When a name fits several stops or cards, Claude is told to ask you which one you mean.
 
 More examples, with the answers they gave: [Example prompts](#example-prompts).
 
 ## Where it works today
 
-Vialo is being built for all of Spain, one region at a time. Today:
+Vialo is being built for all of Spain. Transport cards came first; stops and journeys follow, one community at a time. Today:
 
 | What | Where |
 |---|---|
-| **Transport cards**: how yours is topped up, the official page where you see it and pay, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities |
+| **Transport cards**: how yours is topped up, the official page to see it or pay, where there is one, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. A few towns are still missing; Vialo then says that it does not know the card |
 | **Stops, departures, journeys, alerts and disruption checks** | **Catalonia** and the **Community of Madrid** (no Metro de Madrid times: its timetable is not published) |
-| **Live times** | Rodalies and Cercanías trains, and AMB buses in the Barcelona area; the rest by timetable, and every answer says which |
+| **Live times** | Rodalies and Cercanías trains, and AMB buses in the Barcelona area. The rest, including Barcelona's metro and city buses (TMB) and FGC, by timetable; every answer says which |
 | **Prices and the cheapest pass** | The Barcelona integrated fare area |
-| **Coming next** | Renfe's trains across Spain and the buses of Castilla y León, in development, not live yet |
+| **Coming next** | Renfe's trains across Spain and the buses of Castilla y León, in development, not available yet |
 
-For a city outside these areas, Vialo says it has no timetable there yet, instead of making one up. Details per operator: [In two minutes](#in-two-minutes-what-is-live-what-is-not).
+Ask for a journey anywhere else and Vialo says which areas it covers, instead of making up a timetable. Details per operator: [In two minutes](#in-two-minutes-what-is-live-what-is-not).
 
 ## Use it in Claude
 
@@ -49,29 +57,29 @@ No install needed. Vialo runs at `https://mcp.vialoo.es/mcp`, free, with no acco
 3. Paste `https://mcp.vialoo.es/mcp` and click **Continue**. Check the name (for example `Vialo`), choose **No sign-in**, and click **Add**.
 4. In a chat, click **+** (bottom left) → **Connectors**, and turn Vialo on.
 
-It then works in Claude on the web, on the computer and in the phone apps. The free plan allows one custom connector; on Team and Enterprise plans an owner adds it. Other MCP assistants can use the same address (Streamable HTTP). The public server is a small free deployment with a request limit and no guarantee of availability; to run your own, see [Quick start](#quick-start).
+It then works in Claude on the web, on the computer and in the phone apps. The free plan allows one custom connector; on Team and Enterprise plans, an owner adds it in **Organization settings → Connectors → Add → Custom → Web**, and members then click **Connect**. Other MCP assistants can use the same address (Streamable HTTP). The public server is a small free deployment with a request limit and no guarantee of availability; to run your own, see [Quick start](#quick-start).
 
 ## Your transport card
 
-There are two kinds of card, and Vialo tells you which one yours is:
+Two kinds of card can be topped up without going to a sales point, and Vialo tells you whether yours is one of them:
 
 | | See what is on it | Top it up |
 |---|---|---|
-| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Zaragoza and many more) | On the operator's website, signed in or with the card number | On the operator's page: Claude gives you the link, you pay, and Claude tells you the step that puts the money on the card (often: hold it to the reader on the bus) |
+| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Córdoba and many more) | On the operator's website, signed in or with the card number, where it offers that | On the operator's page: Claude gives you the link, you pay, and Claude tells you the step that puts the money on the card (often: hold it to the reader on the bus) |
 | **NFC cards** (T-mobilitat in Barcelona, Madrid's public transport card and a few others) | On the operator's website, where it has accounts | Only in the official app with an NFC phone, or in person |
 
-Some cards are topped up only in person, and a few only in the operator's app; the answer says so.
+About half of the 141 cards are topped up only in person, and a few only in the operator's app; the answer says so.
 
-**You sign in and pay; Claude and Vialo never do.** Vialo only names the official page and the steps. Claude is told never to ask for or type a password, PIN or card number, and never to press "pay". Vialo never sees your account, and its log keeps the tool's name, never what you typed. In Claude Desktop with its built-in browser, Claude can open the page for you; you sign in there, and Claude reads what you asked for.
+**You sign in and pay; Claude and Vialo never do.** Vialo only names the official page and the steps. Claude is told never to ask for or type a password, PIN or card number, and never to press "pay". Vialo never sees your account, and its log keeps the tool's name, never what you typed. In Claude Desktop on a paid plan, which has a built-in browser, Claude can open the page for you; you sign in there, and Claude reads what you asked for ([not tried yet](docs/cards.md#using-it-with-claude)).
 
-The steps come from the operators' own public pages, read in December 2026. Nobody has followed them with a real card yet, so check each page before paying. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
+The steps come from public pages read in December 2026: the operator's own where it could be opened, otherwise the council, the press or search results. Each answer says what is not confirmed. Nobody has followed them with a real card yet, so check each page before paying. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
 
 ## Privacy
 
 - No account with Vialo, and no sign-in to use it.
 - Your location is used only when you share it, for that one question, and never stored.
 - Vialo never asks for, sees or stores passwords, card numbers or payments.
-- The server logs which tool ran and how long it took, never what you asked. Like any website, its host also sees the address a request comes from (for Claude, Anthropic's).
+- The server logs which tool ran and how long it took, never what you asked. When a client sends too many requests, the log also keeps its address. Like any website, its host also sees the address a request comes from (for Claude, Anthropic's).
 
 ## About
 
@@ -151,7 +159,7 @@ Each municipality falls into one or more of these categories:
 | Lleida province | 231 | 226 | 27 | 29 | 14 | 5 |
 | Tarragona province | 184 | 173 | 35 | 40 | 4 | 11 |
 
-So: timetables reach almost every municipality, but **live data reaches about one in five** (mainly where Rodalies, FGC or AMB run), and **fares about one in three**, almost all in the province of Barcelona. Several whole comarques have timetables but no live data at all (for example Alt Urgell, Pallars Sobirà, Pla de l'Estany, Baix Empordà, Garrotxa, Berguedà, Solsonès, Val d'Aran).
+So: timetables reach almost every municipality, but **live data reaches about one in five** (mainly where Rodalies, FGC or AMB run), and **fares about one in three**, almost all in the province of Barcelona. Several whole comarques have timetables but no live data at all (for example Alt Urgell, Pallars Sobirà, Pla de l'Estany, Baix Empordà, Garrotxa, Berguedà, Solsonès, Val d'Aran). On the public server, where FGC's live feed is off, live arrivals reach 168 municipalities, not 194.
 
 **The 28 municipalities with no usable data:** Mont-ral (Alt Camp); la Vajol, Sant Mori (Alt Empordà); Orpí, Rubió (Anoia); Capafonts, l'Albiol, la Febró (Baix Camp); Fontanilles, Gualta (Baix Empordà); Guils de Cerdanya, Meranges, Urús (Cerdanya); Blancafort, Forès, Pontils, Senan, Vallclara (Conca de Barberà); Sales de Llierca (Garrotxa); Cabanabona, la Baronia de Rialb, Tiurana (Noguera); Santa Cecília de Voltregà (Osona); els Guiamets, la Torre de Fontaubella (Priorat); Susqueda (Selva); Arres, Naut Aran (Val d'Aran). Naut Aran has stops on seasonal routes, but none with service in the December window; the other 27 have no stop in the timetable. The one other Catalonia-wide timetable checked (the Generalitat's interurban GTFS) has no stop with service in any of them.
 
@@ -209,13 +217,13 @@ Arguments, result format and disruption statuses: [Tool reference](#tool-referen
 
 ## Example prompts
 
-These use Catalonia; each was run against the ingested data on 2026-12-13. Place names are often ambiguous ("Sants", "Girona" and "Lleida" each match several stops): the assistant then gets the candidates and should ask you which one you mean.
+These use Catalonia; each was run against the ingested data on 2026-12-30. Place names are often ambiguous ("Sants", "Girona" and "Lleida" each match several stops): the assistant then gets the candidates and should ask you which one you mean.
 
-- "Find the next train from Sants to Girona." — Rodalies R11 (on 2026-12-15, 09:16 → 10:47, direct). Fare unknown: Girona is outside the Barcelona fare system.
-- "Find public transport options from Girona to Figueres." — a direct Rodalies train (29 min). Fare unknown.
+- "Find the next train from Sants to Sitges." — Rodalies R2, direct (31 min), with the fare of each title that covers it.
+- "Find public transport options from Girona to Figueres." — a direct Rodalies train (29 min). Fare unknown: Girona is outside the Barcelona fare system. High-speed trains are missing here ([Known limitations](#known-limitations)).
 - "How do I travel from Lleida to Tarragona?" — a Renfe train on the high-speed line (LAV) to Camp de Tarragona, then bus (96 min). Mostly scheduled-only; fare unknown.
 - "How do I get from Lleida to Balaguer?" — FGC RL1 or bus. Scheduled-only unless the FGC train has a live update.
-- "Compare the available routes and fares to Plaça de Catalunya." — alternatives with fares inside the Barcelona fare system (for example from near Sants: Rodalies R1, 9 min, with the fare of each title that covers it).
+- "Compare the available routes and fares to Plaça de Catalunya." — alternatives with fares inside the Barcelona fare system (for example from Barcelona Sants: Rodalies R1, 4 min, with the fare of each title that covers it).
 - "Show me the next arrivals at this stop." — a departure board labelled live, estimate or scheduled per row.
 - "Are there disruptions affecting my journey?" — the planned itinerary checked against live data; one of five statuses.
 - "How do I get to Plaça Catalunya from here?", "Find stops near these coordinates." — **these need a location**. The MCP host (your assistant app) must supply coordinates you have agreed to share, with `location_consent: true`; the server cannot read your location itself and refuses coordinates without consent.
@@ -238,6 +246,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 - **Not all of Spain yet:** stops, journeys and live data only in Catalonia and the Community of Madrid, and no journeys between them. Only `transport_card` goes beyond them. For the rest of the country, use `feat/spain` or wait for it.
 - **Metro de Madrid has no timetable**, so Madrid journeys never use it, and say so; the real best journey may be by Metro.
+- **High-speed trains at Girona are missing.** The Catalan timetable has the AVE and Avant trains at Sants, Camp de Tarragona, Lleida and Figueres-Vilafant, but not at Girona. For Sants to Girona, Vialo offers a train of about 80 minutes when a high-speed one takes about 40, and the journey answer does not say so.
 - **Live coverage is partial** (see the tables above). Most intercity and urban bus operators outside the Barcelona area publish no open real-time data, so their answers are scheduled-only, and a disruption check on them returns `cannot-assess` or `partially-unknown`.
 - **TRAM live data is not integrated.** TMB has no trip-level real-time; its bus alerts are not used as live.
 - **Fares:** Barcelona integrated system only, 2026 prices. Also out of scope: non-integrated Renfe medium- and long-distance fares, FGC special lines (Montserrat), tourist passes, and the prices of the L9 Sud airport-station ticket (Bitllet Aeroport) and of the Aerobús, which are not in the official fare data. At the L9 Sud stations Aeroport T1/T2 the answer drops the titles not valid there (single ticket, T-Casual, T-Familiar, T-Grup) and warns that a Bitllet Aeroport is needed; Aerobús legs are reported as not integrated, never priced with integrated titles. For stops outside the priced zones the fare tables list only the T-Jove youth pass, which the server does not treat as evidence that any title is valid there.
@@ -277,8 +286,6 @@ Node 22.12 and 22.13 are **not** supported. The SQLite driver (`better-sqlite3` 
 On any Node below 24.22.3 (so on every Node 22), `npm ci` also prints `npm warn EBADENGINE … package: 'gtfs-realtime-bindings@3.0.0', required: { node: '>=24.22.3' }`. This is upstream policy, not a code requirement. The package's 3.0.0 README says it requires Node 24.22.3 or later because of the November 2026 Node.js security releases, and recommends version 2.x on Node 22. The code in 3.0.0 is byte-identical to 2.2.0 (`engines: >=22`, same dependencies); only `engines`, the Dockerfile and the README changed (compared on 2026-12-12). The GTFS-Realtime decoding tests pass on every version listed above. Do not set `engine-strict=true`: with it, `npm ci` refuses this package on every Node 22 and on Node 24 below 24.22.3.
 
 22.14 is the oldest Node that works, not a recommendation. For a deployment, run the latest patched release of your line: on 2026-12-09 Node.js published security releases 22.24.0, 24.24.0 and 26.15.0. The server makes outbound HTTPS requests to the operators' feeds, and several of those fixes concern TLS clients.
-
-`npm audit` reports 3 moderate advisories, all one issue: `glob` 8.1.0 ([GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g), affects `glob` ≤ 14.0.5), installed through `gtfs-realtime-bindings` 3.0.0 → `protobufjs-cli` 2.7.1, a code-generation tool that the bindings list as a runtime dependency. The server never loads it: the bindings' runtime file requires only `protobufjs/minimal`. npm's suggested fix is a downgrade of `gtfs-realtime-bindings` to 0.0.6, which this project does not take. Details in [SECURITY.md](SECURITY.md).
 
 Use `npm ci`, not `npm install`. `npm install` resolves the same packages, but npm 10 (bundled with Node 22) rewrites some metadata in `package-lock.json`, which leaves a modified file in a fresh clone.
 

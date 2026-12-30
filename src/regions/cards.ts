@@ -83,7 +83,7 @@ export const CARD_WORDS: StopNameVocabulary = {
   genericTokens: [
     "a", "al", "as", "d", "da", "de", "del", "do", "e", "el", "els", "en", "es", "son", "dos", "des", "for", "i", "in", "l", "la", "las", "les", "los", "o", "os", "of", "para", "per", "the", "y",
     "mi", "my", "meva", "meu", "tarjeta", "tarjetas", "targeta", "targetes", "tarxeta", "card", "pass", "abono", "abonos", "abonament", "bono", "bonos",
-    "txartela", "transporte", "transport", "garraio", "publico", "public", "saldo", "balance", "recarga", "recargar", "recarregar", "top", "up",
+    "txartela", "transporte", "transport", "garraio", "publico", "public", "saldo", "balance", "recarga", "recargar", "recarregar", "top", "up", "online",
     "isla", "islas", "illes", "islands", "pais", "country", "and", "san", "santa", "mayor",
   ],
 };
@@ -584,17 +584,17 @@ export const CARDS: TransportCard[] = [
       at: "lazo.app (Recarga > Introduce el número de tu Tarjeta Lazo)",
       offers: "money, 10 to 50 euros",
       have: "the number of the card (it starts with 3350) and a bank card",
-      after: "The money is NOT on the card yet. Wait up to 2 hours, then hold the card at a \"Punto Lazo\", the only place that loads it. The official list has nine. In Zaragoza: outside the CTAZ office (Parque Roma, block B4) and inside Goya Cercanías station. In the town halls of Villamayor de Gállego, La Puebla de Alfindén, Cuarte de Huerva and María de Huerva, the Centro cívico of Villanueva de Gállego, the Centro sociocultural of Cadrete and the Edificio Polifuncional of Utebo.",
-      elsewhere: "In one step, with no Punto Lazo: machines at the tram stops, Avanza machines, and authorised tobacconists and stationery shops.",
+      after: "The money is NOT on the card yet. Wait up to 2 hours, then hold the card to the reader on a metropolitan bus (autobús interurbano) or a bus of the barrios rurales of Zaragoza: that loads it, since 29 December 2026. The operator names no other bus, nor the tram or Cercanías. Or hold it at a \"Punto Lazo\". The official list has nine. In Zaragoza: outside the CTAZ office (Parque Roma, block B4) and inside Goya Cercanías station. In the town halls of Villamayor de Gállego, La Puebla de Alfindén, Cuarte de Huerva and María de Huerva, the Centro cívico of Villanueva de Gállego, the Centro sociocultural of Cadrete and the Edificio Polifuncional of Utebo.",
+      elsewhere: "In one step: machines at the tram stops, Avanza machines, and authorised tobacconists and stationery shops.",
     },
     balance: "The lazo.app phone app shows the balance, the expiry and the movements of a card added to it.",
     notes: [
-      "If none of the nine points is on your way, do not top up online: use a machine or a shop.",
+      "If you use neither those buses nor a Punto Lazo, do not top up online: use a machine or a shop.",
       "An online top-up can be cancelled only while it is not on the card. Keep the receipt.",
       "The older Tarjeta Interbús is another card: lazo.app tops up only the Tarjeta Lazo. Top up the Interbús at the machines of the tram stops or at the shops in Zaragoza and the towns of the consortium.",
     ],
     unconfirmed: "The list of points is from 2023, still the one linked on the site; check the Mapa page of lazo.app before you go.",
-    checked: "2026-12-26",
+    checked: "2026-12-30",
   },
   {
     id: "zaragoza-tarjeta-ciudadana", name: "Tarjeta Ciudadana de Zaragoza (ZTC)", community: "Aragón",
@@ -827,9 +827,9 @@ export const CARDS: TransportCard[] = [
       how: "web",
       signIn: false,
       at: "https://www.guaguas.com/tarifas-carnets/recarga-online/bonoguagua (Tarifas y carnets > Recarga Online > BonoGuagua)",
-      offers: "8.50 to 50 euros",
+      offers: "8.50 to 50 euros, in steps of 5",
       have: "the BonoGuagua number (usually at the top right of the card), an e-mail address and a bank card",
-      after: "Wait at least 30 minutes, then use the card on a bus: the money loads by itself on that trip. Do it within 3 months of paying, or the top-up is lost.",
+      after: "Wait at least 30 minutes, then use the card on a bus: the money loads by itself on that trip. Do it within 3 months of paying, or the top-up is lost. To have the money at once, the operator names its \"máquinas de activación de saldo inmediato\" at Santa Catalina, Obelisco, Tamaraceite, Manuel Becerra, Teatro and Hoya de la Plata.",
       elsewhere: "The operator's offices and machines, and partner shops.",
     },
     lookup: {
@@ -842,7 +842,7 @@ export const CARDS: TransportCard[] = [
       "The BonoGuagua virtual in the GuaguasLPA app is another ticket, with its own money.",
       "An online top-up is not refunded.",
     ],
-    unconfirmed: "The operator's site could not be opened: the address, the amounts and the 3-month limit come from search results of its pages, the rest from the city council.",
+    unconfirmed: "The operator's site does not always open. Its top-up page, with the amounts and the machines, was read on 30 December 2026; the 3-month limit comes from search results of its pages, the rest from the city council.",
     checked: "2026-12-26",
   },
   {
@@ -1762,14 +1762,14 @@ export const CARDS: TransportCard[] = [
     validOn: "EMT city buses of València; its web top-up takes only EMT's own titles, not SUMA, Bonometro or TuiN on the same Móbilis card",
     topUp: {
       how: "web",
-      at: "emtvalencia.es (Recarga on-line > Recarga Bonobús > Nº de viajes > Realizar compra)",
+      at: "https://www.emtvalencia.es/ (Recarga on-line > Recarga Bonobús > Nº de viajes > Realizar compra)",
       offers: "Bonobús and Bonobús Personalitzat (10, 20 or 30 trips) and the EMT Jove monthly pass",
       have: "the Móbilis card number, an email address and a bank card; the card must have been topped up once at a sales point (EMT Jove: at an EMT customer office), last with the title you buy at the fare in force",
       after: "Wait at least 30 minutes. Then hold the card on the reader of an EMT bus until it says the top-up is done. Each tap loads 10 trips and counts as a trip, so do not tap again on the same bus: the rest of a 20 or 30-trip top-up loads on your next rides. All of it must load within 14 days of paying (EMT Jove: 15 days), also when the card has no room (it holds 30 trips); after that, go to an EMT office with the receipt.",
       elsewhere: "The EMTValencia app; tobacconists, kiosks and EMT customer offices.",
     },
     lookup: {
-      at: "emtvalencia.es (home page, SALDO Y RECARGAS > Consultar saldo)",
+      at: "https://www.emtvalencia.es/ (home page, SALDO Y RECARGAS > Consultar saldo)",
       shows: "the balance",
       have: "the number of the Móbilis card",
     },

@@ -258,7 +258,7 @@ Requirements: your server is public over HTTPS on port 443 (above). Custom conne
 
 1. Open https://claude.ai/customize/connectors (in the Claude app: **Customize → Connectors**), click **+ Add**, then **Add custom connector**.
 2. Enter the full URL **including the path**, `https://<your-host>/mcp`, and click **Continue**. Check the name (e.g. `Vialo`).
-3. Sign-in method: **No sign-in** for an anonymous server. If you set `TRANSIT_MCP_HTTP_AUTH_TOKEN`, choose the API key / static header option and enter `Authorization: Bearer <token>` (wording depends on your Claude version). Click **Add**.
+3. Sign-in method: **No sign-in** for an anonymous server. If you set `TRANSIT_MCP_HTTP_AUTH_TOKEN`, choose the API key option, paste only the token, and under **Send as** pick `Authorization: Bearer`: Claude adds the word "Bearer" itself (not tried with this server). Click **Add**.
 4. In a chat, enable it from **+ → Connectors**, then ask, for example, "Next trains from Barcelona Sants to Estació de França?".
 
 These steps follow Anthropic's help page "Get started with custom connectors using remote MCP", read on 2026-12-27.
@@ -285,4 +285,5 @@ Clients that only speak stdio keep using `dist/src/index.js` locally.
 - Throughput is bounded by one process and one CPU core (about 5 journey plans per second measured on a laptop). The concurrency cap makes overload fail fast rather than slow.
 - One process, one volume. Rate limits and sessions live in memory, so they are per instance and reset on restart. Several replicas need sticky sessions, since a session lives on the instance that created it, and their limits add up. The ingest lock does protect a shared volume.
 - No OAuth, no per-user accounts, no usage metering.
+- One JSON-RPC message per request: a batch of several is refused with 400, whatever the protocol version, also 2025-03-26, which allows them.
 - The bundled Docker setup is for testing and as a starting point. TLS, the domain, backups of the volume, monitoring and log retention are the operator's job.
