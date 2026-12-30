@@ -104,8 +104,9 @@ const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
   none: "nothing to top up for riders who travel free with it",
 };
 
-/** What the assistant does with the pages. */
-const steps = (visible: boolean, payable: boolean) => [
+/** What the assistant does with the pages of a card. The program on the rider's computer has steps of its own (src/card/mcp.ts). */
+export type Steps = (card: TransportCard, visible: boolean, payable: boolean) => string[];
+export const webSteps: Steps = (_card, visible, payable) => [
   'How to help the rider ("you" above; tell them only what each step needs):',
   "- Signing in and paying are the rider's part, on the operator's own page. Never ask for a password, PIN, CVV, ID or card number, never type them, and never press the button that pays.",
   ...(visible
@@ -122,7 +123,7 @@ const steps = (visible: boolean, payable: boolean) => [
 
 const line = (label: string, text: string | undefined) => (text ? [`- ${label}: ${text}`] : []);
 
-function describe(c: TransportCard): string {
+export function describe(c: TransportCard, steps: Steps): string {
   const { topUp, account, lookup } = c;
   const signIn = topUp.signIn === undefined ? "" : topUp.signIn ? ", signed in" : ", without signing in";
   const visible = !!(account || lookup), payable = !!topUp.at && topUp.how !== "paused";
@@ -138,7 +139,7 @@ function describe(c: TransportCard): string {
     ...(c.notes ?? []).map((n) => `- Careful: ${n}`),
     ...line("Not confirmed", c.unconfirmed),
     `Read on public pages on ${c.checked}; ${c.tried ? `tried with a real card on ${c.tried}` : `not tried with a real card yet${topUp.at ? ", so the rider should check each page before paying" : ""}`}. If the rider has another card, call again with its name. If they ask something that is not written above, say that Vialo does not know it and send them to the operator: do not guess.`,
-    ...(visible || topUp.at ? ["", ...steps(visible, payable)] : []),
+    ...(visible || topUp.at ? ["", ...steps(c, visible, payable)] : []),
   ].join("\n");
 }
 
@@ -148,7 +149,7 @@ function answer(status: "found" | "choose" | "not-found", summary: string, cards
   return { content: [{ type: "text", text: summary }], structuredContent: { summary, status, cards: brief } };
 }
 
-export function registerCardTools(server: McpServer): void {
+export function registerCardTools(server: McpServer, steps = webSteps): void {
   server.registerTool(
     "transport_card",
     {
@@ -168,7 +169,7 @@ export function registerCardTools(server: McpServer): void {
     },
     guarded(async (a: { card: string }) => {
       const byId = cardsById(a.card);
-      if (byId.length === 1) return answer("found", describe(byId[0]!), byId);
+      if (byId.length === 1) return answer("found", describe(byId[0]!, steps), byId);
       const cards = byId.length ? byId : findCards(a.card);
       if (cards.length) {
         const list = cards.map((c) => `- ${c.name} [${c.id}]: ${c.validOn}. Top-up: ${TOP_UP[c.topUp.how]}.`).join("\n");

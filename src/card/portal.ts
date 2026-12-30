@@ -1,0 +1,357 @@
+// The engine of Sanite (https://github.com/anasmidoul/sanite, src/portal.ts, MIT, same author), for the sites of transport cards.
+import { createHash } from "node:crypto";
+import { type Chrome, ProtocolError } from "./chrome.js";
+import type { Options } from "./config.js";
+import { type ErrorCode, VialoError } from "./errors.js";
+import type { Control, Look, PageQuery, PageWords, Pressed } from "./look.js";
+import { isPersonalNumber, plainWords, risk, riskyChoice } from "./risk.js";
+import type { Goal, Site } from "../regions/card-sites.js";
+
+/** A page as the rider would see it. "yes" and "never": the numbers of the buttons that need a yes, and of those that are the rider's. */
+export interface PageView {
+  readAt: string;
+  /** Names exactly this page as it is now. A number counts only together with it. */
+  stamp: string;
+  host: string; title: string; lines: string[];
+  /** Of each button, in the order of their numbers. */ names: string[];
+  yes: number[]; never: number[];
+  /** What the page turned out to be, if it is none that Vialo reads: another site (usually the bank's), a sign-in, or a form for a bank card. */
+  rider: "other site" | "sign-in" | "bank card" | null;
+  /** It was still loading when Vialo stopped waiting. */ loading: boolean;
+  more: boolean;
+  /** Parts of the page that come from another site, by its name. */ elsewhere: string[];
+  /** A question of the browser itself. The page waits for it. */ question: boolean;
+  /** The press opened that other site in a tab of its own. */ away: string | null;
+  /** A button that can change or order something was pressed just before. */ changed: boolean;
+  /** A document opened, or a file was saved: Vialo does not read it. */ document: boolean;
+}
+
+export type PortalCommand = { do: "go"; goal: Goal } | { do: "page" } | { do: "press"; number: number; stamp: string; yes: boolean } | { do: "fill"; number: number; stamp: string; value: string; yes: boolean };
+/** Who reads the answer. An AI can repeat a call by itself, so it gets no second press. */
+export type Reader = "person" | "ai";
+
+// Not a plain import: page.ts is compiled apart, with the types of a browser.
+const { page } = (await import(new URL("./page.js", import.meta.url).href)) as { page: (q: PageQuery, words: PageWords) => unknown };
+
+const LOG_OUT = /^(cerrar|pechar|tancar|finalizar|terminar)( la| mi| tu)? sess?ion?$|^(descon+ectar(se)?|descon+exi(on|o)|salir|sair|sortir|log ?out|sign out|itxi saioa|saioa itxi|amaitu saioa|irten)$/;
+/** Nothing was pressed after all. */
+const NOT_SENT: ErrorCode[] = ["view_changed", "rider_only", "not_pressed"];
+/** Its words must not look like a number of the tool. */
+const said = (message: string) => message.split("\n").filter(Boolean).map((l) => l.replace(/\[(?=\s*\d+\s*:)/g, "("));
+const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+type Place = { at: "moving" | "in" | "away" | "closed"; host: string };
+/** "outside": this tab shows a site that is not the operator's. Nothing of it is read. */
+type Seen = Look & { outside?: true };
+const NOTHING: Look = { stamp: "", title: "", lines: [], controls: [], loading: false, login: false, bank: false, captcha: false, pdf: false, elsewhere: [], pictures: 0, front: null, more: false };
+
+/** Drives the window of one operator's site. It knows nothing about cards: it reads what is on screen and presses what the rider chose. */
+export class Portal {
+  #chrome: Chrome;
+  #options: Options;
+  #site: Site;
+  /** The tab that the rider started in, the one in use, and another site that a press opened. */
+  #home: string | undefined;
+  #tab: string | undefined;
+  #away: { id: string; host: string } | undefined;
+  #session: string | undefined;
+  #world: number | undefined;
+  /** What was pressed after a yes, and on which page. */
+  #pressed = new Set<string>();
+  /** The page that was shown last. */
+  #shown = "";
+  /** What the site said in a notice of the browser itself, since the last answer. */
+  #notices: string[] = [];
+  cancelled = false;
+
+  constructor(chrome: Chrome, options: Options, site: Site) {
+    this.#chrome = chrome;
+    this.#options = options;
+    this.#site = site;
+  }
+
+  cancel(): void {
+    this.cancelled = true;
+    this.#chrome.abort();
+  }
+
+  #placeOf(address: string): Place {
+    if (!address || address === "about:blank") return { at: "moving", host: "" };
+    let url: URL;
+    try { url = new URL(address.replace(/^blob:/, "")); } catch { return { at: "away", host: "" }; }
+    const { host } = url;
+    const ours = this.#site.hosts.some((h) => (h.startsWith(".") ? host === h.slice(1) || host.endsWith(h) : host === h));
+    return { at: ours && (url.protocol === "https:" || this.#site.http) ? "in" : "away", host };
+  }
+
+  async #tabs(): Promise<{ id: string; place: Place }[]> {
+    const { targetInfos } = await this.#chrome.send("Target.getTargets");
+    return (targetInfos as { targetId: string; type: string; url: string }[]).filter((t) => t.type === "page").map((t) => ({ id: t.targetId, place: this.#placeOf(t.url) }));
+  }
+
+  /** First contact with the window: only once the rider says that they are in, or for a page that is open to anybody. */
+  async start(): Promise<void> {
+    let tabs = await this.#tabs();
+    for (const end = Date.now() + this.#options.loadMs; Date.now() < end && !tabs.some((t) => t.place.at === "in") && tabs.length; tabs = await this.#tabs()) {
+      if (tabs.every((t) => t.place.at === "away") && Date.now() > end - this.#options.loadMs + this.#options.detourMs) break;
+      await sleep(200);
+    }
+    if (!tabs.length) throw new VialoError("closed");
+    const found = tabs.filter((t) => t.place.at === "in");
+    if (found.length > 1) throw new VialoError("several_tabs");
+    if (!found.length) throw new VialoError("not_there");
+    this.#tab = this.#home = found[0]!.id;
+  }
+
+  /** Brings the window in front, with the bank's tab if there is one. */
+  async show(): Promise<void> {
+    const targetId = this.#away?.id ?? this.#tab;
+    if (targetId) await this.#chrome.send("Target.activateTarget", { targetId }).catch(() => {});
+    this.#chrome.raise();
+  }
+
+  /** Between commands Vialo is not attached, unless the browser itself asks something: only who is attached can answer. */
+  async release(): Promise<void> { if (!this.#chrome.dialog) await this.#detach(); }
+
+  async #detach(): Promise<void> {
+    const sessionId = this.#session;
+    this.#session = this.#world = undefined;
+    this.#chrome.running.clear();
+    if (sessionId) await this.#chrome.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+  }
+
+  async #use(tab: string | undefined): Promise<void> {
+    if (tab === this.#tab) return;
+    await this.#detach();
+    this.#tab = tab;
+  }
+
+  async #attach(): Promise<void> {
+    if (this.#session) return;
+    this.#session = (await this.#chrome.send("Target.attachToTarget", { targetId: this.#tab, flatten: true })).sessionId as string;
+    await this.#chrome.send("Emulation.setFocusEmulationEnabled", { enabled: true }, this.#session);
+    await this.#chrome.send("Page.enable", {}, this.#session);
+    await this.#chrome.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }, this.#session);
+    await this.#chrome.send("Browser.setDownloadBehavior", { behavior: "default", eventsEnabled: true });
+  }
+
+  async #place(): Promise<Place> {
+    try {
+      const { targetInfo } = await this.#chrome.send("Target.getTargetInfo", { targetId: this.#tab });
+      return this.#placeOf(targetInfo.url);
+    } catch (error) {
+      if (error instanceof ProtocolError) return { at: "closed", host: "" };
+      throw error;
+    }
+  }
+
+  /** Runs one query in the page. Undefined: the page was moving, or the browser itself asks something. */
+  async #ask<T>(query: PageQuery): Promise<T | undefined> {
+    try {
+      await this.#attach();
+      this.#world ??= (await this.#chrome.send("Page.createIsolatedWorld", { frameId: this.#tab, worldName: "vialo" }, this.#session)).executionContextId as number;
+      const words: PageWords = { hosts: this.#site.hosts, open: !this.#site.signIn };
+      // Some builders wrap every function in a helper of this name, which the page does not have.
+      const expression = `(() => { const __name = (f) => f; return (${page.toString()})(${JSON.stringify(query)},${JSON.stringify(words)}); })()`;
+      const asked = new Promise<undefined>((resolve) => { this.#chrome.onDialog = () => resolve(undefined); });
+      const run = this.#chrome.send("Runtime.evaluate", { expression, contextId: this.#world, returnByValue: true, awaitPromise: true, userGesture: query.op === "press" }, this.#session);
+      run.catch(() => {});
+      const answer = await Promise.race([run, asked]);
+      if (!answer) return undefined;
+      const value = answer.result?.value;
+      if (value?.translated) throw new VialoError("temporary");
+      if (!answer.exceptionDetails && value && !value.gone) return value as T;
+    } catch (error) {
+      if (!(error instanceof ProtocolError)) throw error;
+    }
+    this.#world = undefined;
+    return undefined;
+  }
+
+  /** What the browser itself asks, as a small page of its own. */
+  #question(): Look | undefined {
+    const { dialog } = this.#chrome;
+    if (!dialog) return undefined;
+    const button = (number: number, name: string): Control => ({ number, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false });
+    return { ...NOTHING, stamp: createHash("sha256").update(dialog.message).digest("hex").slice(0, 16), lines: ["The site asks:", ...said(dialog.message), "[1: OK]", "[2: Cancel]"], controls: [button(1, "OK"), button(2, "Cancel")] };
+  }
+
+  async #answer(accept: boolean): Promise<void> {
+    this.#chrome.dialog = undefined;
+    await this.#chrome.send("Page.handleJavaScriptDialog", { accept }, this.#session).catch((error: unknown) => { if (!(error instanceof ProtocolError)) throw error; });
+  }
+
+  /**
+   * Waits until the page has stood still for a while, with nothing on the network and no sign of loading. Then it goes to the end of the page, for lists that load only what is in sight.
+   * If a page never stands still, the answer says so: what is not there may still come.
+   */
+  async #settle(came = () => false): Promise<Seen | undefined> {
+    const end = Date.now() + this.#options.loadMs;
+    let last: Look | undefined, since = 0, scrolled = 0, lost: number | undefined;
+    for (;;) {
+      if (this.cancelled) throw new VialoError("cancelled");
+      if (came()) return last;
+      const { dialog } = this.#chrome;
+      if (dialog?.type === "alert" || dialog?.type === "beforeunload") {
+        if (dialog.type === "alert") this.#notices.push(...said(dialog.message));
+        await this.#answer(true);
+        continue;
+      }
+      const question = this.#question();
+      if (question) return question;
+      const { at, host } = await this.#place();
+      if (at === "closed") {
+        if (this.#tab === this.#home) throw new VialoError("closed");
+        await this.#use(this.#home); // A page can close a tab that it opened.
+        continue;
+      }
+      // A tab that a page of the site opened can stay without an address, and is filled from there.
+      const blank = at === "moving" && this.#tab !== this.#home;
+      if (at === "in" || blank) {
+        lost = undefined;
+        let look = await this.#ask<Look>({ op: "look" });
+        if (blank && !look?.lines.length) look = undefined;
+        if (look?.login || look?.bank) return look;
+        if (look) {
+          if (look.stamp !== last?.stamp) since = Date.now();
+          last = look;
+          const running = [...this.#chrome.running.values()];
+          const quiet = Math.min(Date.now() - since, Date.now() - this.#chrome.lastRequest);
+          if (!look.loading && running.every((t) => Date.now() - t > this.#options.slowMs) && quiet > this.#options.quietMs) {
+            if (running.length) return { ...look, loading: true };
+            if (look.pdf || look.captcha || scrolled === look.lines.length || !(await this.#ask({ op: "scroll" }))) return look;
+            scrolled = look.lines.length;
+            since = Date.now();
+          }
+        }
+      } else if (at === "away") {
+        await this.#detach();
+        lost ??= Date.now();
+        // A site can pass through another one for a moment, on the way to the bank and back.
+        if (Date.now() - lost > this.#options.detourMs) return { ...NOTHING, stamp: "outside", outside: true, elsewhere: [host] };
+      }
+      if (Date.now() > end) {
+        if (last) return { ...last, loading: true };
+        throw new VialoError("temporary");
+      }
+      await sleep(200);
+    }
+  }
+
+  /** The same, where nothing cuts the wait short. */
+  async #stand(): Promise<Seen> { return (await this.#settle())!; }
+
+  #risk(control: Control) { return this.#chrome.dialog ? (control.number === 1 ? "yes" : "free") : risk(control); }
+
+  async #view({ changed = false, document = false } = {}): Promise<PageView> {
+    const look = await this.#stand();
+    const rider = look.outside ? "other site" : look.login ? "sign-in" : look.bank ? "bank card" : null;
+    const away = this.#away?.host ?? null;
+    if (look.captcha && !changed) throw new VialoError("blocked");
+    if (rider || away || look.captcha) await this.show();
+    this.#shown = look.stamp;
+    const notices = this.#notices.splice(0);
+    const of = (level: string) => look.controls.filter((c) => this.#risk(c) === level).map((c) => c.number);
+    return {
+      readAt: new Date().toISOString(), stamp: look.stamp, host: look.outside ? look.elsewhere[0]! : (await this.#place()).host, title: look.title,
+      lines: [...(notices.length ? ["== The site said ==", ...notices, "== The page =="] : []), ...look.lines], names: look.controls.map((c) => c.name + c.hint), yes: of("yes"), never: of("never"),
+      rider, loading: look.loading, more: look.more, elsewhere: look.outside ? [] : look.elsewhere, question: Boolean(this.#chrome.dialog), away, changed, document: document || look.pdf || look.pictures > 0,
+    };
+  }
+
+  async run(command: PortalCommand, reader: Reader): Promise<PageView> {
+    if (command.do === "go") return this.#go(command.goal);
+    // The rider can have finished at the bank, whose tab is then closed.
+    if (command.do === "page") { this.#away = undefined; return this.#view(); }
+    const { number } = command;
+    const stamp = command.stamp === "last" ? this.#shown : command.stamp;
+    const look = await this.#stand();
+    if (look.stamp !== stamp) throw new VialoError("view_changed");
+    const control = look.controls[number - 1];
+    if (!control) throw new VialoError("not_pressed");
+    this.#away = undefined;
+    const fills = command.do === "fill";
+    if (fills && !["field", "choice"].includes(control.kind)) throw new VialoError("not_pressed");
+    if (fills && control.kind === "field" && isPersonalNumber(command.value)) throw new VialoError("rider_types");
+    const level = this.#risk(control);
+    if (level === "never") throw new VialoError("rider_only");
+    const sure = level === "yes" || (fills && control.kind === "choice" && riskyChoice(command.value));
+    if (sure && !command.yes) throw new VialoError("needs_yes");
+    const once = `${stamp} ${number}${fills ? ` ${command.value}` : ""}`;
+    const before = this.#pressed.has(once);
+    if (sure && before && reader === "ai") throw new VialoError("pressed_before");
+    // Noted before it is sent: a page can hang and still have sent it.
+    if (sure) this.#pressed.add(once);
+    try {
+      if (!fills) return await this.#view({ changed: sure, document: await this.#press(stamp, number) });
+      this.#pressedOr(await this.#ask<Pressed>({ op: "fill", stamp, number, value: command.value }));
+      return await this.#view({ changed: sure });
+    } catch (error) {
+      const sent = !(error instanceof VialoError && NOT_SENT.includes(error.code));
+      if (sure && !sent && !before) this.#pressed.delete(once);
+      // Whatever goes wrong after such a press, the answer must say that it was pressed.
+      throw sure && sent ? new VialoError("pressed_unknown") : error;
+    }
+  }
+
+  /** No answer means that the page moved on at once, which a press can do. */
+  #pressedOr(result: Pressed | undefined): void {
+    if (!result || result.pressed) return;
+    throw new VialoError(result.why === "changed" ? "view_changed" : result.why === "refused" ? "rider_only" : "not_pressed");
+  }
+
+  /** Presses once, and follows the tab that it opens. True: a file came. */
+  async #press(stamp: string, number: number): Promise<boolean> {
+    const files = this.#chrome.files;
+    const came = () => this.#chrome.files > files;
+    const tabs = new Set((await this.#tabs()).map((t) => t.id));
+    if (this.#chrome.dialog) await this.#answer(number === 1);
+    else this.#pressedOr(await this.#ask<Pressed>({ op: "press", stamp, number }));
+    this.#chrome.lastRequest = Date.now();
+    // A file or a tab can take a moment to appear.
+    for (const end = Date.now() + this.#options.quietMs; Date.now() < end && !this.#chrome.dialog && !came(); ) await sleep(100);
+    if (this.#chrome.dialog || came()) return came();
+    await this.#settle(came);
+    const added = (await this.#tabs()).filter((t) => !tabs.has(t.id)).at(-1);
+    if (!added || this.#chrome.dialog) return came();
+    const from = this.#tab;
+    await this.#use(added.id);
+    const look = await this.#settle(came);
+    // Another site in a tab of its own is for the rider. The operator's page is still there.
+    if (look?.outside) { this.#away = { id: added.id, host: look.elsewhere[0]! }; await this.#use(from); }
+    return came();
+  }
+
+  /** Opens the page where the card is seen, or where it is topped up. */
+  async #go(goal: Goal): Promise<PageView> {
+    const url = this.#site[goal];
+    if (!url) throw new VialoError("no_page");
+    if (this.#chrome.dialog) await this.#answer(false);
+    this.#away = undefined;
+    await this.#use(this.#home);
+    await this.#attach();
+    try {
+      const { errorText } = await this.#chrome.send("Page.navigate", { url }, this.#session);
+      if (errorText) throw new VialoError("temporary");
+    } catch (error) {
+      throw error instanceof ProtocolError ? new VialoError("closed") : error;
+    }
+    this.#world = undefined;
+    this.#chrome.lastRequest = Date.now();
+    return this.#view();
+  }
+
+  /** Presses the site's own button for it, if one is in sight. False: that is not certain, and closing Chrome deletes the sign-in from this computer all the same. */
+  async signOut(): Promise<boolean> {
+    if (this.#chrome.dialog) await this.#answer(false);
+    await this.#use(this.#home);
+    const look = await this.#stand();
+    const button = look.controls.find((c) => !c.off && !c.outside && LOG_OUT.test(plainWords(c.name)));
+    if (!button) return false;
+    await this.#ask({ op: "press", stamp: look.stamp, number: button.number });
+    this.#chrome.lastRequest = Date.now();
+    await sleep(this.#options.quietMs);
+    const after = await this.#stand();
+    return after.login || Boolean(after.outside) || !after.controls.some((c) => LOG_OUT.test(plainWords(c.name)));
+  }
+}

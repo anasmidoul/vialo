@@ -1,0 +1,45 @@
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { type Site, SITES } from "../regions/card-sites.js";
+
+export interface Options {
+  /** The operators' sites, by the id of the card. */
+  sites: Record<string, Site>;
+  /** Private folder that holds the session. */
+  base: string;
+  chrome: string[];
+  chromeArgs: string[];
+  /** Arguments for node that start the background process. */
+  daemon: string[];
+  /** Without use for so long, the window closes and its data is deleted. */
+  idleMs: number;
+  totalMs: number;
+  /** Longest wait for a page to become readable. */
+  loadMs: number;
+  /** How long the window may pass through another site before Vialo says that it is there. */
+  detourMs: number;
+  /** How long a page must stand still, with nothing on its way, before it counts as finished. */
+  quietMs: number;
+  /** After how long one slow answer is no longer waited for. */
+  slowMs: number;
+}
+
+// There is deliberately no flag or environment variable for any of this. Tests build their own Options.
+export const PRODUCTION: Options = {
+  sites: SITES,
+  base: `${homedir()}/${process.platform === "darwin" ? "Library/Caches" : ".cache"}/vialo`,
+  chrome: [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    `${homedir()}/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`,
+    "/opt/google/chrome/chrome",
+    "/usr/lib/chromium/chromium",
+  ],
+  chromeArgs: [],
+  daemon: [fileURLToPath(new URL("./daemon-main.js", import.meta.url))],
+  idleMs: 30 * 60_000,
+  totalMs: 12 * 60 * 60_000,
+  loadMs: 45_000,
+  detourMs: 3_000,
+  quietMs: 1_500,
+  slowMs: 20_000,
+};

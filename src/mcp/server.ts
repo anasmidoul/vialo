@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { creditsShown, feedsShown, withAttribution } from "./attribution.js";
@@ -12,6 +11,7 @@ import { registerDisruptionTools } from "./tools/disruption.js";
 import { registerFareTools } from "./tools/fares.js";
 import { registerJourneyTools } from "./tools/journey.js";
 import { registerStopTools } from "./tools/stops.js";
+import { PACKAGE_VERSION } from "../version.js";
 
 export const SERVER_INSTRUCTIONS = `Vialo answers questions about public transport in its configured region:
 fares, journeys, real-time disruptions and stop departures; and about transport cards of all Spain (transport_card: where to see and top up a card). Each answer starts with a summary; the JSON after it has the detail (stop_board and resolve_stop: a closing credits line instead, unless detail "full"; transport_card: the summary alone, no credits).
@@ -28,17 +28,6 @@ How to answer:
 - Never assume a rider category (age, family status): ask the user, then pass rider_categories.
 - Location is used once per request and only when the user has shared it; never ask the server to track a user.
 - The server does not sell tickets, does not monitor journeys and cannot send notifications.`;
-
-/** package.json sits two levels up from src/mcp (tsx) and three from dist/src/mcp (built / packed). */
-export const PACKAGE_VERSION: string = (() => {
-  for (const rel of ["../../package.json", "../../../package.json"]) {
-    const url = new URL(rel, import.meta.url);
-    if (!existsSync(url)) continue;
-    const pkg = JSON.parse(readFileSync(url, "utf8")) as { name?: string; version?: string };
-    if (pkg.name === "transit-mcp" && pkg.version) return pkg.version;
-  }
-  return "0.0.0-unknown";
-})();
 
 /** "Region A and Region B": the served regions' names without what each includes. */
 const servedNames = (ctx: ToolContext) => (ctx.coverageName ?? ctx.region.name).replace(/ \([^)]*\)/g, "");

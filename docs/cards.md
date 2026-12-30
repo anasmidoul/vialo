@@ -1,4 +1,51 @@
-# Transport cards (`transport_card`)
+# Transport cards
+
+Two programs know about cards:
+
+- **`vialo`, on the rider's computer**, opens the card on the operator's site, reads it and works through the top-up as far as the
+  payment. It is a command for the terminal and an MCP server (`vialo mcp`). [How it works](#vialo-on-the-riders-computer).
+- **The public server** only answers questions about cards, with the tool `transport_card`. `vialo mcp` has the same tool.
+
+## `vialo` on the rider's computer
+
+It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it adapts (same author, MIT).
+
+1. `open_card` starts a background process, which opens Google Chrome with an empty profile of its own at the operator's page.
+2. The rider signs in there by hand, or types the card number. Until they say that they are in, nothing in the window is read.
+3. `read_page` gives the text of the page, with a number on each button and field. `press_button` and `write_in_page` take the
+   number and the page it was seen on: if the page has changed since, nothing is pressed.
+4. `close_card` presses the site's own sign-out button when it finds one, closes Chrome and deletes the profile. The same happens
+   when the window is closed, after 30 minutes without use and after 12 hours at the latest.
+
+**What it refuses, in code** ([`risk.ts`](../src/card/risk.ts), [`portal.ts`](../src/card/portal.ts), [`page.ts`](../src/card/page.ts)):
+
+- It reads only the hosts listed for that card in [`card-sites.ts`](../src/regions/card-sites.ts). Any other site, such as the
+  bank's, is not read or pressed: the window comes to the front, and the rider goes on there.
+- It does not read a page with a field for a password (on sites that need an account) or for a bank card, also on the operator's own site.
+- It never presses what pays, signs in or out, saves a bank card, turns on automatic top-ups, moves money, changes personal data or
+  closes the account. A button that it does not know needs the rider's yes, and so does everything that can change or order something.
+- It does not write numbers of seven digits or more: card, ID, phone and bank numbers are typed by the rider.
+- After a yes, an AI cannot press the same button twice on the same page. If something fails after a press, the answer says that the
+  button was pressed and that nobody knows what became of it.
+- At a check for people (a captcha) it stops, and the rider passes it. It does not hide that it is a program.
+- A card opened in the terminal is closed to AI programs, unless it was opened with `--ai`.
+
+**Its limits.** The rules for buttons go by their words, in Spanish, Catalan, Galician, Basque and English: a site could give a
+paying button a name that nobody foresaw. It then still needs a yes, and most sites pay on the bank's page, which Vialo does not
+touch. With a bank card saved in the operator's account that is not certain, so look at the window before you say yes to a last step.
+An AI passes on the rider's yes itself: approve `press_button` and `write_in_page` one by one in your AI program, and never "always".
+
+**Sites left out.** The operators' legal notices were read on 30 December 2026. None names programs or robots, but Metro de
+Sevilla's and Renfe's allow no other means than their own, and Buscyl, PassVigo, Sant Cugat (Moventis), ten+ móvil and Renfe's shop
+tell robots to stay out. `vialo` does not open those. Four sites could not be read at all, because they turn away automated readers
+(Salamanca, Toledo, Cáceres and Avanza's booking site): there it is not known whether the window opens. The rider answers for the
+terms of the site they use.
+
+**To add or correct a site**: `card-sites.ts` holds the first page to see the card and to top it up, the hosts that may be read, and
+whether that page needs an account. Never add a bank's host. The tests in `test/card/` drive a real Chrome on an invented operator
+and an invented bank; none opens a real site.
+
+## The tool `transport_card`
 
 A rider asks about their own card: how much is left, when it expires, how to top it up. The tool
 [`transport_card`](../src/mcp/tools/cards.ts) has cards of every community of Spain, also where Vialo has no timetables yet.
@@ -19,20 +66,20 @@ The assistant calls the tool twice: with the rider's words, for the list of card
 theirs, for its pages and steps. The list comes also when there is only one card in it: the same word can be a town, a company
 and a pass, so the assistant, or the rider when it has to ask, says which card it is.
 
-## Who does what
+## Who does what, with the public server
 
 - **The rider** signs in and pays, on the operator's own page: signs in where the assistant can read the page, if they want it
   to, and pays in their own browser or phone.
 - **The assistant** opens the page (when it has a browser on the rider's computer), reads what the rider asked for, gives the
   link to pay on, and says what to do after paying. The tool tells it never to ask for or type a password, PIN, ID or card
   number, and never to pay. Claude may show its own sign-in form for the page: check that it names the operator's site.
-- **Vialo** only says which page, what it shows and which steps follow. It asks for no password, card number or account page, and
+- **The public server** only says which page, what it shows and which steps follow. It asks for no password, card number or account page, and
   its log keeps the tool's name, never what was typed in `card`.
 
 What the assistant reads on an account page becomes part of the rider's conversation with that assistant. The rider answers for
 the terms of the operator's site, including any limit on automated access.
 
-## Using it with Claude
+## Using the public server with Claude
 
 Not tried in the Claude apps yet.
 

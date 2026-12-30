@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { isPersonalNumber, maskNumbers, risk, riskyChoice } from "../../src/card/risk.js";
+import { REFUSED, SITES } from "../../src/regions/card-sites.js";
+import type { Control } from "../../src/card/look.js";
+import { parse } from "../../src/card/daemon.js";
+import { CARDS } from "../../src/regions/cards.js";
+
+const of = (name: string, more: Partial<Control> = {}) => risk({ number: 1, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, ...more });
+
+describe("which buttons are whose", () => {
+  // Words of the operators' own pages, read on 30 December 2026.
+  it.each(["Pagar", "Pagar ahora", "Realizar el pago", "Pago con tarjeta", "Recargar con Bizum", "Finalizar compra", "Comprar", "Cargar", "Carregar", "CARGAR SALDO", "Pay now", "Iniciar sesión", "Acceso con contraseña",
+    "Cerrar sesión", "Crear cuenta", "Dar de Baja", "Eliminar cuenta", "Recarga automática", "Guardar tarjeta bancaria", "Domiciliación", "Transferir saldo", "Cambiar mis datos"])("leaves \"%s\" to the rider", (name) => {
+    expect(of(name)).toBe("never");
+  });
+  it.each(["Recargar", "Continuar", "Siguiente", "Confirmar datos", "Bloquear tarjeta", "Eliminar Tarjeta", "Añadir tarjeta", "Aceptar", "Something nobody knows", ""])("asks before \"%s\"", (name) => {
+    expect(of(name)).toBe("yes");
+  });
+  it.each(["Ver saldo", "Consultar", "Movimientos", "Volver", "Rechazar cookies"])("presses \"%s\"", (name) => {
+    expect(of(name)).toBe("free");
+  });
+  it("leaves other sites, sign-in forms and files to the rider, whatever they are called", () => {
+    for (const more of [{ outside: true }, { barred: true }, { kind: "file" as const }]) expect(of("Ver saldo", more)).toBe("never");
+    expect(of("Mis tarjetas", { kind: "link" })).toBe("free");
+    expect(of("20 €", { kind: "choice" })).toBe("free");
+    expect(of("Acepto las condiciones", { kind: "choice" })).toBe("yes");
+    expect(riskyChoice("Guardar para la próxima vez")).toBe(true);
+  });
+});
+
+describe("numbers that say who somebody is", () => {
+  it("writes none of them, but writes amounts, dates and short codes", () => {
+    for (const n of ["1234567890", "3350 1234 5678", "12345678Z", "+34 600 123 456", "4111-1111-1111-1111", "600.123.456"]) expect(isPersonalNumber(n), n).toBe(true);
+    for (const n of ["20", "20,00 €", "31/12/2026", "2026-12-31", "10 viajes", "28001"]) expect(isPersonalNumber(n), n).toBe(false);
+  });
+  it("shortens them for an AI, and leaves balances and dates", () => {
+    expect(maskNumbers("Tarjeta 1234 5678 9012 3456, DNI 12345678Z, NIE X1234567L")).toBe("Tarjeta …3456, DNI (ID number), NIE (ID number)");
+    expect(maskNumbers("Saldo 14,50 € el 30/12/2026 a las 10:45")).toBe("Saldo 14,50 € el 30/12/2026 a las 10:45");
+  });
+});
+
+describe("the operators' sites", () => {
+  it("are of cards that exist, by https, and start on a host that is read", () => {
+    const ids = new Set(CARDS.map((c) => c.id));
+    for (const [id, site] of Object.entries(SITES)) {
+      expect(ids, id).toContain(id);
+      expect(REFUSED, id).not.toContain(id);
+      expect(site.http, id).toBeUndefined();
+      const starts = [site.see, site.topUp].filter((u) => u !== undefined);
+      expect(starts.length, id).toBeGreaterThan(0);
+      for (const url of starts.map((u) => new URL(u))) {
+        expect(url.protocol, id).toBe("https:");
+        expect(site.hosts.some((h) => (h.startsWith(".") ? `.${url.host}`.endsWith(h) : url.host === h)), `${id}: ${url.host}`).toBe(true);
+      }
+    }
+    for (const id of REFUSED) expect(ids).toContain(id);
+  });
+  it("offer a top-up only for cards that have one on the web", () => {
+    for (const c of CARDS) if (SITES[c.id]?.topUp) expect(["web", "paused"], c.id).toContain(c.topUp.how);
+  });
+  it("cover every card with a web top-up, or say why not", () => {
+    const missing = CARDS.filter((c) => c.topUp.how === "web" && !SITES[c.id]?.topUp && !REFUSED.has(c.id)).map((c) => c.id);
+    // One pass sold on the site of each of some ten companies: there is no single page to open.
+    expect(missing).toEqual(["abonos-autobuses-estatales"]);
+  });
+});
+
+it("takes only whole commands from the socket", () => {
+  expect(parse("press 4 0123456789abcdef yes")).toEqual({ do: "press", number: 4, stamp: "0123456789abcdef", yes: true });
+  expect(parse("fill 5 last 20 euros")).toEqual({ do: "fill", number: 5, stamp: "last", value: "20 euros", yes: false });
+  for (const bad of ["", "go", "go https://example.org", "press 0 last", "press 4", "press 4 last maybe", "fill 5 last", "fill 5 last a\u0007b", "eval 1"]) expect(parse(bad), bad).toBeUndefined();
+});

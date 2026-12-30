@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { until, World } from "./world.js";
+
+// Each test starts a Chrome of its own.
+describe("what is not the operator's account page, in a real Chrome", { timeout: 90_000 }, () => {
+  let w: World;
+  afterEach(() => w.close());
+  const posts = (path: string) => w.hits.filter((h) => h.startsWith(`POST ${path}`)).length;
+
+  it("reads a public form, without the sign-in form beside it", async () => {
+    w = await World.create();
+    const page = await w.tool("open_card", { card: "x-number", to: "see" });
+    expect(page).toContain("Consulta tu saldo");
+    expect(page).not.toMatch(/s3cret|ana@example|1234567890/);
+    expect(await w.press(page, "Entrar", true)).toContain("that one is the rider's");
+  });
+
+  it("does not read or press a page that asks for a bank card, also on the operator's own site", async () => {
+    w = await World.create();
+    const page = await w.tool("open_card", { card: "x-bank-card", to: "top-up" });
+    expect(page).toContain("asks for a bank card");
+    expect(page).not.toMatch(/Total|4111|\[\d/);
+    expect(await w.tool("press_button", { page: "0".repeat(16), number: 1, riderSaidYes: true })).toContain("the page has changed");
+    expect(posts("/charged")).toBe(0);
+  });
+
+  it("stops at a check for people", async () => {
+    w = await World.create();
+    expect(await w.tool("open_card", { card: "x-only-see", to: "see" })).toContain("a check that only a person can pass");
+    expect(await w.tool("open_card", { card: "x-only-see", to: "top-up" })).toContain("no page for that");
+  });
+
+  it("does the same from a terminal, and keeps such a card from an AI", async () => {
+    w = await World.create();
+    expect((await w.run("page")).code).toBe(3);
+    // The invented cards are in no list of cards, so the window is opened as the command would.
+    const { openWindow } = await import("../../src/card/ask.js");
+    w.did.add("signed-in");
+    await openWindow(w.options, "x-account", "see", false);
+    await until(() => w.hits.includes("GET /cuenta"), "the account page");
+    const page = await w.run("page");
+    expect(page.text).toContain("Saldo: 4,50 €");
+    expect(await w.tool("read_page")).toContain("not for an AI");
+    expect(await w.tool("close_card")).toContain("not for an AI");
+    const number = /\[(\d+): Bloquear/.exec(page.text)![1]!;
+    expect((await w.run("press", number)).code).toBe(20);
+    expect((await w.run("press", number, "--yes")).text).toContain("Tarjeta bloqueada");
+    expect((await w.run("close")).text).toContain("Closed");
+    expect(w.session).toBe(false);
+  });
+
+  it("closes by itself when nobody uses it", async () => {
+    w = await World.create({ idleMs: 3_000 });
+    await w.tool("open_card", { card: "x-number", to: "see" });
+    await until(() => !w.session && !w.chromes().length, "the session to end");
+    expect(await w.tool("read_page")).toContain("No card is open");
+  });
+});

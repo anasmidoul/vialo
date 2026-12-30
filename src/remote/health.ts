@@ -11,7 +11,7 @@
  */
 import type { ToolContext } from "../mcp/context.js";
 import { RegionRouter } from "../mcp/router.js";
-import { PACKAGE_VERSION } from "../mcp/server.js";
+import { PACKAGE_VERSION } from "../version.js";
 import type { RefreshStatus } from "./refresh.js";
 
 /** A feed whose last service date is this many days away or fewer is a warning (one week to publish a new file). */
