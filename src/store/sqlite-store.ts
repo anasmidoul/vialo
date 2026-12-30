@@ -9,6 +9,7 @@ import { addDays, weekdayIndex } from "../core/time.js";
 import { serviceDateRange, type StoreMeta } from "./ingest.js";
 import { readPointer, resolvePointerDb } from "./layout.js";
 import { boundingBox, compileVocabulary, haversineM, isGenericToken, nameTokens, type CompiledVocabulary } from "./text.js";
+import { NO_ALIGHTING, NO_BOARDING } from "./types.js";
 import type {
   ConnectionBatch,
   FareTables,
@@ -103,7 +104,7 @@ export const HOT_QUERIES = {
     FROM trips t JOIN routes r ON r.route_idx = t.route_idx JOIN services s ON s.service_idx = t.service_idx
     WHERE t.trip_id = ?`,
   tripIdByIdx: `SELECT trip_id FROM trips WHERE trip_idx = ?`,
-  tripStopTimes: `SELECT st.stop_seq, st.arr, st.dep, st.interp, s.stop_id FROM stop_times st JOIN stops s ON s.stop_idx = st.stop_idx
+  tripStopTimes: `SELECT st.stop_seq, st.arr, st.dep, st.interp, st.limits, s.stop_id FROM stop_times st JOIN stops s ON s.stop_idx = st.stop_idx
     WHERE st.trip_idx = ? ORDER BY st.stop_seq`,
   serviceIdx: `SELECT service_idx FROM services WHERE service_id = ?`,
   calendarOf: `SELECT days, start_date, end_date FROM calendar WHERE service_idx = ?`,
@@ -112,8 +113,8 @@ export const HOT_QUERIES = {
   calendarDatesOn: `SELECT service_idx, exception_type FROM calendar_dates WHERE date = ?`,
   departures: `SELECT st.trip_idx, st.stop_seq, st.arr, st.dep, st.interp, t.trip_id, t.service_idx, t.headsign, t.last_seq, r.route_id
     FROM stop_times st JOIN trips t ON t.trip_idx = st.trip_idx JOIN routes r ON r.route_idx = t.route_idx
-    WHERE st.stop_idx = ? AND st.dep BETWEEN ? AND ?`,
-  connections: `SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq FROM connections
+    WHERE st.stop_idx = ? AND st.dep BETWEEN ? AND ? AND st.limits & ${NO_BOARDING} = 0`,
+  connections: `SELECT dep_time, arr_time, dep_stop_idx, arr_stop_idx, trip_idx, dep_seq, limits FROM connections
     WHERE service_idx = ? AND dep_time BETWEEN ? AND ?`,
   footpaths: `SELECT to_idx, seconds, published FROM footpaths WHERE from_idx = ?`,
 } as const;
@@ -336,13 +337,14 @@ export class SqliteStore implements StaticStore {
   tripStopTimes(tripId: string): StopTimeRow[] {
     const idx = this.tripIndexOf(tripId);
     if (idx === undefined) return [];
-    return (this.stmts.tripStopTimes.all(idx) as Array<{ stop_seq: number; arr: number; dep: number; interp: number; stop_id: string }>).map((r) => ({
+    return (this.stmts.tripStopTimes.all(idx) as Array<{ stop_seq: number; arr: number; dep: number; interp: number; limits: number; stop_id: string }>).map((r) => ({
       tripId,
       stopId: r.stop_id,
       stopSequence: r.stop_seq,
       arrivalSeconds: r.arr,
       departureSeconds: r.dep,
       interpolated: r.interp === 1,
+      ...(r.limits & NO_ALIGHTING ? { noAlighting: true as const } : {}),
     }));
   }
 
@@ -543,7 +545,7 @@ export class SqliteStore implements StaticStore {
 
     const n = cols.length;
     this.connectionsHint = Math.max(this.connectionsHint, n);
-    const { dep, arr, ds, as, tr, sq } = cols;
+    const { dep, arr, ds, as, tr, sq, lim } = cols;
     // Stable counting sort by departure time (bounded window); ties keep (trip, seq) order.
     const order = new Int32Array(n);
     const span = toSeconds - fromSeconds + 1;
@@ -564,6 +566,7 @@ export class SqliteStore implements StaticStore {
       arrTime: new Int32Array(n),
       trip: new Int32Array(n),
       depSeq: new Int32Array(n),
+      limits: new Uint8Array(n),
       serviceDateOfTrip,
     };
     for (let k = 0; k < n; k++) {
@@ -574,6 +577,7 @@ export class SqliteStore implements StaticStore {
       batch.arrTime[k] = arr[i]!;
       batch.trip[k] = tr[i]!;
       batch.depSeq[k] = sq[i]!;
+      batch.limits[k] = lim[i]!;
     }
     return batch;
   }
@@ -706,6 +710,7 @@ class ConnectionColumns {
   as: Int32Array;
   tr: Int32Array;
   sq: Int32Array;
+  lim: Uint8Array;
   constructor(capacity: number) {
     const c = Math.max(16, capacity);
     this.dep = new Int32Array(c);
@@ -714,12 +719,13 @@ class ConnectionColumns {
     this.as = new Int32Array(c);
     this.tr = new Int32Array(c);
     this.sq = new Int32Array(c);
+    this.lim = new Uint8Array(c);
   }
-  /** Append raw connection rows [dep, arr, depStop, arrStop, trip, seq], times shifted by -shift. */
+  /** Append raw connection rows [dep, arr, depStop, arrStop, trip, seq, limits], times shifted by -shift. */
   append(rows: number[][], shift: number): void {
     const n = rows.length;
     if (this.length + n > this.dep.length) this.grow(this.length + n);
-    const { dep, arr, ds, as, tr, sq } = this;
+    const { dep, arr, ds, as, tr, sq, lim } = this;
     let i = this.length;
     for (let k = 0; k < n; k++, i++) {
       const r = rows[k]!;
@@ -729,6 +735,7 @@ class ConnectionColumns {
       as[i] = r[3]!;
       tr[i] = r[4]!;
       sq[i] = r[5]!;
+      lim[i] = r[6]!;
     }
     this.length = i;
   }
@@ -746,6 +753,9 @@ class ConnectionColumns {
     this.as = g(this.as);
     this.tr = g(this.tr);
     this.sq = g(this.sq);
+    const lim = new Uint8Array(c);
+    lim.set(this.lim.subarray(0, len));
+    this.lim = lim;
   }
 }
 

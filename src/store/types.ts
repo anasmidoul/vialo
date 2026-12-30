@@ -44,6 +44,10 @@ export interface TripRow {
   feedId: string;
 }
 
+/** Bits of stop_times.limits and ConnectionBatch.limits (GTFS pickup_type 1 / drop_off_type 1). */
+export const NO_BOARDING = 1;
+export const NO_ALIGHTING = 2;
+
 export interface StopTimeRow {
   tripId: string;
   stopId: string;
@@ -52,6 +56,8 @@ export interface StopTimeRow {
   departureSeconds: number;
   /** True if the times are estimates interpolated at ingest (the feed published no time for this stop). */
   interpolated: boolean;
+  /** Set when nobody can alight here (GTFS drop_off_type 1). */
+  noAlighting?: true;
 }
 
 import type { LineWithoutTrips, WeekdayLapse } from "./gaps.js";
@@ -108,6 +114,8 @@ export interface ConnectionBatch {
   trip: Int32Array;
   /** stop_sequence of the departure stop within the trip. */
   depSeq: Int32Array;
+  /** NO_BOARDING at the departure stop, NO_ALIGHTING at the arrival stop (riding through is always allowed). */
+  limits: Uint8Array;
   /** Service date each connection's trip runs on (YYYYMMDD), per trip index. */
   serviceDateOfTrip: Map<number, string>;
 }
@@ -213,7 +221,8 @@ export interface StaticStore {
   /**
    * Scheduled departures at any of `stopIds` for the given local date, between fromSeconds and
    * toSeconds (seconds since local midnight of `date`), including previous-service-day trips that
-   * run past midnight. Sorted by departure time, at most `limit`.
+   * run past midnight. Calls where nobody can board are not departures and are left out. Sorted by
+   * departure time, at most `limit`.
    */
   departuresAtStops(
     stopIds: string[],

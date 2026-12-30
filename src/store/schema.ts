@@ -5,7 +5,7 @@
  * Bump SCHEMA_VERSION whenever the layout or derivation changes: it is part of storeVersion, so a
  * code change produces a new store directory instead of silently reusing an old build.
  */
-export const SCHEMA_VERSION = "ws-a.9";
+export const SCHEMA_VERSION = "ws-a.10";
 
 /** Tables created before loading. Secondary indexes are created after bulk load (see POST_LOAD_DDL). */
 export const BASE_DDL = `
@@ -58,6 +58,9 @@ CREATE TABLE stop_times (
   interp INTEGER NOT NULL DEFAULT 0,
   -- GTFS timepoint as published (0 approximate, 1 exact), NULL if absent.
   timepoint INTEGER,
+  -- 1 = nobody can board here (GTFS pickup_type 1), 2 = nobody can alight here (drop_off_type 1), 3 = both; any other
+  -- published value (on request, ask the driver) is a normal call: 0.
+  limits INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (trip_idx, stop_seq)
 ) WITHOUT ROWID;
 
@@ -85,6 +88,8 @@ CREATE VIRTUAL TABLE stops_fts USING fts5(name_norm, content='', tokenize='unico
 CREATE TABLE connections (
   service_idx INTEGER NOT NULL, dep_time INTEGER NOT NULL, arr_time INTEGER NOT NULL,
   dep_stop_idx INTEGER NOT NULL, arr_stop_idx INTEGER NOT NULL, trip_idx INTEGER NOT NULL, dep_seq INTEGER NOT NULL,
+  -- as stop_times.limits: 1 taken from the departure stop, 2 from the arrival stop
+  limits INTEGER NOT NULL,
   PRIMARY KEY (service_idx, dep_time, trip_idx, dep_seq)
 ) WITHOUT ROWID;
 
@@ -142,7 +147,7 @@ CREATE TABLE timeframes (timeframe_group_id TEXT NOT NULL, start_time INTEGER, e
 
 /** Indexes built after bulk load (sort-based build is much faster than incremental maintenance). */
 export const POST_LOAD_DDL = `
-CREATE INDEX stop_times_stop_dep ON stop_times (stop_idx, dep, arr, interp);
+CREATE INDEX stop_times_stop_dep ON stop_times (stop_idx, dep, arr, interp, limits);
 CREATE INDEX calendar_dates_date ON calendar_dates (date, exception_type);
 CREATE INDEX calendar_start ON calendar (start_date);
 CREATE INDEX stops_code ON stops (stop_code);

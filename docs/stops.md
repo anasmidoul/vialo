@@ -46,6 +46,9 @@ Results are plain JSON with a natural-language `summary`. No MCP code here.
 - Interpolated store times: `scheduledLabel = "scheduled (estimated between timetable points)"`.
 - Stop-code operators (TMB iBus): predictions go to `liveArrivals`, kept only if the code resolves to this stop **and** the line serves it.
 - A 30-min look-back keeps delayed trains scheduled before `now`. Rows ending at this stop (arrivals only) are left out.
+- Calls where the timetable says nobody can board (GTFS `pickup_type` 1, e.g. an express that only sets down in the city) are left
+  out of boards and `nearby`, and journeys never board there nor get off where `drop_off_type` is 1; riding through is fine.
+  A trip whose values would let nobody ride at all is a feed error and stays a normal trip.
 - Repeated trips (tested): a trip the timetable publishes again under another trip id, with the same stops and times for the whole
   trip, is one row (626 such copies in the ATM feed, 474 of them on Figueres L2). A live feed names one copy only, so the most live
   copy is kept, whichever it is; when that copy has already left (live time past), no copy is listed. Trips that share only the

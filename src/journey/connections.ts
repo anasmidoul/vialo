@@ -23,7 +23,7 @@
  * with live state are re-sorted (k log k) and merged back in one linear pass.
  */
 import type { RealtimeOverlay, TripRealtimeState } from "../core/overlay.js";
-import type { ConnectionBatch, StaticStore, StopTimeRow } from "../store/types.js";
+import { NO_ALIGHTING, NO_BOARDING, type ConnectionBatch, type StaticStore, type StopTimeRow } from "../store/types.js";
 
 /** Bit flags on RoutingConnections.rtFlags. */
 export const RT_DEP_PREDICTED = 1;
@@ -39,6 +39,8 @@ export interface RoutingConnections {
   arrTime: Int32Array;
   trip: Int32Array;
   depSeq: Int32Array;
+  /** As ConnectionBatch.limits. */
+  limits: Uint8Array;
   /** stop_sequence of the arrival stop; -1 = not computed (resolve via tripStopTimes). */
   arrSeq: Int32Array;
   schedDep: Int32Array;
@@ -170,6 +172,7 @@ interface Tmp {
   arrTime: number;
   trip: number;
   depSeq: number;
+  limits: number;
   arrSeq: number;
   schedDep: number;
   schedArr: number;
@@ -223,6 +226,7 @@ export function buildConnections(
         arrTime,
         trip: batch.trip.subarray(start, batch.length),
         depSeq: batch.depSeq.subarray(start, batch.length),
+        limits: batch.limits.subarray(start, batch.length),
         arrSeq: new Int32Array(n).fill(-1),
         schedDep: depTime,
         schedArr: arrTime,
@@ -283,6 +287,7 @@ export function buildConnections(
         arrTime: Math.max(depTime, schedArr + (ad ?? 0)),
         trip: t,
         depSeq,
+        limits: batch.limits[i] as number,
         arrSeq,
         schedDep,
         schedArr,
@@ -291,7 +296,7 @@ export function buildConnections(
       if (pending) {
         if (pending.arrSeq === c.depSeq) {
           // Ride through the skipped stop: board side of `pending`, alight side of `c`.
-          c = { ...c, depStop: pending.depStop, depTime: pending.depTime, depSeq: pending.depSeq, schedDep: pending.schedDep, rtFlags: (pending.rtFlags & RT_DEP_PREDICTED) | (c.rtFlags & RT_ARR_PREDICTED) };
+          c = { ...c, depStop: pending.depStop, depTime: pending.depTime, depSeq: pending.depSeq, limits: (pending.limits & NO_BOARDING) | (c.limits & NO_ALIGHTING), schedDep: pending.schedDep, rtFlags: (pending.rtFlags & RT_DEP_PREDICTED) | (c.rtFlags & RT_ARR_PREDICTED) };
           c.arrTime = Math.max(c.arrTime, c.depTime);
         }
         pending = null;
@@ -319,6 +324,7 @@ export function buildConnections(
     arrTime: new Int32Array(n),
     trip: new Int32Array(n),
     depSeq: new Int32Array(n),
+    limits: new Uint8Array(n),
     arrSeq: new Int32Array(n),
     schedDep: new Int32Array(n),
     schedArr: new Int32Array(n),
@@ -338,6 +344,7 @@ export function buildConnections(
       out.arrTime[k] = batch.arrTime[i] as number;
       out.trip[k] = batch.trip[i] as number;
       out.depSeq[k] = batch.depSeq[i] as number;
+      out.limits[k] = batch.limits[i] as number;
       out.arrSeq[k] = -1;
       out.schedDep[k] = batch.depTime[i] as number;
       out.schedArr[k] = batch.arrTime[i] as number;
@@ -350,6 +357,7 @@ export function buildConnections(
       out.arrTime[k] = ac.arrTime;
       out.trip[k] = ac.trip;
       out.depSeq[k] = ac.depSeq;
+      out.limits[k] = ac.limits;
       out.arrSeq[k] = ac.arrSeq;
       out.schedDep[k] = ac.schedDep;
       out.schedArr[k] = ac.schedArr;
@@ -387,7 +395,7 @@ export function windowMemo(store: StaticStore): {
     const hi = lowerBound(b.depTime, b.length, to + 1);
     if (lo === 0 && hi === b.length) return b;
     const cut = (a: Int32Array) => a.subarray(lo, hi);
-    return { ...b, length: hi - lo, depStop: cut(b.depStop), arrStop: cut(b.arrStop), depTime: cut(b.depTime), arrTime: cut(b.arrTime), trip: cut(b.trip), depSeq: cut(b.depSeq) };
+    return { ...b, length: hi - lo, depStop: cut(b.depStop), arrStop: cut(b.arrStop), depTime: cut(b.depTime), arrTime: cut(b.arrTime), trip: cut(b.trip), depSeq: cut(b.depSeq), limits: b.limits.subarray(lo, hi) };
   };
   return { fetch, prefetch: (date, from, to) => void load(date, from, to), fetches: () => count };
 }

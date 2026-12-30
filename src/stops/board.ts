@@ -386,10 +386,10 @@ export async function boardCore(
   const end = now + windowMinutes * 60;
   const takesLine = filter.line?.trim() ? lineFilterOf(store, filter.line) : null;
   const wantPlace = filter.towards?.trim() ? fold(filter.towards) : null;
-  /** The first later stop of the trip that is `towards` (its id, its station's id, or a name containing it). */
+  /** The first later stop of the trip where riders can alight that is `towards` (its id, its station's id, or a name containing it). */
   const viaOf = (d: ScheduledDeparture): BoardRow["via"] | null => {
     for (const st of store.tripStopTimes(d.tripId)) {
-      if (st.stopSequence <= d.stopSequence) continue;
+      if (st.stopSequence <= d.stopSequence || st.noAlighting) continue;
       const s = store.getStop(st.stopId);
       if (!s) continue;
       if (st.stopId === filter.towards || s.parentStation === filter.towards || fold(s.name).includes(wantPlace!)) {
