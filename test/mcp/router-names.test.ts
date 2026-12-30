@@ -39,7 +39,7 @@ async function connect(ctx: ToolContext): Promise<Client> {
 const call = async (c: Client, name: string, args: Record<string, unknown> = {}) => {
   const r = await c.callTool({ name, arguments: args });
   // An unresolved place names the regions served (its own test in router-names.test.ts), which differ between these servers.
-  const own = (t: string) => t.replace(/\nThis server covers only .*/, "");
+  const own = (t: string) => t.replace(/\nStops and timetables here cover only .*/, "");
   const s = r.structuredContent as Structured;
   return { isError: !!r.isError, s: typeof s?.summary === "string" ? { ...s, summary: own(s.summary) } : s, text: own((r.content as Array<{ text: string }>)[0]!.text) };
 };
@@ -139,7 +139,7 @@ describe("cross-region names and coverage messages", () => {
     expect(await summary(madOnly, "resolve_stop", { query: "Nowhere Xyz" })).toContain(line("Comunidad de Madrid"));
     for (const [from_query, to_query] of [["Nowhere Xyz", "Nowhere Abc"], ["Santa", "Tarragona"]]) expect(await summary(catMad, "plan_journey", { from_query, to_query })).toContain(both);
     expect(await summary(catMad, "resolve_stop", { query: "Gelida, Barcelona" })).toMatch(/^Resolved to [^\n]*$/);
-    expect(await summary(catMad, "stop_board", { stop_id: "NOPE_1" })).not.toContain("covers only");
+    expect(await summary(catMad, "stop_board", { stop_id: "NOPE_1" })).not.toContain("cover only");
   });
 
   it("operator_id lists every served region's operators; an id none has is refused", async () => {

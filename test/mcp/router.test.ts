@@ -31,7 +31,7 @@ async function connect(ctx: ToolContext): Promise<Client> {
 const call = async (c: Client, name: string, args: Record<string, unknown> = {}) => {
   const r = await c.callTool({ name, arguments: args });
   // An unresolved place names the regions served (its own test in router-names.test.ts), which differ between these servers.
-  const own = (t: string) => t.replace(/\nThis server covers only .*/, "");
+  const own = (t: string) => t.replace(/\nStops and timetables here cover only .*/, "");
   const s = r.structuredContent as Structured;
   return { isError: !!r.isError, s: typeof s?.summary === "string" ? { ...s, summary: own(s.summary) } : s, text: own((r.content as Array<{ text: string }>)[0]!.text) };
 };
