@@ -29,9 +29,9 @@ export const keepsCard = (value: string) => KEEPS.test(plainWords(value));
 /** A bank card saved in the account, as "Visa **** 1234" or "terminada en 1234". With one, any button of the page can be the one that pays. */
 export const showsSavedCard = (lines: string[]) => lines.map((l) => l.replace(/\b(dni|nif|nie|m[oóò]bil|m[oó]vil|tel[eéè]fono?)(?![\p{L}])[^\p{L}]*/giu, " ")).some((l) =>
   /(?:[*•·●]{2,}|(?:\b|\d)x{4,}|\.{4,})[ -]?\d{4}\b/i.test(l) ||
-  // Logos of accepted cards stand beside "© 2026" and "hasta 1000 €".
-  /\b(visa|mastercard|maestro|american express|amex)\b(?:(?!©|copyright).){0,30}\b\d{4}\b(?!\s*(?:€|eur))/i.test(l) ||
-  /\b(?:(?:termina|acaba)(?:d[ao])?|finalitzada|ending|ends) (?:en|amb|in)\W{1,3}\d{4}\b/i.test(l));
+  // Logos of accepted cards stand beside "© 2026" and amounts.
+  /\b(visa|mastercard|maestro|american express|amex)\b(?:(?!©|copyright).){0,30}\b\d{4}\b(?!\s*\p{Sc})/iu.test(l) ||
+  /\b(?:(?:termina|acaba)(?:d[ao])?|finalitzada|ending|ends) \p{L}{2,3}\W{1,3}\d{4}\b/iu.test(l));
 /** Cookies: refusing them changes nothing for the rider. */
 const NO_COOKIES = /^(rechazar|rebutjar|denegar|rexeitar|reject)( all| todo| todas| tot| totes)?( las| les| the)?( cookies)?( opcionales| no necesarias)?$/;
 const CHANGES = /\b(anul|cancel|elimin|borrar|esborra|suprimi|confirm|reserv|solicit|sol licit|pedir|enviar|guardar|desar|gorde|grabar|registrar|acept|accept|onartu|modific|cambi|canvi|aldatu|renov|marcar|tramit|finaliz|(des)?bloquear|(des)?bloquejar|(des)?activar|validar|asignar|(des)?vincular|asociar|anadir|afegir|engadir|gehitu|si$|bai$|ok$)/;
