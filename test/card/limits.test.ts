@@ -32,7 +32,7 @@ describe("what is not the operator's account page, in a real Chrome", { timeout:
     const page = await w.tool("open_card", { card: "mi tjove tarjeta", to: "see" });
     expect(page).toContain("Consulta tu saldo");
     expect(page).toMatch(/also fit [^\n]*\[manresa-bus\]/);
-    expect(page).toMatch(/"Disponible" beside a title only says/);
+    expect(page).toMatch(/"Disponible" and an active title only mean/);
   });
 
   it("does not read or press a page that asks for a bank card, also on the operator's own site", async () => {

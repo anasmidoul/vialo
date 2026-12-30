@@ -330,8 +330,9 @@ export class Portal {
 
   #risk(control: Control, lines: string[]) {
     if (this.#chrome.dialog) return control.number !== 1 ? "free" : isRiders(lines.join(" ")) || showsSavedCard(lines) ? "never" : "yes";
-    const level = risk(control);
-    return level === "yes" && control.kind !== "choice" && showsSavedCard(lines) ? "never" : level;
+    const saved = showsSavedCard(lines);
+    const level = risk(control, this.#goal === "see" && !saved);
+    return level === "yes" && control.kind !== "choice" && saved ? "never" : level;
   }
 
   /** "settled": the page, if it has only just stood still. */

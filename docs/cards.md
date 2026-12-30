@@ -30,8 +30,10 @@ It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it ad
    page, since it may be the account after all. Once they are in, the window is hidden (on Linux it stays) and comes back
    when the rider is needed. `read_page` waits in the same way while they pay or type the card number.
 3. `read_page` gives the text of the page, with a number on each button and field. `look_behind`, `press_button` and `write_in_page` take the
-   number and the page it was seen on: if the page has changed since, nothing is pressed. `look_behind` only opens what shows something:
-   links, tabs, menus such as "Accions", and the parts of the account ("Historial de recàrregues"). The AI uses it without asking until it has the
+   number and the page it was seen on: if the page has changed since, nothing is pressed. `look_behind` opens what shows something.
+   While the rider only asks about the card, that is every button except those whose words or address speak of changing, buying, ordering or
+   deleting: each site has its own names for its details ("Accions", "+ Info"), and a list of them is never complete. On the way to a
+   payment, a button with an unknown name needs a yes. The AI uses it without asking until it has the
    answer. Where each site keeps the end date, what is left and the trips, and what is easily misread there, is in
    [`card-guides.ts`](../src/regions/card-guides.ts), and goes to the AI with the first page.
 4. The AI calls `close_card` by itself once it has the answer. It presses the site's own sign-out button when it finds one, closes Chrome and deletes the profile. Chrome closes too
@@ -43,7 +45,7 @@ It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it ad
   bank's, is not read or pressed: the window comes to the front, and the rider goes on there.
 - It does not read a page with a field for a password (on sites that need an account) or for a bank card, also on the operator's own site.
 - It never presses what pays, signs in or out, saves a bank card, turns on automatic top-ups, moves money, changes personal data or
-  closes the account. A button that it does not know needs the rider's yes, and so does everything that can change or order something.
+  closes the account. What can change or order something needs the rider's yes, and so does a button that it does not know, except while the rider only asks about the card.
 - It does not write numbers of seven digits or more: card, ID, phone and bank numbers are typed by the rider.
 - After a yes, an AI cannot press the same button twice on the same page. If something fails after a press, the answer says that the
   button was pressed and that nobody knows what became of it.
@@ -51,10 +53,11 @@ It works like [Sanite](https://github.com/anasmidoul/sanite), whose engine it ad
 - A card opened in the terminal is closed to AI programs, unless it was opened with `--ai`.
 
 **Its limits.** The rules for buttons go by their words, in Spanish, Catalan, Galician, Basque and English: a site could give a
-paying button a name that nobody foresaw. It then still needs a yes, and most sites pay on the bank's page, which Vialo does not
+paying button a name that nobody foresaw. On the way to a top-up it then still needs a yes. While the rider only asks about the card it does not: a button that
+changes something under a name that says nothing of it would be pressed. Most sites pay on the bank's page, which Vialo does not
 touch. With a bank card saved in the operator's account, a press alone can pay: where a page shows one ("Visa **** 1234", or any
 other number shortened like that, except beside "DNI" or "móvil"), every button that would need a yes is left to the rider. A site could show it in another way, so look at the window before a last step.
-You can allow `open_card`, `read_page`, `look_behind`, `show_window` and `close_card` for always: they change nothing. An AI passes on the rider's yes itself: approve `press_button` and `write_in_page` one by one in your AI program, and never "always".
+You can allow `open_card`, `read_page`, `look_behind`, `show_window` and `close_card` for always: they are for looking. An AI passes on the rider's yes itself: approve `press_button` and `write_in_page` one by one in your AI program, and never "always".
 
 **Sites left out.** The operators' legal notices were read on 30 December 2026. None names programs or robots, but Metro de
 Sevilla's and Renfe's allow no other means than their own, and Buscyl, PassVigo, Sant Cugat (Moventis), ten+ móvil and Renfe's shop

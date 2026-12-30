@@ -47,14 +47,22 @@ const LISTS = (() => {
   const glue = "gestion|gestio|gestionar|comprobar|online|datos personales|dades personals|zona|el|la|els|les|los|las|os|as|mis?|meus?|meves|nire|tus?|teus?|teves|sus?|seus?|seves|ultim[oa]s|ultimes|ultims|azken|consulta|consultar|ver|veure|ikusi|resumen|resum|extractos?|extracte|general|expirats|expirados|fisicos|fisics|realizados|listado|llistat|area|de|del|dels|d|en|e|y|i|eta|transporte?";
   return new RegExp(`^(?=.*\\b(${part})\\b)((${part}|${glue})( |$))+$`);
 })();
+/** Beside CHANGES, what a button with an unknown name may still order while the rider only asks about the card. */
+const ORDERS = /\b(compr[aeo]\w*|contrat\w*|recarreg\w*|recarg\w*|carreg\w*|carga\w*|canje\w*|bescanvi\w*|regal\w*|alta|duplica\w*|perd\w*|rob\w*|denunci\w*|extravi\w*|paus\w*|congel\w*|emitir|emetre|demana\w*|generar?|traslad\w*|actuali[tz]\w*|nuev[oa]|nova|nou|crear?|compart\w*|unir\w*|enlla\w*|enlaz\w*|introdu\w*|add|new|buy|order|renew|block|delete|remove|send|submit|update|euros?|eur)\b/;
+/** Whatever its address says: "+ Info" orders nothing. */
+const INFO = /^((mas|mes|mais|more) )?info(rmacion|rmacio|rmation)?$/;
+/** A drawing without words that is known to only show something. */
+const SHOWING_SIGN = /^no words sign (?=.*(info|detal|\bver\b|view|eye|search|busc|menu|next|prev|chevron|arrow|expand))/;
 /** On a link these say nothing about where it leads. */
 const VAGUE = /^(si|bai|ok|continuar|continua|jarraitu|seguir|siguiente|finalizar|entendido|dacord|no words.*)$/;
 
 /**
  * "never": Vialo does not press it, the rider can. "yes": it can change or order something, so the rider says yes to it first.
- * "free": it only shows something, or fills in a form that is not sent yet. What nobody knows needs a yes.
+ * "free": it only shows something, or fills in a form that is not sent yet.
+ * What nobody knows needs a yes, but not while the rider only asks about the card ("looking"): every site has names of its own for what
+ * opens the details ("Accions", "+ Info"), and a list of them is never complete. What pays, changes or orders is still known by its words.
  */
-export function risk(control: Control): "free" | "yes" | "never" {
+export function risk(control: Control, looking = false): "free" | "yes" | "never" {
   const name = plainWords(control.name);
   if (control.kind === "file" || control.outside || control.barred) return "never";
   // A field or a choice is not sent yet, and "how to pay" is one of them.
@@ -64,12 +72,14 @@ export function risk(control: Control): "free" | "yes" | "never" {
   if (control.kind === "field") return "free";
   if (control.kind === "choice") return name.startsWith("no words") || keepsCard(name) ? "never" : riskyChoice(control.name) ? "yes" : "free";
   if (NO_COOKIES.test(name)) return "free";
+  if (looking && INFO.test(name) && !control.hint) return "free";
   const changes = CHANGES.test(name) || control.acts;
   if (LISTS.test(name) && !changes) return "free";
   if (control.toggle || MENU.test(name) || SHOWS.test(name)) return changes && !SHOWS.test(name) ? "yes" : control.acts ? "yes" : "free";
   if (changes) return "yes";
   if (control.kind === "link") return VAGUE.test(name) || DECLARES.test(name) ? "yes" : "free";
-  return "yes";
+  if (!looking || ORDERS.test(name) || DECLARES.test(name) || /\p{Sc}/u.test(control.name)) return "yes";
+  return !VAGUE.test(name) || SHOWING_SIGN.test(name) ? "free" : "yes";
 }
 
 /** Choosing this entry of a list says or orders something at once, or keeps a bank card. */

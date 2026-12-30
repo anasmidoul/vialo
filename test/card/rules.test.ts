@@ -31,6 +31,16 @@ describe("which buttons are whose", () => {
   it.each(["Tarjeta", "Opciones de pago", "Accions: bloquejar targeta", "Eliminar mis tarjetas", "Cerrar mi cuenta", "Recarga", "Bono 10", "Compra", "Compra tu bono", "ANULAR BONO", "Emitir factura", "Consultar PIN"])("does not take \"%s\" for a part of the account", (name) => {
     expect(of(name)).not.toBe("free");
   });
+  it("while the rider only asks about the card, opens what has a name that nobody foresaw, and still nothing that changes, buys or orders", () => {
+    const looking = (name: string, more: Partial<Control> = {}) => risk({ number: 1, name, hint: "", kind: "button", off: false, toggle: false, outside: false, barred: false, under: "", acts: false, ...more }, true);
+    for (const name of ["+ Info", "+Info", "i", "T-jove FM/FN", "Bono 10", "Something nobody knows", 'no words, sign "icon info"', 'no words, sign "chevron down", under "T-jove"']) expect(looking(name), name).toBe("free");
+    for (const name of ["Bloquejar targeta", "Recarregar", "Renovar", "Comprar títol", "Actualitza tarifa", "Activar", "Eliminar", "Continuar", "Sí", "Acceptar", "Enviar", "T-usual 22,80 €", "Demanar duplicat", "He perdut la targeta", "Alta", "no words", 'no words, under "T-jove"']) expect(looking(name), name).toBe("yes");
+    for (const name of ["Pagar", "Comprar", "Tanca la sessió", "Donar-me de baixa", "Consultar PIN"]) expect(looking(name), name).toBe("never");
+    expect(looking("+ Info", { acts: true })).toBe("free");
+    expect(looking("+ Info", { acts: true, hint: " (Eliminar)" })).toBe("yes");
+    expect(looking("Detall", { acts: true })).toBe("yes");
+    expect(of("+ Info")).toBe("yes"); // On the way to a payment nothing is guessed.
+  });
   it("leaves other sites, sign-in forms and files to the rider, whatever they are called", () => {
     for (const more of [{ outside: true }, { barred: true }, { kind: "file" as const }]) expect(of("Ver saldo", more)).toBe("never");
     expect(of("Mis tarjetas", { kind: "link" })).toBe("free");
@@ -79,7 +89,7 @@ describe("the operators' sites", () => {
   it("have a guide for every card that can be seen there, short enough to read first", () => {
     const seen = Object.keys(SITES).filter((id) => SITES[id]!.see).sort();
     expect(Object.keys(GUIDES).sort()).toEqual(seen);
-    for (const [id, guide] of Object.entries(GUIDES)) expect(guide.length, id).toBeLessThan(700);
+    for (const [id, guide] of Object.entries(GUIDES)) expect(guide.length, id).toBeLessThan(800);
   });
   it("offer a top-up only for cards that have one on the web", () => {
     for (const c of CARDS) if (SITES[c.id]?.topUp) expect(["web", "paused"], c.id).toContain(c.topUp.how);

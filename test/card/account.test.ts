@@ -27,14 +27,17 @@ describe("a card in a real Chrome, on an invented operator's site", { timeout: 9
     w = await World.create();
     w.did.add("signed-in");
     const first = await w.tool("open_card", { card: "x-menu", to: "see" });
-    expect(first).toContain("T-jove FM/FN Especial: Disponible");
+    expect(first).toContain("T-jove: Disponible");
     const start = Date.now();
     const menu = await w.tool("look_behind", find(first, "Accions"));
     expect(menu).toMatch(/Needs a yes[^\n]*Bloquejar targeta/);
     expect(await w.tool("look_behind", find(menu, "Bloquejar"))).toContain("Nothing was pressed");
-    expect(await w.tool("look_behind", find(menu, "Detall de la targeta"))).toContain("Vàlid fins: 25/12/2026");
-    // Two that open and one that is refused. It was some five waits of quietMs for each one, and they add up to the rider's wait.
-    expect(Date.now() - start).toBeLessThan(w.options.quietMs * 10);
+    const detail = await w.tool("look_behind", find(menu, "Detall de la targeta"));
+    expect(detail).not.toContain("09/11/2026");
+    expect(await w.tool("look_behind", find(detail, "Recarregar"))).toContain("Nothing was pressed");
+    expect(await w.tool("look_behind", find(detail, "+ Info"))).toContain("Vàlid fins: 09/11/2026");
+    // Three that open and two that are refused. It was some five waits of quietMs for each one, and they add up to the rider's wait.
+    expect(Date.now() - start).toBeLessThan(w.options.quietMs * 14);
     expect(posts("/bloqueada")).toBe(0);
     // This page has no button to sign out: that of the first page is pressed.
     expect(await w.tool("close_card")).not.toContain("not certain");
