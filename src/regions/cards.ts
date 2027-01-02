@@ -1144,7 +1144,7 @@ export const CARDS: TransportCard[] = [
       signIn: true,
       at: "https://recargas.salamancadetransportes.com/login (Iniciar Sesión, or Crear cuenta)",
       offers: "5, 10 or 20 euros of money (monedero), or 1, 3, 6 or 12 months of the general or youth pass",
-      have: "the card activated once for online top-up, in person and free, at an office of the company (Gran Vía 4, or the bus station); an account on the site; the internal number of the card, which is on the receipt of an earlier top-up and is not the number printed on the card; and a bank card",
+      have: "the card activated once for online top-up, in person and free, at an office of the company (Gran Vía 4, or the bus station); an account on the site (Crear cuenta: an email address and the code sent to it); the internal number of the card, which is on the receipt of an earlier top-up and is not the number printed on the card; and a bank card",
       after: "Keep the confirmation email: it is the receipt. Wait 24 hours, then hold the card to the reader on any city bus: that puts the top-up on the card. Do it within two months of paying, or the money is lost.",
       elsewhere: "Only for cards not activated for online top-up: the offices, or cash on the bus (money, not passes).",
     },
@@ -1156,7 +1156,7 @@ export const CARDS: TransportCard[] = [
       "Activating the card is one-way: from then on it can only be topped up online, no longer on the bus.",
       "Choose the kind of top-up the card is set up for: money, general pass or youth pass.",
     ],
-    unconfirmed: "The steps come from a council notice of July 2025, and what the account shows from search results of its sign-in page. The operator's page neither repeats nor changes them. The sign-in page advertises instant top-ups and a real-time balance, so the office visit, the 24 hours or the tap on a bus may no longer be needed: the steps here are the safe way. How a card is added to the account is not published.",
+    unconfirmed: "The steps come from a council notice of July 2025, and what the account shows from search results of its sign-in page. The sign-in and sign-up pages opened on 2 January 2027 and neither repeat nor change them. The sign-in page advertises instant top-ups and a real-time balance, so the office visit, the 24 hours or the tap on a bus may no longer be needed: the steps here are the safe way. How a card is added to the account is not published.",
     checked: "2027-01-02",
   },
   {

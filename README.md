@@ -113,7 +113,7 @@ These can be topped up without an account, with the number of the card: Sevilla 
 
 **This is new: nobody has paid for a real top-up with it yet.** Check the card and the amount before you pay. What was checked, last on 2 January 2027:
 
-- **Real pages:** 48 of the 52 top-up pages opened in Vialo as far as the card number or the sign-in. The other four (Salamanca, Cáceres, Costa del Sol and Avanza's Madrid–Segovia pass) turn automated readers away, so they are not checked.
+- **Real pages:** 49 of the 52 top-up pages opened in Vialo as far as the card number or the sign-in. The other three (Cáceres, Costa del Sol and Avanza's Madrid–Segovia pass) turn automated readers away, so they are not checked.
 - **Whole top-ups:** tried with Claude for cards of every community where Vialo can top up, but on an invented operator and an invented bank.
 - **Behind the sign-in:** one rider has signed in with a real card (T-mobilitat) and got the end date of the pass. For every other account, only invented pages with the words of that site were tried.
 

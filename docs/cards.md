@@ -61,8 +61,9 @@ You can allow `open_card`, `read_page`, `look_behind`, `show_window` and `close_
 
 **Sites left out.** The operators' legal notices were read on 30 December 2026. None names programs or robots, but Metro de
 Sevilla's and Renfe's allow no other means than their own, and Buscyl, PassVigo, Sant Cugat (Moventis), ten+ móvil and Renfe's shop
-tell robots to stay out. `vialo` does not open those. Four sites could not be read at all, because they turn away automated readers
-(Salamanca, Cáceres, Avanza's booking site and, on 2 January 2027, avanzabus.com): there it is not known whether the window opens. The
+tell robots to stay out. `vialo` does not open those. Three sites could not be read at all, because they turn away automated readers
+(Cáceres, Avanza's booking site and, on 2 January 2027, avanzabus.com): there it is not known whether the window opens. Salamanca's
+refuses bare requests, but its robots.txt allows its pages, and its sign-in opened in the window on 2 January 2027. The
 notices of Gijón, Sabadell and Monbus could not be read either, so what they say on programs is not known. The rider answers for the
 terms of the site they use.
 
