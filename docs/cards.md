@@ -61,8 +61,8 @@ You can allow `open_card`, `read_page`, `look_behind`, `show_window` and `close_
 
 **Sites left out.** The operators' legal notices were read on 30 December 2026. None names programs or robots, but Metro de
 Sevilla's and Renfe's allow no other means than their own, and Buscyl, PassVigo, Sant Cugat (Moventis), ten+ móvil and Renfe's shop
-tell robots to stay out. `vialo` does not open those. Three sites could not be read at all, because they turn away automated readers
-(Salamanca, Cáceres and Avanza's booking site): there it is not known whether the window opens. The
+tell robots to stay out. `vialo` does not open those. Four sites could not be read at all, because they turn away automated readers
+(Salamanca, Cáceres, Avanza's booking site and, on 2 January 2027, avanzabus.com): there it is not known whether the window opens. The
 notices of Gijón, Sabadell and Monbus could not be read either, so what they say on programs is not known. The rider answers for the
 terms of the site they use.
 
@@ -79,7 +79,8 @@ The online top-up of the Zaragoza Tarjeta Bus stays closed until Avanza says tha
 learnt on one account serves for all. "Top up" there means buying the next pass. Read them again in January 2027: most still sold the passes of 2026.
 
 **To add or correct a site**: `card-sites.ts` holds the first page to see the card and to top it up, the hosts that may be read, and
-whether that page needs an account. Never add a bank's host. The tests in `test/card/` drive a real Chrome on an invented operator
+whether that page needs an account. `form` is for a site whose page sometimes comes without its form (Avanza in Marbella, Fraga and Ávila): Vialo then loads it
+once more. Check such a page in a visible window: without one, the form never comes. Never add a bank's host. The tests in `test/card/` drive a real Chrome on an invented operator
 and an invented bank; none opens a real site.
 
 ## The tool `transport_card`

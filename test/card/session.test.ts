@@ -48,6 +48,16 @@ describe("the terminal, the clock and a Chrome or a site that is slow", { timeou
     expect(w.hits.join("\n")).not.toContain("/bloqueada");
   }, 60_000);
 
+  it("loads a page once more when its form is missing, and waits for one that is still blank", async () => {
+    w = await World.create();
+    expect(await w.tool("open_card", { card: "x-late", to: "top-up" })).toContain("write Bono");
+    expect(w.hits.filter((h) => h.startsWith("GET /a-medias"))).toHaveLength(2);
+    await w.tool("read_page");
+    expect(w.hits.filter((h) => h.startsWith("GET /a-medias"))).toHaveLength(2);
+    await w.tool("close_card");
+    expect(await w.tool("open_card", { card: "x-blank", to: "see" })).toContain("Saldo: 6,00 €");
+  }, 60_000);
+
   it("closes by itself when nobody uses it", async () => {
     w = await World.create({ idleMs: 3_000 });
     await w.tool("open_card", { card: "x-number", to: "see" });

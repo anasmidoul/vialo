@@ -83,6 +83,8 @@ export class Portal {
   #met = false;
   /** How many of the site's buttons that lead to the sign-in form are done with. */
   #entered = 0;
+  /** The form of the first page was seen, or Vialo has loaded that page once more for it. */
+  #formed = false;
   /** The rider was at an address of a sign-in, whose form can stand in a part that is not read. */
   #door = false;
   /** The buttons that each of them was shown last. */
@@ -324,7 +326,8 @@ export class Portal {
           const quiet = Math.min(Date.now() - since, Date.now() - this.#chrome.lastRequest);
           const slow = running.every((r) => Date.now() - r.since > this.#options.slowMs);
           const idle = slow && Date.now() - Math.max(begun, this.#chrome.lastRequest) > this.#options.idleMsOfNet;
-          if ((!look.loading && slow && quiet > this.#options.quietMs) || idle) {
+          // A page without a word is one whose program has not drawn it yet.
+          if ((!look.loading && look.lines.length && slow && quiet > this.#options.quietMs) || idle) {
             if (running.length) return { ...look, loading: true };
             if (look.pdf || look.captcha || scrolled === look.lines.length || !(await this.#ask<{ moved: boolean }>({ op: "scroll" }))?.moved) return look;
             scrolled = look.lines.length;
@@ -348,6 +351,29 @@ export class Portal {
   /** The same, where nothing cuts the wait short. */
   async #stand(): Promise<Seen> { return (await this.#settle())!; }
 
+  /** The first page, loaded once more if it came without its form. Never later: that could throw away what the rider typed. */
+  async #whole(): Promise<Seen> {
+    const look = await this.#stand();
+    const { form } = this.#site;
+    if (!form || this.#formed || look.outside || look.login || look.bank || look.captcha || this.#chrome.dialog) return look;
+    this.#formed = true;
+    if (look.controls.some((c) => c.kind === "field" && c.name.includes(form))) return look;
+    await this.#load(this.#site[this.#goal]!);
+    return this.#stand();
+  }
+
+  async #load(url: string): Promise<void> {
+    await this.#attach();
+    try {
+      const { errorText } = await this.#chrome.send("Page.navigate", { url }, this.#session);
+      if (errorText) throw new VialoError("temporary");
+    } catch (error) {
+      throw error instanceof ProtocolError ? new VialoError("closed") : error;
+    }
+    this.#world = undefined;
+    this.#chrome.lastRequest = Date.now();
+  }
+
   #risk(control: Control, lines: string[]) {
     if (this.#chrome.dialog) return control.number !== 1 ? "free" : isRiders(lines.join(" ")) || showsSavedCard(lines) ? "never" : "yes";
     const saved = showsSavedCard(lines);
@@ -357,7 +383,7 @@ export class Portal {
 
   /** "settled": the page, if it has only just stood still. */
   async #view(reader: Reader, { changed = false, document = false, still = false, settled }: { changed?: boolean; document?: boolean; still?: boolean; settled?: Seen | undefined } = {}): Promise<PageView> {
-    const look = settled ?? (await this.#stand());
+    const look = settled ?? (await this.#whole());
     const rider = look.outside ? "other site" : look.login ? "sign-in" : look.bank ? "bank card" : null;
     if (rider) this.#away = undefined; // It is this tab that the rider needs in front.
     const away = this.#away?.host ?? null;
@@ -469,15 +495,7 @@ export class Portal {
     this.#away = undefined;
     this.#signing = false; // If the page asks for it after all, the next wait sees that.
     this.#goal = goal;
-    await this.#attach();
-    try {
-      const { errorText } = await this.#chrome.send("Page.navigate", { url }, this.#session);
-      if (errorText) throw new VialoError("temporary");
-    } catch (error) {
-      throw error instanceof ProtocolError ? new VialoError("closed") : error;
-    }
-    this.#world = undefined;
-    this.#chrome.lastRequest = Date.now();
+    await this.#load(url);
     return this.#view(reader);
   }
 

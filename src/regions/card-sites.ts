@@ -17,6 +17,8 @@ export interface Site {
   signIn: boolean | Goal;
   /** The page only has a button that leads to the sign-in: its name, after that of what lies in front of it. Vialo presses each once, so that the rider sees the form at once. */
   enter?: string[];
+  /** The name of the field that the first page must have. Some sites hold up their own program the first time, and the page comes without it: then Vialo loads it once more. */
+  form?: string;
   /** Without https. Only for the invented sites of the tests. */
   http?: true;
 }
@@ -37,9 +39,9 @@ export const SITES: Record<string, Site> = {
   "fuengirola-tarjeta-ciudadana": same("https://www.tarjetaciudadanafuengirola.com/TarjetaCiudadanaFuengirola/ciudadanos/login", true),
   "huelva-emtusa": { see: "https://recargas.emtusahuelva.es/es_ES/Autenticar", topUp: "https://recargas.emtusahuelva.es/?modo=recargas", signIn: true, hosts: [".emtusahuelva.es"] },
   "malaga-metro": same("https://recargas.metromalaga.es/es/home", false),
-  "marbella-avanza": topUp("https://marbella.avanzagrupo.com/es/tarifas-y-titulos-de-transporte/recarga-bonos"),
+  "marbella-avanza": { ...topUp("https://marbella.avanzagrupo.com/es/tarifas-y-titulos-de-transporte/recarga-bonos"), form: "Bono" },
   "sevilla-tussam": { see: "https://tustar.tussam.es/es/user/login", topUp: "https://recargas.tussam.es/TPW/Common/index.do", signIn: "see", hosts: [".tussam.es"] },
-  "fraga-urbano": topUp("https://aragon.avanzagrupo.com/es/recarga-bono-fraga"),
+  "fraga-urbano": { ...topUp("https://aragon.avanzagrupo.com/es/recarga-bono-fraga"), form: "Bono" },
   "therpasa-abono-virtual": AUTOBUSING("therpasa"),
   "zaragoza-lazo": topUp("https://lazo.app/recarga-lazo/"),
   "zaragoza-tarjeta-ciudadana": { see: "https://mi.tarjeta.zaragoza.es/login", signIn: true, hosts: ["mi.tarjeta.zaragoza.es"] },
@@ -50,7 +52,7 @@ export const SITES: Record<string, Site> = {
   "las-palmas-bonoguagua": { see: "https://www.guaguas.com/tarifas-carnets/consulta-tu-saldo", topUp: "https://www.guaguas.com/tarifas-carnets/recarga-online/bonoguagua", signIn: false, hosts: ["www.guaguas.com"] },
   "tenerife-ten-mas": same("https://portal.tenmas.es/tpw/entry/show", true, ".tenmas.es"),
   "cantabria-titc": same("https://recargatarjetasincontacto.transportedecantabria.es/loginTarjeta", false),
-  "avila-avanza": topUp("https://avila.avanzagrupo.com/recarga-de-bonos-online"),
+  "avila-avanza": { ...topUp("https://avila.avanzagrupo.com/recarga-de-bonos-online"), form: "Bono" },
   "burgos-bonobur": same("https://bonobur.aytoburgos.es/carga-saldo", false),
   "salamanca-de-transportes": same("https://recargas.salamancadetransportes.com/login", true),
   // The way on it, in words: Área de usuario > Bonos.
