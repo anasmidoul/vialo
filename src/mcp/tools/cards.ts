@@ -95,7 +95,7 @@ export function findCards(query: string): TransportCard[] {
   return [...scores.keys()].sort((x, y) => scores.get(y)! - scores.get(x)!).map((x) => x.card);
 }
 
-const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
+export const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
   web: "online, without NFC",
   app: "in the operator's phone app; no web page that does it was found",
   nfc: "by phone only with NFC (the card held to the phone, in the official app), or in person",
@@ -104,8 +104,9 @@ const TOP_UP: Record<TransportCard["topUp"]["how"], string> = {
   none: "nothing to top up for riders who travel free with it",
 };
 
-/** What the assistant does with the pages. */
-const steps = (visible: boolean, payable: boolean) => [
+/** What the assistant does with the pages of a card. The program on the rider's computer has steps of its own (src/card/mcp.ts). */
+export type Steps = (card: TransportCard, visible: boolean, payable: boolean) => string[];
+export const webSteps: Steps = (_card, visible, payable) => [
   'How to help the rider ("you" above; tell them only what each step needs):',
   "- Signing in and paying are the rider's part, on the operator's own page. Never ask for a password, PIN, CVV, ID or card number, never type them, and never press the button that pays.",
   ...(visible
@@ -120,9 +121,15 @@ const steps = (visible: boolean, payable: boolean) => [
     : []),
 ];
 
+/** Of the public server, which a rider can have beside "vialo mcp": the same question must not end in a link when the card can be opened. */
+const publicSteps: Steps = (card, visible, payable) => [
+  `If you also have the tool open_card (Vialo on the rider's computer), call it with "${card.id}" first. The steps below are for when it cannot.`,
+  ...webSteps(card, visible, payable),
+];
+
 const line = (label: string, text: string | undefined) => (text ? [`- ${label}: ${text}`] : []);
 
-function describe(c: TransportCard): string {
+export function describe(c: TransportCard, steps: Steps): string {
   const { topUp, account, lookup } = c;
   const signIn = topUp.signIn === undefined ? "" : topUp.signIn ? ", signed in" : ", without signing in";
   const visible = !!(account || lookup), payable = !!topUp.at && topUp.how !== "paused";
@@ -138,7 +145,7 @@ function describe(c: TransportCard): string {
     ...(c.notes ?? []).map((n) => `- Careful: ${n}`),
     ...line("Not confirmed", c.unconfirmed),
     `Read on public pages on ${c.checked}; ${c.tried ? `tried with a real card on ${c.tried}` : `not tried with a real card yet${topUp.at ? ", so the rider should check each page before paying" : ""}`}. If the rider has another card, call again with its name. If they ask something that is not written above, say that Vialo does not know it and send them to the operator: do not guess.`,
-    ...(visible || topUp.at ? ["", ...steps(visible, payable)] : []),
+    ...(visible || topUp.at ? ["", ...steps(c, visible, payable)] : []),
   ].join("\n");
 }
 
@@ -148,14 +155,15 @@ function answer(status: "found" | "choose" | "not-found", summary: string, cards
   return { content: [{ type: "text", text: summary }], structuredContent: { summary, status, cards: brief } };
 }
 
-export function registerCardTools(server: McpServer): void {
+/** first: what to do before this tool, where the server also has one that opens the card. */
+export function registerCardTools(server: McpServer, steps = publicSteps, first = ""): void {
   server.registerTool(
     "transport_card",
     {
       title: "A rider's transport card: see it and top it up",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "For any question about the rider's own transport card or pass, anywhere in Spain, also where this server has no timetables: how much is left, trips, expiry, last trips, topping up. " +
+        first + "For any question about the rider's own transport card or pass, anywhere in Spain, also where this server has no timetables: how much is left, trips, expiry, last trips, topping up. " +
         "Call it with the rider's words: it lists the cards that may be theirs. Then call it with the id of theirs: it says how that card is topped up (online, in an app, with NFC or only in person) and, when they exist, the official page where the rider signs in and what it shows, the page to pay on, and what must happen after paying before the money is on the card. " +
         "It does not read the card itself: the rider signs in and pays on the operator's page. Never ask for or type a password, PIN, ID or card number, and never pay.",
       inputSchema: {
@@ -168,13 +176,13 @@ export function registerCardTools(server: McpServer): void {
     },
     guarded(async (a: { card: string }) => {
       const byId = cardsById(a.card);
-      if (byId.length === 1) return answer("found", describe(byId[0]!), byId);
+      if (byId.length === 1) return answer("found", describe(byId[0]!, steps), byId);
       const cards = byId.length ? byId : findCards(a.card);
       if (cards.length) {
         const list = cards.map((c) => `- ${c.name} [${c.id}]: ${c.validOn}. Top-up: ${TOP_UP[c.topUp.how]}.`).join("\n");
         return answer(
           "choose",
-          "Cards that may be the rider's. Call again with the id of theirs for its pages and steps; when their words do not tell which one it is, ask them first. " +
+          first + "Cards that may be the rider's. Call again with the id of theirs for its pages and steps; when their words do not tell which one it is, ask them first. " +
             `If none is from their town or operator, their community's name alone lists all its cards, and "${NATIONAL}" the passes for trains and coaches between cities; if theirs is not there either, say that Vialo does not know it, and never guess a page:\n` +
             list,
           cards,

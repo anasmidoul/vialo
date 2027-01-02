@@ -1,6 +1,9 @@
 Vialo (npm package and MCP server name: transit-mcp)
 Copyright (c) the Vialo contributors. The source code is licensed under the MIT License (see LICENSE).
 
+src/card adapts parts of Sanite (https://github.com/anasmidoul/sanite), Copyright (c) 2026 anasmidoul,
+MIT License.
+
 DATA SOURCES AND ATTRIBUTION
 ============================
 

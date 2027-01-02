@@ -2,8 +2,10 @@
   "name": "transit-mcp",
   "version": "0.2.0",
   "private": true,
-  "description": "Vialo: an open-source Model Context Protocol server for public transport in Spain, starting with Catalonia and Madrid (stops, journeys, fares, live disruptions) and with transport cards of all Spain, honest about coverage.",
+  "description": "Vialo: see and top up your public transport card in Spain from an AI assistant (MCP) or a terminal, on the operator's own site and with you signing in and paying. Also an MCP server for stops, journeys, fares and live disruptions in Catalonia and Madrid, honest about coverage.",
   "keywords": [
+    "transport-card",
+    "cli",
     "mcp",
     "model-context-protocol",
     "gtfs",
@@ -21,6 +23,7 @@
     "node": ">=22.14"
   },
   "bin": {
+    "vialo": "dist/src/card/main.js",
     "transit-mcp": "dist/src/index.js",
     "transit-mcp-http": "dist/src/http.js"
   },
@@ -31,8 +34,8 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.page.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.page.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:perf": "vitest run --config vitest.perf.config.ts",

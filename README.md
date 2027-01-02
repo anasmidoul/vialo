@@ -1,46 +1,132 @@
 # Vialo
 
-**Public transport in Spain, inside your AI assistant.** Add Vialo to Claude once, then ask in your own words:
+**Your public transport card, managed from your AI assistant or your terminal.** Ask how much is left, see your last trips, or say "top it up with 20 euros". Vialo opens the operator's own site in a Chrome window on your computer. You sign in, Vialo does the clicking, and you press "pay".
 
-- **All over Spain:** how to top up your transport card and, where the operator offers it, where to see what is left on it.
-- **In Catalonia and the Community of Madrid:** when the next train or bus leaves, how to get somewhere, and whether there are problems on the way.
-- **In the Barcelona area:** what a trip costs and which pass is cheapest.
+- **Your card, all over Spain:** Vialo knows 149 cards. It can open the site of 58 of them, to see the card or to top it up. For the others it tells you how it is done.
+- **Also, getting around:** the next train or bus, journeys and problems on the way in Catalonia and the Community of Madrid, and what a trip costs in the Barcelona area.
 
-Stops and journeys in the other communities are being added one by one.
-
-Vialo is free and open source, and you need no account. It says plainly what it does not know: a time is called live only when an official live feed says so, and a missing price is reported as missing, never guessed. Technically, it is a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server. [Add it to Claude](#use-it-in-claude) in a minute.
+Vialo is free and open source, with no account of its own. It says plainly what it does not know.
 
 ## What you can ask
 
-**Your transport card, anywhere in Spain**
+**Your card** (with [Vialo on your computer](#manage-your-card))
 
-- "How do I top up my Salamanca bus card?"
-- "Where can I see how much is left on my Barik?"
-- "I paid my Bonobur top-up online. What do I do now?"
+- "How much is left on my Bonobur?"
+- "What were my last trips?"
+- "Top up my Burgos bus card with 20 euros."
+- "When does my pass run out?"
+
+**About any card in Spain**
+
+- "How do I top up my Barik?"
+- "I paid my top-up online. What do I do now?"
 
 **Getting around in Catalonia and the Community of Madrid**
 
 - "When is the next train from Atocha to Alcalá de Henares?"
 - "How do I get from Sants to Sitges tomorrow morning?"
-- "Are there any problems between Sants and Sitges right now?"
-- "Which trains stop at Plaça de Catalunya, and when do they come?"
-
-**Prices in the Barcelona area**
-
 - "How much is a train trip from Badalona to the airport?"
-- "I take the metro in Barcelona to work 20 days a month: which pass is cheapest?"
-
-When a name fits several stops or cards, Claude is told to ask you which one you mean.
 
 More examples, with the answers they gave: [Example prompts](#example-prompts).
 
+## Manage your card
+
+You need a Mac or Linux computer with Google Chrome, [Node.js](https://nodejs.org) 22.14 or newer, and git. Not on Windows yet, and not from a phone alone.
+
+```sh
+git clone https://github.com/anasmidoul/vialo.git
+cd vialo && npm ci && npm run build && npm link
+```
+
+If `npm link` ends with `EACCES`, run `sudo npm link` in that folder.
+
+**In Claude Code:** `claude mcp add --scope user vialo -- vialo mcp`
+
+**In Claude Desktop:** Settings → Developer → Edit Config, add this, and start Claude again. Put the two paths that `which node` and `which vialo` print:
+
+```json
+{ "mcpServers": { "vialo": { "command": "/path/of/node", "args": ["/path/of/vialo", "mcp"] } } }
+```
+
+Then just ask: "How much is left on my T-mobilitat?" The sign-in page of your card opens by itself. You sign in, the window goes away, Vialo looks up the answer, signs out and closes everything. You do not have to say that you are done. This works in a program on that computer, not in the phone app or on claude.ai in a browser: they cannot open a window there. If you also have the online Vialo, turn it off for that chat if Claude gives you links instead.
+
+**In the terminal, without any AI:**
+
+```sh
+vialo open burgos      # opens your card in a Chrome window; you sign in or type its number there
+vialo top-up burgos    # the same, at the page where it is topped up
+vialo press 4          # presses button 4 of the page it printed
+vialo close            # signs out, closes the window and deletes its data
+```
+
+`vialo help` has the rest.
+
+### Your first top-up
+
+1. Ask for a small amount: "Top up my Bonobur with 5 euros", or "Recárgame 5 euros en la Bonobur". Any language works.
+2. A Chrome window opens at the operator's page. Type your card number there, or sign in where the card needs an account.
+3. Vialo chooses the amount and goes on as far as the payment. **Check the card and the amount**, then press "pay" yourself.
+4. Do what it tells you next. On many cards the money is only there after you wait a while and hold the card to the reader on the bus.
+
+These can be topped up without an account, with the number of the card: Sevilla (TUSSAM), Málaga metro, Córdoba, Marbella, Zaragoza (Lazo), Fraga, Mallorca, Gran Canaria, Las Palmas, Cantabria, Burgos, Ávila, Segovia, Santiago, Pamplona, Bizkaia (Barik) and La Rioja's metropolitan buses. Toledo, Valencia (EMT) and Lorca open without one too, but whether they ask for it before paying is not known.
+
+**What Vialo does, and what stays yours**
+
+| Vialo | Only you |
+|---|---|
+| Opens the operator's page and reads it: balance, trips, expiry | Sign in, and type your card number |
+| Chooses the amount and presses "continue", after your yes | Press "pay", and pay at the bank |
+| Says what to do so that the money reaches the card | Save a bank card, turn on automatic top-ups, close the account |
+
+- It never reads a bank page, a page that asks for a bank card, or what is typed in a sign-in form. Where the card needs an account, it reads nothing of a page that asks for a password: while you sign in, it only checks whether you are done. The program enforces this; it is not just an instruction to the AI.
+- Nothing goes through a server of Vialo. If you use an AI, what it reads on your card goes to the company that runs that AI, like the rest of the chat. Long card numbers and ID numbers are shortened first.
+- The window closes, and its data is deleted, as soon as your question is answered, when you say so, or after half an hour without use.
+
+**Cards that only top up with NFC** (T-mobilitat, Madrid's card): Vialo can open the T-mobilitat account to see it, but you top up in the official app or in person. **Eight cards are left out** (Renfe's three passes, Metro de Sevilla, Buscyl, PassVigo, Sant Cugat and ten+ móvil), because their terms or their rules for robots keep programs like this one out; Vialo gives you the page instead.
+
+### Which cards open
+
+`vialo open <id>` to see it, `vialo top-up <id>` to top it up. Madrid's card, and those of Ceuta and Melilla, have no web page for either: Madrid's is topped up with an NFC phone in its official app or in person, the other two in person.
+
+| | See it and top it up | Only see it | Only top it up |
+|---|---|---|---|
+| Andalucía | `cordoba-aucorsa`, `cordoba-san-sebastian-bono-virtual`, `fuengirola-tarjeta-ciudadana`, `huelva-emtusa`, `malaga-metro`, `sevilla-tussam` | none | `costa-del-sol-avanza`, `marbella-avanza` |
+| Aragón | `therpasa-abono-virtual` | `zaragoza-tarjeta-ciudadana` | `fraga-urbano`, `zaragoza-lazo` |
+| Asturias | `asturias-conecta`, `gijon-tarjeta-ciudadana` | none | none |
+| Canarias | `las-palmas-bonoguagua`, `tenerife-ten-mas` | none | `gran-canaria-autgc` |
+| Cantabria | `cantabria-titc` | none | none |
+| Castilla y León | `burgos-bonobur`, `salamanca-de-transportes`, `valladolid-auvasa` | none | `avila-avanza`, `segovia-avanza` |
+| Castilla-La Mancha | `talavera-urbanos` | none | `toledo-unauto` |
+| Cataluña | `sabadell-t-sabadell` | `barcelona-amb-t-metropolitana`, `barcelona-t-mobilitat`, `girona-atm`, `lleida-atm` | `cambrils-t-bus` |
+| Ceuta | none | none | none |
+| Comunidad de Madrid | none | none | none |
+| Comunitat Valenciana | `alicante-tam-mobilis`, `valencia-emt`, `valencia-metrovalencia-tuin` | `alicante-tram-fgv` | none |
+| Extremadura | `caceres-vectalia` | none | none |
+| Galicia | `galicia-mobt`, `santiago-stela` | none | none |
+| Illes Balears | `mallorca-tib` | none | none |
+| La Rioja | `larioja-metropolitano`, `logrono-bonobus` | none | none |
+| Melilla | none | none | none |
+| Navarra | `pamplona-tuc` | none | none |
+| País Vasco | `bizkaia-barik`, `gipuzkoa-mugi` | none | none |
+| Región de Murcia | `murcia-interbus-bono-digital` | none | `lorca-limusa` |
+| **Coaches between cities** | `samar-bono-virtual`, `jimenez-dorado-bono-virtual`, `cevesa-bono-virtual`, `linecar-bono-virtual`, `basebus-bono-virtual`, `movelia-bonos`, `interbus-bonos-navarra-toledo`, `la-union-burundesa-bono-virtual`, `monbus-bonos`, `terres-ebre-hife-bono-virtual` | none | `jimenez-movilidad-abonos`, `avanza-bono-madrid-segovia` |
+
+**This is new: nobody has paid for a real top-up with it yet.** Check the card and the amount before you pay. What was checked, last on 2 January 2027:
+
+- **Real pages:** 49 of the 52 top-up pages opened in Vialo as far as the card number or the sign-in. The other three (Cáceres, Costa del Sol and Avanza's Madrid–Segovia pass) turn automated readers away, so they are not checked.
+- **Whole top-ups:** tried with Claude for cards of every community where Vialo can top up, but on an invented operator and an invented bank.
+- **Behind the sign-in:** one rider has signed in with a real card (T-mobilitat) and got the end date of the pass. For every other account, only invented pages with the words of that site were tried.
+
+How it works, and its limits: [docs/cards.md](docs/cards.md).
+
 ## Where it works today
 
-Vialo is being built for all of Spain. Transport cards came first; stops and journeys follow, one community at a time. Today:
+Cards work all over Spain; stops and journeys follow, one community at a time. Today:
 
 | What | Where |
 |---|---|
-| **Transport cards**: how yours is topped up, the official page to see it or pay, where there is one, and what to do after paying | **All of Spain**: 141 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. Some smaller towns are still missing (for example Écija, Tomelloso and Villena); Vialo then says that it does not know the card |
+| **Manage your card** (on your computer): see it, top it up | **58 cards**: 46 to see what is on them, 52 to top up. [Which ones](#which-cards-open) |
+| **Know your card**: how it is topped up, the official page, and what to do after paying | **All of Spain**: 149 cards, from every autonomous community, Ceuta and Melilla, and the train and coach passes between cities. Some smaller towns are still missing (for example Écija, Tomelloso and Villena); Vialo then says that it does not know the card |
 | **Stops, departures, journeys, alerts and disruption checks** | **Catalonia** and the **Community of Madrid** (no Metro de Madrid times: its timetable is not published) |
 | **Live times** | Rodalies and Cercanías trains, and AMB buses in the Barcelona area. The rest, including Barcelona's metro and city buses (TMB) and FGC, by timetable; every answer says which |
 | **Prices and the cheapest pass** | The Barcelona integrated fare area |
@@ -50,7 +136,7 @@ Ask for a journey anywhere else and Vialo says which areas it covers, instead of
 
 ## Use it in Claude
 
-No install needed. Vialo runs at `https://mcp.vialoo.es/mcp`, free, with no account.
+This one needs no install: ask about any card and about getting around, also from your phone. It cannot open your card; for that, see [Manage your card](#manage-your-card). It runs at `https://mcp.vialoo.es/mcp`, free, with no account.
 
 1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors) (in the Claude app: **Customize → Connectors**).
 2. Click **+ Add**, then **Add custom connector**.
@@ -59,22 +145,20 @@ No install needed. Vialo runs at `https://mcp.vialoo.es/mcp`, free, with no acco
 
 It then works in Claude on the web, on the computer and in the phone apps. The free plan allows one custom connector; on Team and Enterprise plans, an owner adds it in **Organization settings → Connectors → Add → Custom → Web**, and members then click **Connect**. Other MCP assistants can use the same address (Streamable HTTP). The public server is a small free deployment with a request limit and no guarantee of availability; to run your own, see [Quick start](#quick-start).
 
-## Your transport card
-
-Two kinds of card can be paid for without going to a sales point, and Vialo tells you whether yours is one of them:
+## Two kinds of card
 
 | | See what is on it | Top it up |
 |---|---|---|
-| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Córdoba and many more) | On the operator's website, signed in or with the card number, where it offers that | On the operator's page: Claude gives you the link, you pay, and Claude tells you the step that puts the money on the card (often: hold it to the reader on the bus; for a few, such as Bilbao's Barik, at a machine or shop, or with an NFC phone) |
+| **Topped up online, without NFC** (Salamanca, Sevilla, Bilbao, Córdoba and many more) | On the operator's website, signed in or with the card number, where it offers that | On the operator's page. Then there is often a step that puts the money on the card: hold it to the reader on the bus or, for a few such as Bilbao's Barik, use a machine, a shop or an NFC phone |
 | **NFC cards** (T-mobilitat in Barcelona, Madrid's public transport card and a few others) | On the operator's website, where it has accounts | Only in the official app with an NFC phone, or in person |
 
-About half of the 141 cards are topped up only in person, and a few only in the operator's app; the answer says so.
+About half of the 149 cards are topped up only in person, and a few only in the operator's app; the answer says so.
 
-**You sign in and pay; Claude and Vialo never do.** Vialo only names the official page and the steps. Claude is told never to ask for or type a password, PIN or card number, and never to press "pay". Vialo never sees your account, and its log keeps the tool's name, never what you typed. In Claude Desktop on a paid plan, which has a built-in browser, Claude can open the page for you; you sign in there, and Claude reads what you asked for ([not tried yet](docs/cards.md#using-it-with-claude)).
-
-The steps come from public pages read in December 2026: the operator's own where it could be opened, otherwise the council, the press or search results. Each answer says what is not confirmed. Nobody has followed them with a real card yet, so check each page before paying. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
+The steps come from public pages read in December 2026 and, for 106 of the 149 cards, again on 2 January 2027, when the fares of the new year had started: the operator's own where it could be opened, otherwise the council, the press or search results. Each answer says what is not confirmed. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
 
 ## Privacy
+
+Vialo on your computer has no server: see [Manage your card](#manage-your-card). For the public address `mcp.vialoo.es`:
 
 - No account with Vialo, and no sign-in to use it.
 - Your location is used only when you share it, for that one question, and never stored.
@@ -124,7 +208,7 @@ The public endpoint has less: FGC's live feed is switched off there until its re
 |---|---|---|
 | **Valladolid city buses (AUVASA)** | Live arrivals and alerts on departure boards; journeys use the timetable | Live |
 | **Cercanías León (Renfe)** | Live trip updates and alerts | Live |
-| **Salamanca, Ávila and Soria city buses; Viagón, Autos Álvarez and Ancebus coaches** | Timetables only. All but Salamanca's end on 2026-12-31 until their publishers renew them; after that date Vialo says the timetable has ended | Scheduled only |
+| **Salamanca, Ávila and Soria city buses; Viagón, Autos Álvarez and Ancebus coaches** | Timetables only. When last checked, all but Salamanca's had dates only until 2026-12-31: until their publishers renew them, Vialo says that the timetable has ended | Scheduled only |
 
 What is missing and why (Burgos, León, Segovia…): [docs/castilla-y-leon.md](docs/castilla-y-leon.md).
 
@@ -270,7 +354,7 @@ To see full sessions through a real MCP client on your own ingested store, run `
 
 ## Not included, by design
 
-- Selling tickets, taking payments or opening anyone's account. For a transport card Vialo names the operator's own page and the steps; the rider signs in and pays there ([docs/cards.md](docs/cards.md)).
+- Selling tickets or taking payments. The public server opens nobody's account: it names the operator's own page and the steps; the rider signs in and pays there ([docs/cards.md](docs/cards.md)).
 - Collecting credentials, reading cards or NFC.
 - Background monitoring, polling or notifications. An MCP server answers when asked.
 - Location tracking. A location is used for one request, only when the user explicitly shares it, and is never stored.
