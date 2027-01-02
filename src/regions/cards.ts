@@ -127,7 +127,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Almuñécar and La Herradura",
     topUp: { how: "in-person", elsewhere: "On any city bus, at the Grupo Fajardo office in the bus station, or at three tobacconists: Paseo de Velilla 12-14, Paseo de San Cristóbal 12 and Calle Eucaliptos (La Herradura)." },
     unconfirmed: "The operator says these places sell the passes; it does not say that all of them top up a card you already have.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "andalucia-consorcios", name: "Tarjeta de Transporte Metropolitano (Consorcios de Transporte de Andalucía)", community: "Andalucía",
@@ -142,13 +142,13 @@ export const CARDS: TransportCard[] = [
     },
     balance: "In Granada ask the bus driver for a \"consulta de saldo\": a printed slip with the last trips. The app Consorcio Málaga reads the balance on an Android phone with NFC.",
     notes: [
-      "In 2026 children born since 1 January 2012 (Bono Gratuito Infantil, on the Tarjeta Joven) do not pay: ask at a sales point for the free top-up, up to 15 euros. In 2027 the state aid covers only children born since 1 January 2013, and the consortia have not published their 2027 rules yet: ask before you rely on it.",
+      "In 2027 children born since 1 January 2013 do not pay, with the Tarjeta Joven (Bono Gratuito Infantil); those born in 2012 no longer travel free. Sevilla and Granada have published it: in the other areas, ask. Ask at a sales point for the free top-up; its amount for 2027 (up to 15 euros in 2026) was not found.",
       "The web top-ups of Metro de Sevilla and Metro de Málaga do not take this card.",
       "The balance does not expire, but it is not paid back and is lost with the card.",
       "The Monedero Virtual of the app Consorcio Málaga is another purse, kept on an Android phone with NFC and topped up in the app with a credit card: a trial, only for Avanza buses and the city buses of Rincón de la Victoria.",
       "In Sevilla it does not pay the airport bus (EA) or the special services of TUSSAM; in Granada it does not pay the night (Búho) and fair (Ferial) buses.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "cadiz-bus", name: "Bonobús de Cádiz (Tranvía de Cádiz a San Fernando y Carraca)", community: "Andalucía",
@@ -171,7 +171,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The buses also take the card of the Cádiz transport consortium, at its own prices.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "cordoba-aucorsa", name: "Tarjeta AUCORSA (bono-bus, 30 días, joven)", community: "Andalucía",
@@ -199,7 +199,7 @@ export const CARDS: TransportCard[] = [
       "If the web top-up does not load and the card has no money left, pay the ticket but ask the driver for a Billete de Incidencia: with it, the card and the top-up receipt, the office in Plaza de Colón pays back the difference.",
     ],
     unconfirmed: "Which amounts the web offers inside those limits: they only appear after typing a card number.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "cordoba-san-sebastian-bono-virtual", name: "Bono Multiviaje de Autocares San Sebastián (Córdoba)", community: "Andalucía",
@@ -216,7 +216,7 @@ export const CARDS: TransportCard[] = [
     },
     account: { at: "https://sansebastian-bono.autobusing.es/auth/login", shows: STATE_PASS.shows, can: "get a ticket for a trip and cancel it" },
     unconfirmed: "Nobody has seen the account from inside: this comes from the company's public pages and guide.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "costa-del-sol-avanza", name: "Tarjeta Avanza Costa del Sol", community: "Andalucía",
@@ -238,7 +238,7 @@ export const CARDS: TransportCard[] = [
       "On the city buses of Marbella this card pays the full single ticket.",
     ],
     unconfirmed: "The top-up page itself could not be opened: the way in and that it needs no account come from the help picture of the operator. How long an online top-up takes and how it can be paid are not published.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "fuengirola-tarjeta-ciudadana", name: "Tarjeta Ciudadana de Fuengirola (bonobús de 10 viajes; free for residents)", community: "Andalucía",
@@ -263,7 +263,7 @@ export const CARDS: TransportCard[] = [
       "Registered residents have nothing to buy: their free pass appears by itself, but they must carry the plastic card or the app, or pay for a ticket.",
     ],
     unconfirmed: "The screens after signing in were not seen: the exact menu, whether the purchase also ends on the web or only in the phone app, the price and whether the 10 trips expire.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "granada-bus", name: "Credibús (city buses of Granada)", community: "Andalucía",
@@ -286,7 +286,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The flexible card expires after one year, and holds only one kind of ticket at a time.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "huelva-emtusa", name: "Bonobús y tarjetas EMTUSA (Huelva)", community: "Andalucía",
@@ -312,7 +312,7 @@ export const CARDS: TransportCard[] = [
       "The Monedero Virtual of the app Emtusa Huelva is a separate wallet on an Android phone with NFC, topped up on the same page: without a first top-up within ten days the account can be deleted.",
     ],
     unconfirmed: "What to do after paying is not on the pages of the operator. The press of 2019 also said that the card is linked to the account first.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "jaen-bus", name: "Tarjetas municipales del autobús urbano de Jaén (mayores, discapacidad, estudiantes)", community: "Andalucía",
@@ -336,7 +336,7 @@ export const CARDS: TransportCard[] = [
       "Top-ups and balances are not refunded.",
     ],
     unconfirmed: "The council has contracted a phone app to top up these cards; no official page says it is in service.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "linares-urbano", name: "Tarjeta bono-bus de Linares (Transportes Urbanos de Linares)", community: "Andalucía",
@@ -349,7 +349,7 @@ export const CARDS: TransportCard[] = [
       "Changing buses is free for an hour only with the card, not with a single ticket.",
     ],
     unconfirmed: "This comes from the council's bus rules of 2016, still on its site; the operator's site could not be read. The app Yurni Linares has a purse of its own for single tickets. The company announced card top-ups in the app for later (March 2026), and its version notes up to December 2026 do not list them.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "malaga-emt", name: "Tarjeta bus EMT Málaga (Multiviajes, Mensual, Estudiante, Joven, Oro)", community: "Andalucía",
@@ -363,7 +363,7 @@ export const CARDS: TransportCard[] = [
       "Changing the title (from trips to monthly, or back) wipes what was loaded before.",
       "Trips expire one year after the top-up, but a new top-up brings them back for another year. A monthly title runs from the day of the top-up, not from the first trip; if one is still running, the new month is added after it.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "malaga-marbella-estepona-avanza", name: "Bono Málaga-Marbella y Bono Málaga-Estepona (Avanza)", community: "Andalucía",
@@ -376,7 +376,7 @@ export const CARDS: TransportCard[] = [
       "Passengers with a ticket board first, and when another company runs the bus the ticket is compulsory: collect one at the ticket office with the pass before you travel.",
     ],
     unconfirmed: "Avanza's web top-up is described only for its Costa del Sol card; no page says it takes these passes.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "malaga-metro", name: "Tarjeta Monedero y Billete Ocasional (Metro de Málaga)", community: "Andalucía",
@@ -436,7 +436,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Motril",
     topUp: { how: "in-person", elsewhere: "The operator does not publish where in Motril: ask the driver or call Grupo Fajardo (958 88 27 62)." },
     unconfirmed: "Its page lists passes of 10 and 40 trips and of 30 days, but sales points only for Almuñécar. A new contract with other passes is being prepared.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "sevilla-metro", name: "Tarjeta de Metro de Sevilla (Bonometro, Bono Plus 45)", community: "Andalucía",
@@ -462,7 +462,7 @@ export const CARDS: TransportCard[] = [
       "The web does not take the Bono con transbordo or the card of the transport consortium: top those up at the machines in the stations.",
       "A top-up is only paid back when a technical fault kept it from reaching the card.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "sevilla-tussam", name: "Tarjeta Multiviaje y tarjetas personalizadas (TUSSAM, Sevilla)", community: "Andalucía",
@@ -487,10 +487,10 @@ export const CARDS: TransportCard[] = [
     balance: "The app AppTUSSAM shows the balance or the dates of a card and whether a web top-up is still pending; its data can be about 24 hours old.",
     notes: [
       "A personal card can be topped up ahead for the next month, two months in a row at most. The Joven, Estudiante and Social cards go by calendar month, not by 30 days: near the end of a month choose the next one.",
-      "The free card for ages 12 to 14 (Menores 12-14 años) ends on 31 December. For 2027 it is renewed only in person, at the TUSSAM head office, Avenida de Andalucía 11, in the morning, for children born in 2013, 2014 or 2015.",
+      "The free card for ages 12 to 14 (Menores 12-14 años) of 2026 ended on 31 December 2026. For 2027 it is requested or renewed only in person, at the TUSSAM head office, Avenida de Andalucía 11, in the morning, for children born in 2013, 2014 or 2015 who are already 12. It costs 2 euros.",
     ],
     unconfirmed: "The public pages do not say where the card number is printed or how the web top-up can be paid.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Aragón
   {
@@ -508,8 +508,8 @@ export const CARDS: TransportCard[] = [
     aliases: ["bonobús Calatayud", "autobús urbano de Calatayud", "Hermasa"],
     validOn: "city buses of Calatayud",
     topUp: { how: "in-person", elsewhere: "On the bus, where the card is also sold." },
-    unconfirmed: "The council says the card is sold on the bus and can be topped up; that the top-up is also done on the bus comes from the local press.",
-    checked: "2026-12-26",
+    unconfirmed: "That the top-up is done on the bus comes from a council notice of August 2025: nothing newer was found.",
+    checked: "2027-01-02",
   },
   {
     id: "fraga-urbano", name: "Bono del bus urbano de Fraga (Avanza)", community: "Aragón",
@@ -550,7 +550,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Teruel",
     topUp: { how: "in-person", elsewhere: "The first time, at the user office in the bus station (Ronda Ambeles). After that, on any bus (cash only) or at the office, which also takes bank cards when it can." },
     unconfirmed: "The company says cards are topped up on the bus; the council rules say they are not. If the driver cannot do it, go to the office.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "therpasa-abono-virtual", name: "Abono Virtual de Therpasa (Cinco Villas y Monegros)", community: "Aragón",
@@ -575,7 +575,7 @@ export const CARDS: TransportCard[] = [
       "If you will not travel, cancel the ticket at least 5 minutes before departure.",
     ],
     unconfirmed: "The published conditions are those of 2025: the discounts of 2026 and 2027 were not found. Ask Therpasa (976 300 045).",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "zaragoza-avanza-tarjeta-bus", name: "Tarjeta Bus and Abono 30, 90 and 365 (Avanza Zaragoza)", community: "Aragón",
@@ -620,7 +620,7 @@ export const CARDS: TransportCard[] = [
       "The older Tarjeta Interbús is another card: lazo.app tops up only the Tarjeta Lazo. Top up the Interbús at the machines of the tram stops or at the shops in Zaragoza and the towns of the consortium.",
     ],
     unconfirmed: "The list of points is from 2023, still the one linked on the site; check the Mapa page of lazo.app before you go.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "zaragoza-tarjeta-ciudadana", name: "Tarjeta Ciudadana de Zaragoza (ZTC)", community: "Aragón",
@@ -639,7 +639,7 @@ export const CARDS: TransportCard[] = [
       "The money you load lasts 24 months and is not refunded.",
     ],
     unconfirmed: "No page says that the account shows the balance.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Asturias
   {
@@ -665,7 +665,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "Money on the card is never paid back, but it does not expire.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "gijon-tarjeta-ciudadana", name: "Tarjeta Ciudadana de Gijón/Xixón (city buses EMTUSA)", community: "Asturias",
@@ -715,7 +715,7 @@ export const CARDS: TransportCard[] = [
       "The operator advises keeping at least 5 euros on the card, even while travel with it is free.",
       "A top-up on the website of Autocares Paya is announced but not available.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "mallorca-tib", name: "Targeta Única / Targeta Intermodal (TIB, Mallorca)", community: "Illes Balears",
@@ -755,7 +755,7 @@ export const CARDS: TransportCard[] = [
       "Passes expire even with trips left: the T-10 after 100 days, the T-40 after 60 and the T-21 after 30.",
       "The Targeta Única of Mallorca is another card: it does not hold the passes of Menorca.",
     ],
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   // Canarias
   {
@@ -811,7 +811,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The non-resident card is valid for 1 year from its first use, then it is renewed for another year with its money. That money is never refunded, and it is lost if the card is lost or broken.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "la-palma-tilp", name: "Título monedero y Bono Residente Canario de La Palma (TILP)", community: "Canarias",
@@ -823,7 +823,7 @@ export const CARDS: TransportCard[] = [
       "All passes expire 1 year after their last top-up.",
     ],
     unconfirmed: "No page says where the purse card is topped up again after the first time.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "lanzarote-intercity-bus", name: "Bono General and Bono Residente Canario (Intercity Bus Lanzarote)", community: "Canarias",
@@ -841,7 +841,7 @@ export const CARDS: TransportCard[] = [
       "The Bono Residente Canario is free only with at least 15 trips per quarter: with fewer it is blocked, and the months are charged at the next top-up. Once unblocked it can take 24 to 48 hours to work.",
     ],
     unconfirmed: "How the money gets from the app onto the card, how long it takes and whether an NFC phone is needed: the island council announced the app top-up without saying it, and the operator's page does not mention it. If in doubt, top up in person.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "las-palmas-bonoguagua", name: "BonoGuagua / LPA Movilidad (Guaguas Municipales, Las Palmas)", community: "Canarias",
@@ -867,8 +867,8 @@ export const CARDS: TransportCard[] = [
       "The BonoGuagua virtual in the GuaguasLPA app is another ticket, with its own money.",
       "An online top-up is not refunded.",
     ],
-    unconfirmed: "The operator's site does not always open. Its top-up page, with the amounts and the machines, was read on 30 December 2026; the 3-month limit comes from search results of its pages, the rest from the city council.",
-    checked: "2026-12-26",
+    unconfirmed: "The operator's site does not always open. Its top-up page and its conditions, with the 3-month limit, were read on 2 January 2027; the rest comes from the city council.",
+    checked: "2027-01-02",
   },
   {
     id: "tenerife-ten-mas", name: "Tarjeta ten+ (tenmás), Tenerife", community: "Canarias",
@@ -955,7 +955,7 @@ export const CARDS: TransportCard[] = [
       "The old orange card (TC) only serves to use up its balance, until 30 September 2027. When it no longer pays a trip, an OAC moves the rest to a TITC card.",
     ],
     unconfirmed: "Whether it works on Renfe commuter trains yet.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "santander-tus", name: "Tarjeta TUS (city buses of Santander)", community: "Cantabria",
@@ -991,7 +991,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The bus does not take notes over 10 euros.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "avila-avanza", name: "Bonobús de Ávila (Avanza)", community: "Castilla y León",
@@ -1078,7 +1078,7 @@ export const CARDS: TransportCard[] = [
       "Ask for money left on it: in Burgos and Segovia at the bus company; in León, Valladolid and Salamanca at the metropolitan office in the bus station. For Salamanca ask on 012 first: a council note gave 31 December 2025 as the last day for refunds and 1 January 2026 for the closing of that office.",
     ],
     unconfirmed: "Whether they are still topped up everywhere: no end date is published.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "leon-alesa", name: "Tarjeta Ciudadana y bonobús de León (ALESA)", community: "Castilla y León",
@@ -1089,7 +1089,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "A bank card or phone on the bus only pays the single ticket, which costs more than a trip with the card.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "miranda-de-ebro-bus-miranda", name: "Bonobús de Miranda de Ebro (Bus Miranda)", community: "Castilla y León",
@@ -1101,7 +1101,7 @@ export const CARDS: TransportCard[] = [
       "Trips left on a student or large-family card are lost when the card expires.",
       "The BuskBus app only shows when the bus comes: it does not top up.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "palencia-palbus", name: "Bonobús de Palencia (Palbus)", community: "Castilla y León",
@@ -1132,7 +1132,7 @@ export const CARDS: TransportCard[] = [
       "BusApp serves several cities: choose Ponferrada before you pay.",
     ],
     unconfirmed: "No official page says how long a top-up in the app takes, whether the card must be held to a reader afterwards, or whether the phone needs NFC.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "salamanca-de-transportes", name: "Tarjeta de transporte y bonobús (Salamanca de Transportes)", community: "Castilla y León",
@@ -1156,8 +1156,8 @@ export const CARDS: TransportCard[] = [
       "Activating the card is one-way: from then on it can only be topped up online, no longer on the bus.",
       "Choose the kind of top-up the card is set up for: money, general pass or youth pass.",
     ],
-    unconfirmed: "The operator's site could not be opened: the steps come from the local press of July 2025, and what the account shows from search results of its sign-in page. That page advertises instant top-ups and a real-time balance, so the office visit, the 24 hours or the tap on a bus may no longer be needed: the steps here are the safe way. How a card is added to the account is not published.",
-    checked: "2026-12-26",
+    unconfirmed: "The steps come from a council notice of July 2025, and what the account shows from search results of its sign-in page. The operator's page neither repeats nor changes them. The sign-in page advertises instant top-ups and a real-time balance, so the office visit, the 24 hours or the tap on a bus may no longer be needed: the steps here are the safe way. How a card is added to the account is not published.",
+    checked: "2027-01-02",
   },
   {
     id: "segovia-avanza", name: "Tarjeta Abono Transporte (autobús urbano de Segovia, Avanza)", community: "Castilla y León",
@@ -1212,9 +1212,10 @@ export const CARDS: TransportCard[] = [
     },
     notes: [
       "A Bono30 counts 30 days from the day of the top-up, not from the first trip; if one is still active, the 30 days are added to it.",
+      "Since 1 January 2027 large families of the special category (régimen especial) and people with a disability of 65% or more travel free: ask AUVASA before paying for a top-up. Children under 15 still travel free in 2027.",
     ],
     unconfirmed: "The steps after paying come from official help pages written when the web top-up opened. No newer text changes them.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "zamora-acercame", name: "Abono de 10 viajes de Zamora (Acércame, Semura Bus)", community: "Castilla y León",
@@ -1227,7 +1228,7 @@ export const CARDS: TransportCard[] = [
       "The reduced and over-65 passes are asked for at the social centres of the council (CEAS), by appointment.",
     ],
     unconfirmed: "Where the card is topped up.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Castilla-La Mancha
   {
@@ -1240,7 +1241,7 @@ export const CARDS: TransportCard[] = [
       "A new personal card must first be activated, with your papers, at the customer office in the bus station.",
       "If you lose a personal card you must hand in all the papers again.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "castilla-la-mancha-madrid-crtm", name: "Tarjeta Transporte Público de Madrid in Castilla-La Mancha (CRTM, zones E1 and E2)", community: "Castilla-La Mancha",
@@ -1257,7 +1258,7 @@ export const CARDS: TransportCard[] = [
       "A 30-day pass starts on the first trip, but an unused one starts by itself 10 days after loading.",
       "A wrong pass can only be put right within 24 hours of loading it, at a CRTM office (not the EMT, Valdemoro or Parla ones) or, if you bought it in the Metro, with the Metro staff.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "ciudad-real-bus-urbano", name: "Bono Bus y abonos mensuales del autobús urbano de Ciudad Real", community: "Castilla-La Mancha",
@@ -1270,7 +1271,7 @@ export const CARDS: TransportCard[] = [
       "The Tarjeta Oro (free travel) must be renewed every two years.",
     ],
     unconfirmed: "Where the 10-trip Bono Bus is topped up. Whether the app still sells it and the monthly pass, as announced at its launch.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "cuenca-luc", name: "Bonobús de Cuenca (Líneas Urbanas de Cuenca)", community: "Castilla-La Mancha",
@@ -1283,7 +1284,7 @@ export const CARDS: TransportCard[] = [
       "The app Líneas Urbanas Cuenca only shows times and routes: it does not top up the card.",
     ],
     unconfirmed: "Whether the driver takes bank cards: the press says no, so bring cash.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "guadalajara-alsa", name: "Tarjetas del autobús urbano de Guadalajara: XGuada, UAH y ordinaria (ALSA)", community: "Castilla-La Mancha",
@@ -1294,8 +1295,8 @@ export const CARDS: TransportCard[] = [
     notes: [
       "At a parking meter choose the bus card, not a parking ticket. If you buy a parking ticket by mistake, keep it: the council gives the money back after a check.",
     ],
-    unconfirmed: "Whether the kiosks also top up the ordinary ALSA card, and whether all of this still holds: it comes from council notes in the press, because the council's site could not be read.",
-    checked: "2026-12-26",
+    unconfirmed: "Whether the kiosks also top up the ordinary ALSA card and the UAH card. The council's page confirms kiosks and parking meters for the XGuada card, in a list of June 2025; the 8 euros and how to pay come from the press.",
+    checked: "2027-01-02",
   },
   {
     id: "puertollano-aibus", name: "Bonobús de Puertollano (Aibus)", community: "Castilla-La Mancha",
@@ -1304,11 +1305,11 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Puertollano",
     topUp: { how: "in-person", elsewhere: "At the Aibus kiosk on the Paseo de San Gregorio, behind the Casa de Baños (mornings)." },
     notes: [
-      "The half-price reduction on the passes was approved only until 31 December 2026.",
+      "The half-price reduction on the passes was approved only until 31 December 2026. No renewal for 2027 was found on 2 January 2027: ask the price before you pay.",
       "People over 65 and people with a disability ride free, but must apply first: over 65 at the kiosk or the citizens office (OAC), disability only at Servicios Sociales, calle Gran Capitán.",
     ],
     unconfirmed: "Whether the kiosk is still the only place to top up: this comes from council notes in the press, because the council's site could not be read.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "talavera-urbanos", name: "Tarjeta bonobús (Urbanos de Talavera)", community: "Castilla-La Mancha",
@@ -1332,10 +1333,10 @@ export const CARDS: TransportCard[] = [
     },
     balance: "The screen of the bus shows the trips left each time the card is used.",
     notes: [
-      "Old card: change it for the new one at the office before 31 December 2026, free of charge, or the money left on it is lost.",
+      "The old card worked only until 31 December 2026, and the operator said that money still on it is lost after that day. The new personal card is asked for at the customer office, Avenida de Toledo 10.",
     ],
     unconfirmed: "What the client area asks for to sign in and the size of the blocks of trips are not published.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "toledo-unauto", name: "Tarjeta Bono Bus y tarjetas mensuales de Toledo (UNAUTO)", community: "Castilla-La Mancha",
@@ -1357,7 +1358,7 @@ export const CARDS: TransportCard[] = [
       "Monthly cards: the online page lists them, but the operator's fares pages say that the General and the General Toledana (residents) are topped up only at the bus station, from the 25th of the month before. Ask UNAUTO (900 506 848) before paying one online.",
     ],
     unconfirmed: "The page shows what can be bought without signing in; whether the step after it asks for an account was not seen. Which number to type comes from an old press article.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   // Cataluña
   {
@@ -1378,7 +1379,7 @@ export const CARDS: TransportCard[] = [
       "The card renews by itself every year. The free card and the companion pass have a yearly fee: if it is not paid within two months the card stops working, until up to 24 hours after you pay.",
     ],
     unconfirmed: "The AMB also names TMB's website for buying the T-4, but elsewhere on the same page says that will come later; TMB does not list it. It is not published until which day of 2027 a started T-4 works.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "barcelona-hola", name: "Hola Barcelona Travel Card (TMB)", community: "Cataluña",
@@ -1389,7 +1390,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The days run without a break, in hours (1 day is 24 hours), from the first time the card is used.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "barcelona-t-mobilitat", name: "T-mobilitat (ATM, TMB, FGC)", community: "Cataluña",
@@ -1410,7 +1411,7 @@ export const CARDS: TransportCard[] = [
       "Lost card: block a plastic card with your name, then get the duplicate in person, with what was left on it (a child's T-16 also by post: ask on 900 928 900); T-usual and T-jove days keep running. A cardboard card, also a cardboard T-usual, cannot be blocked: what was on it is lost.",
       "T-casual, T-familiar and T-grup do not work at the metro stations of the airport (Aeroport T1 and T2, line L9 Sud). T-usual and T-jove do; T-dia covers one trip each way.",
     ],
-    checked: "2026-12-27",
+    checked: "2027-01-02",
     tried: "2026-12-30",
   },
   {
@@ -1451,21 +1452,21 @@ export const CARDS: TransportCard[] = [
       "Some pages of the operator's site, atmgirona.cat, carried adverts that are not the operator's: do not follow them.",
     ],
     unconfirmed: "Until which day of 2027 a title bought in 2026 works.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "girona-tmg", name: "Targetes BUS 18, BUS 25, BUS UdG, BUS 65, BUS 70 i BUS SOCIAL (Girona)", community: "Cataluña",
     places: ["Girona", "Gerona", "Salt"],
     aliases: ["TMG", "BUS 18 Girona", "BUS 25 Girona", "BUS UdG", "BUS 65 Girona", "BUS 70 Girona", "BUS SOCIAL Girona", "bus de Girona", "TEISA Girona"],
     validOn: "city buses of Girona and nearby towns run by TMG and TEISA; only for people registered in the city of Girona aged 17 to 25 or from 65 (65 to 69 with a low income) or on some pensions, and for students of the UdG",
-    topUp: { how: "in-person", elsewhere: "BUS 18 and BUS 25: on board the TMG buses (L1, L2, L5, L7, L8, L10, L11 and L12), with a contactless bank card or phone. BUS 65, BUS 70 and BUS SOCIAL give free trips every month." },
+    topUp: { how: "in-person", elsewhere: "BUS 18 and BUS 25: on board the TMG buses (L1, L2, L5, L7, L8, L10, L11 and L12), with a contactless bank card or phone, or at the TMG-Girocleta office (BUS 18 also in cash). BUS 65, BUS 70 and BUS SOCIAL give free trips every month." },
     notes: [
       "TMG buses take no cash.",
-      "The BUS UdG card gives free changes only between TMG lines.",
+      "The BUS UdG card of 2026-2027 could be requested only until 31 December 2026. One already issued works until 31 August 2027: 380 trips, at most 4 a day, only on the TMG lines, not on those of TEISA.",
       "The ATM card of Girona is a different card and is not topped up on these buses.",
     ],
     unconfirmed: "Where the BUS UdG card is topped up, and whether TEISA buses (L3, L4, L6, L9 and L16) top up cards, is not said.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "lleida-atm", name: "Targeta ATM de l'Àrea de Lleida", community: "Cataluña",
@@ -1484,7 +1485,7 @@ export const CARDS: TransportCard[] = [
       "Unused titles are never refunded.",
       "The trains to Balaguer and La Pobla de Segur (RL1 and RL2) are run by FGC, not by Renfe; RL3 and RL4 pass from Renfe to FGC on 1 March 2027 (read in the press).",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "lleida-moventis", name: "T-Nostra, T-Jove, T-Estudiant i T-Temps (bus urbà de Lleida, Moventis)", community: "Cataluña",
@@ -1493,7 +1494,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Lleida; only for children, students, retired people and people with a disability",
     topUp: { how: "in-person", elsewhere: "At the customer offices of Moventis Autobusos de Lleida: Plaça Espanya 1 (entrance on Avinguda de Madrid) and Plaça de Sant Joan. They take bank cards and cash." },
     unconfirmed: "The company only says that these cards are issued at its offices: ask there, or on 973 27 29 99, whether they are also topped up on the bus or in shops.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "manresa-bus", name: "T-10, T-Mes, T-Bonificada i TJove 18 (Manresa Bus)", community: "Cataluña",
@@ -1507,7 +1508,7 @@ export const CARDS: TransportCard[] = [
       "The operator's website says the T-10 also ends at the next fare change; its leaflet gives 2 months more. Use it before the change.",
       "T-casual, T-usual and the other integrated titles of the Barcelona area go on the T-mobilitat card, not on these.",
     ],
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "reus-transport", name: "Targetes T10, T10/30 i TMES (Reus Transport)", community: "Cataluña",
@@ -1520,7 +1521,7 @@ export const CARDS: TransportCard[] = [
       "The 10 trips of a T10 top-up must be used within 3 months of the first one; those of a T10/30 within 30 days.",
       "A T10 or T10/30 card holds 5 top-ups at most, a TMES card 2.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "sabadell-t-sabadell", name: "T-Sabadell (city buses of Sabadell, TUS)", community: "Cataluña",
@@ -1542,13 +1543,13 @@ export const CARDS: TransportCard[] = [
       can: "link a card, and block a lost one without losing its passes",
     },
     notes: [
-      "The old magnetic cards work only until 31 December 2026, and a pass already started on one cannot be exchanged after that day. The new card is sold only in person, at a punTUS or the Oficina de Mobilitat.",
+      "The old magnetic cards stopped working after 31 December 2026, and a pass already started on one can no longer be exchanged. The new card is sold only in person, at a punTUS or the Oficina de Mobilitat.",
       "On the site, top up the card itself (suport físic), not the main account (compte principal): a pass stays where it was bought and cannot be moved to another card or to the phone.",
       "A lost cardboard card, or a plastic one not linked to an account, loses its passes.",
       "After a change of fares, a pass already bought works for only 2 more months. One not started can be exchanged until 4 months after the change, paying the difference; a started one cannot.",
     ],
     unconfirmed: "How soon after paying the pass works is not published.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "sant-cugat-moventis", name: "Targeta multiviatge del bus urbà de Sant Cugat (Moventis)", community: "Cataluña",
@@ -1567,8 +1568,8 @@ export const CARDS: TransportCard[] = [
       "The T-10 sold on the bus is a different ticket, and the T-mobilitat a different card.",
       "Residents of Sant Cugat who are over 65, retired, pensioners, unemployed or have a disability can ask the council for a free card (targeta social) instead.",
     ],
-    unconfirmed: "The top-up site does not let automatic readers in: what it asks for and what to do after paying were not seen.",
-    checked: "2026-12-26",
+    unconfirmed: "The sign-in asks for a user name and a password. What comes after it, and what to do after paying, was not seen.",
+    checked: "2027-01-02",
   },
   {
     id: "tarragona-atm", name: "Targeta ATM del Camp de Tarragona", community: "Cataluña",
@@ -1577,11 +1578,11 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Tarragona (EMT, which also sells passes of its own on another card), intercity buses and some trains of Camp de Tarragona, and intercity buses of Terres de l'Ebre",
     topUp: { how: "in-person", elsewhere: "At the ATM's sales network (mostly tobacconists and kiosks) and its customer centre. In Tarragona also on board the EMT city buses and at the EMT offices." },
     notes: [
-      "A T-10 bought in 2026 works until 28 February 2027. A T-MES, T-10/30, T-50/30, T-JOVE or T-70/90 started by then runs until it is used up or expires (read in the press).",
-      "From 1 January 2027 a card with a title still to start takes no top-up (read in the press).",
+      "A T-10 bought in 2026 works until 28 February 2027. A T-MES, T-10/30, T-50/30, T-JOVE or T-70/90 started by then runs until it is used up or expires.",
+      "From 1 January 2027 a card with a title still to start takes no top-up.",
     ],
-    unconfirmed: "The ATM's own site could not be read. Whether the city buses of Reus take this card is not said by Reus Transport: ask on 977 300 006.",
-    checked: "2026-12-26",
+    unconfirmed: "Whether the city buses of Reus take this card is not said by Reus Transport: ask on 977 300 006.",
+    checked: "2027-01-02",
   },
   {
     id: "terres-ebre-hife-targetes", name: "Tarjeta T10/120 Terres de l'Ebre and HIFE discount card", community: "Cataluña",
@@ -1595,7 +1596,7 @@ export const CARDS: TransportCard[] = [
       "The cards carry no name: a lost card and its balance cannot be recovered.",
       "To Tarragona the ATM card of Camp de Tarragona is used since 2 March 2026 (read in the press), though HIFE's conditions still name Tarragona for its discount card: ask before topping up for that route.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Comunitat Valenciana
   {
@@ -1628,14 +1629,14 @@ export const CARDS: TransportCard[] = [
     },
     balance: "The reader on the bus or tram shows the trips left at each tap; sales points and bus drivers can tell it too.",
     notes: [
-      "Bono Multiviaje and Bono Escolar trips bought before 1 October 2026 can no longer be used; exchange them by 31 December 2026, paying the difference.",
-      "Every other TAM pass bought at the discount of 2026 (Jove, 30 días, Ruta 4/30, and Multiviaje or Escolar bought from 1 October on) can be used until 31 January 2027, also when it was paid online and not yet loaded; what is left can be exchanged from 1 January to 31 March 2027, paying the difference. TRAM's page, for both networks, now says 31 July 2027: ask TAM before counting on it.",
+      "Bono Multiviaje and Bono Escolar trips bought before 1 October 2026 can no longer be used, and the time to exchange them ended on 31 December 2026.",
+      "Every other TAM pass bought at the discount of 2026 can be used until 31 January 2027, also when it was paid online and not yet loaded; what is left can be exchanged until 31 March 2027, paying the difference. Discounted ones bought from 1 January to 30 June 2027 can be used until 31 July 2027, and exchanged from 1 July to 30 September 2027, paying the difference.",
       "The Bono Jove of 30 trips cannot be topped up after 31 December 2026: what is left is exchanged for the Bono Mensual Jove.",
       "A Bono 30 días or Ruta 4/30 takes no new top-up while one is active or still to start: do not pay for it before.",
       "On a personal pass, the ID you give must match the one on the pass, or the top-up is not valid.",
     ],
     unconfirmed: "No official page says that metropolitan buses or the tram can load a web top-up. The list of passes sold online opens only after signing in.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "alicante-tram-fgv", name: "Bono 10 and Bono 30 (TRAM d'Alacant)", community: "Comunitat Valenciana",
@@ -1651,11 +1652,11 @@ export const CARDS: TransportCard[] = [
     },
     notes: [
       "For trips inside zone A (lines 2, 3, 4 and 5, and line 1 from Luceros to Venta Lanuza) use a TAM pass on the Móbilis card.",
-      "Passes bought before 1 October 2026 can no longer be used; exchange them by 31 December 2026, paying the difference.",
-      "Passes bought at the discounted price from 1 October 2026 to 30 June 2027 can be used until 31 July 2027. Unused ones can be exchanged from 1 July to 30 September 2027, paying the difference.",
+      "Passes bought before 1 October 2026 can no longer be used, and the time to exchange them ended on 31 December 2026.",
+      "Discounted passes bought from 1 January to 30 June 2027 can be used until 31 July 2027, and exchanged from 1 July to 30 September 2027, paying the difference. Those bought from 1 October to 31 December 2026: the TRAM's page gives 31 July 2027 too, but the regional decree 31 January 2027, with exchange until 31 March 2027. Use them by 31 January, or ask first.",
     ],
     unconfirmed: "That the app tops up by NFC comes only from an FGV notice of 2018; the app's store page says just that it tops up online. What to do after paying, and whether it works on iPhone, is not published.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "benidorm-llorente-bus", name: "Tarjeta Bus and Tarjeta Eco (Llorente Bus, Avanza Benidorm)", community: "Comunitat Valenciana",
@@ -1669,11 +1670,11 @@ export const CARDS: TransportCard[] = [
     },
     notes: [
       "The tourist cards (24 hours, 72 hours, 7 days) cannot be topped up.",
-      "A Tarjeta Eco loaded at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree: ask on 965 854 322 before loading 30 days now.",
+      "A Tarjeta Eco loaded at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree. Discounted ones loaded from 1 January to 30 June 2027 can be used until 15 July 2027.",
       "The Tarjeta Eco does not work on lines 16 (Guadalest) and 18 (Fuentes del Algar).",
     ],
     unconfirmed: "The operator does not say whether the phone needs NFC, or what to do after paying: ask on 965 854 322 before paying. The app's iPhone page does not mention top-ups.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "castello-tucs-mobilis", name: "Bono-bus and Bono Joven of Castelló (TUCS, buses and TRAM)", community: "Comunitat Valenciana",
@@ -1684,10 +1685,10 @@ export const CARDS: TransportCard[] = [
     balance: "The app Recarga Castelló (Android with NFC) reads the card and shows the trips left or the dates.",
     notes: [
       "In the app, after paying go back to it without closing it and hold the card to the phone again until it says the card was recorded. Then read the card once more: if the balance or dates have not changed, repeat the recording.",
-      "Passes bought at the discounted price until 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027 by paying the difference; after that TUCS neither exchanges nor refunds them.",
+      "Passes bought at the discounted price until 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027 by paying the difference; after that TUCS neither exchanges nor refunds them. Discounted ones bought from 1 January to 30 June 2027 can be used until 31 July 2027, and exchanged from 1 July to 30 September 2027, paying the difference.",
     ],
-    unconfirmed: "TUCS's own website does not mention the app; its store page says it is authorised for the city's titles, without listing which passes. No iPhone version and no web top-up were found.",
-    checked: "2026-12-26",
+    unconfirmed: "TUCS's own website does not mention the app, but the regional government names it as a way to load the discounted titles. No iPhone version and no web top-up were found.",
+    checked: "2027-01-02",
   },
   {
     id: "castello-hicid-bono-multiviaje", name: "Bono Multiviaje y Bono 10 (La Hispano del Cid, HICID)", community: "Comunitat Valenciana",
@@ -1698,10 +1699,10 @@ export const CARDS: TransportCard[] = [
     notes: [
       "Check the company and the line before you buy. From Vila-real and Burriana two kinds of line go to Castelló, each with its own pass, and no page says that one works on the other. In Almassora another company, HIFE, sells its own Bono 10 on board.",
       "The first Bono Multiviaje card is provisional, and what the card itself costs is not given back. The company will announce the swap, free, for the definitive card: it holds money, is topped up on the bus, and each trip takes the fare off it.",
-      "By the regional decree, trips bought at the discounted price until 31 December 2026 can be used only until 15 January 2027: now buy only what you will use by then.",
+      "By the regional decree, trips bought at the discounted price until 31 December 2026 can be used only until 15 January 2027. Discounted ones bought from 1 January to 30 June 2027 can be used until 15 July 2027 (on some money cards, until 30 June).",
     ],
     unconfirmed: "Whether the definitive card has started, and whether the provisional one is loaded with trips or only lowers the price of each ticket, were not found: the only notice about them is from September 2025. Ask on 900 701 189 (free).",
-    checked: "2026-12-27",
+    checked: "2027-01-02",
   },
   {
     id: "denia-busdenia", name: "Abonaments BusDénia (10 trips, 40 trips, over 65 and under 18)", community: "Comunitat Valenciana",
@@ -1713,7 +1714,7 @@ export const CARDS: TransportCard[] = [
       "Topping up on the web (busdenia.com) and in the app is announced as coming soon: it had not started on 30 December 2026.",
       "The 40-trip pass lasts 90 days from the first trip.",
     ],
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "elche-avanza-auesa", name: "Bono Bus of Elche (AUESA, Avanza)", community: "Comunitat Valenciana",
@@ -1780,11 +1781,11 @@ export const CARDS: TransportCard[] = [
       "On the city buses of Torrevieja these intercity cards pay the full single fare, and stop working there on 8 February 2027. The new city cards with the same names (TarjetaBUS, Tarjeta Azul) are others: see torrevieja-avanza.",
       "The Tarjeta UA works only on the line Torrevieja - Universidad de Alicante.",
       "The Tarjeta MOVE (children born since 2013) travels free: nothing to top up.",
-      "A Tarjeta UA loaded at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree: ask on 965 710 449 before topping up now.",
+      "A Tarjeta UA loaded at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree. Discounted ones loaded from 1 January to 30 June 2027 can be used until 15 July 2027.",
       "A TarjetaBus expires 3 years after its first use.",
     ],
     unconfirmed: "The operator's conditions for the UNI card also name a \"quiosco virtual\" for topping up, without saying what it is; no web page for it was found.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "valencia-emt", name: "Bonobús and EMT Jove on the Móbilis card (EMT València)", community: "Comunitat Valenciana",
@@ -1811,7 +1812,7 @@ export const CARDS: TransportCard[] = [
       "The yearly passes Bono Oro and EMT ambTU are not sold online: they end on 31 December, and the one for the next year is loaded at a tobacconist, a kiosk or an EMT customer office.",
     ],
     unconfirmed: "Whether the checkout asks for an account was not seen. EMT does not say until when trips bought at the discount of 2026 can be used.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "valencia-metrovalencia-tuin", name: "TuiN card (Metrovalencia)", community: "Comunitat Valenciana",
@@ -1834,11 +1835,11 @@ export const CARDS: TransportCard[] = [
       note: "An anonymous card must first be registered in the account, on the website.",
     },
     notes: [
-      "Titles bought at the discounted price from 1 July 2025 to 30 June 2027 can be used until 31 July 2027. Unused ones can be exchanged from 1 July to 30 September 2027, paying the difference.",
+      "Discounted titles bought from 1 January to 30 June 2027 can be used until 31 July 2027, and exchanged from 1 July to 30 September 2027, paying the difference. Those bought until 31 December 2026: Metrovalencia's page gives 31 July 2027 too, but the regional decree 31 January 2027, with exchange until 31 March 2027. Use them by 31 January, or ask first.",
       "A plastic card takes no more top-ups after 5 years, a cardboard one after 3; the money already on it can still be used.",
     ],
     unconfirmed: "Metrovalencia does not say how long to wait before going to the machine, or whether a top-up that is never activated is lost.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "valencia-suma-mobilis", name: "SUMA titles on the SUMA or Móbilis card (ATMV, València)", community: "Comunitat Valenciana",
@@ -1849,13 +1850,13 @@ export const CARDS: TransportCard[] = [
     balance: "The app RecargaSUMA (Android with NFC) reads the card and shows the trips left or the dates; a SUMA sales point (tobacconist, kiosk) can read it too.",
     notes: [
       "In the app, after paying go back to it without closing it and hold the card to the phone again until it says the card was recorded. Then read the card once more: if the balance or dates have not changed, repeat the recording.",
-      "Titles bought at the discounted price until 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027 by paying the difference.",
+      "Titles bought at the discounted price until 31 December 2026 can be used until 31 January 2027. Unused ones can be exchanged from 1 January to 31 March 2027 by paying the difference. Discounted ones bought from 1 January to 30 June 2027 can be used until 31 July 2027, and exchanged from 1 July to 30 September 2027, paying the difference. Cercanías combinations with zone D have no discount now.",
       "Use up what is left at the old fare before loading a SUMA title at a new fare: the new one cannot be loaded until then.",
       "A SUMA title works only in the zones it was bought for (A, B, C, D): take all the zones the trip crosses. For the metro stop of the airport (Aeroport) it must have the sign +, such as AB+ or SUMA T1+.",
-      "The free card Recuperem València, for people registered in the towns hit by the floods of October 2024, works until 31 December 2026 (read in the press); no extension was found.",
+      "The free card Recuperem València, for people registered in the towns hit by the floods of October 2024, stays free until 30 June 2027.",
     ],
     unconfirmed: "No iPhone version of RecargaSUMA was found, and the list of ways to top up of ATMV has no website. Whether SUMA works on the trains north of Castelló (Benicàssim to Vinaròs) was not found: ask Renfe.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "vall-uixo-avsa-bono10", name: "Bono 10 (AVSA, La Vall d'Uixó y Sagunt)", community: "Comunitat Valenciana",
@@ -1867,12 +1868,12 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The buses from La Vall d'Uixó to Nules, Vila-real and Castelló and to the beaches of Moncofa and Xilxes are run by La Hispano del Cid, with a pass of its own (castello-hicid-bono-multiviaje): do not top up this Bono 10 for them. For line 113 from La Vall d'Uixó to València, AVSA names only SUMA titles (valencia-suma-mobilis).",
       "Cards from La Vall d'Uixó: the trips are lost one year after the last top-up.",
-      "Cards from La Vall d'Uixó: trips bought at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree: ask AVSA (964 697 900) before topping up now.",
+      "Cards from La Vall d'Uixó: trips bought at the discounted price until 31 December 2026 can be used only until 15 January 2027, by the regional decree. Discounted ones bought from 1 January to 30 June 2027 can be used until 15 July 2027. Before topping up, ask AVSA (964 697 900) whether the card still works on your line.",
       "Sagunt passes: use the trips within 60 days of the last top-up; one operator page says 60 days and another 120.",
       "In Sagunt the Bono 10 Transport has been replaced by SUMA 10; the Jubilat and Estudiant passes stay.",
     ],
     unconfirmed: "The operator's site links to an app that tops up Móbilis cards, but the app is no longer in the Google Play shop. Whether the Bono 10 of La Vall d'Uixó still works on line 113 was not found: ask on 964 697 900.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Extremadura
   {
@@ -1884,8 +1885,8 @@ export const CARDS: TransportCard[] = [
     notes: [
       "Before you pay in the app, ask TUBASA whether the money goes to your plastic card: it seems to be a separate digital pass.",
     ],
-    unconfirmed: "The operator's site could not be opened: the places to top up come from search results of its pages.",
-    checked: "2026-12-26",
+    unconfirmed: "The operator's page names the bus and Plaza de la Libertad; other sales points come from search results. Its fares were given until 31 December 2026: the council has announced that the 50% discount goes on, without an end date.",
+    checked: "2027-01-02",
   },
   {
     id: "caceres-vectalia", name: "Bono-Bus y Abono Mensual de Cáceres (Vectalia)", community: "Extremadura",
@@ -1917,7 +1918,7 @@ export const CARDS: TransportCard[] = [
   {
     id: "extremadura-tarjeta-movilidad", name: "Tarjeta de Movilidad Extremadura (replaces the ATG and SATE cards)", community: "Extremadura",
     places: ["Extremadura", "Badajoz", "Cáceres", "Mérida", "Plasencia", "Don Benito", "Villanueva de la Serena", "Almendralejo", "Zafra", "Navalmoral de la Mata", "Coria, Cáceres", "Trujillo", "Jerez de los Caballeros", "Montijo", "Olivenza", "Villafranca de los Barros"],
-    aliases: ["Tarjeta de Movilidad Extremeña", "Abono de Transporte Gratuito de Extremadura", "ATG Extremadura", "SATE", "Tarjeta SATE", "Tarjeta de Transporte Subvencionado de Extremadura", "Tarjeta de Transporte de Extremadura", "autobús gratis Extremadura"],
+    aliases: ["Tarjeta de Movilidad Extremeña", "Abono de Transporte Gratuito de Extremadura", "ATG Extremadura", "SATE", "Tarjeta SATE", "Tarjeta de Transporte Subvencionado de Extremadura", "Tarjeta de Transporte de Extremadura", "Tarjeta Transporte Extremadura", "autobús gratis Extremadura"],
     validOn: "intercity buses within Extremadura (not city buses)",
     topUp: { how: "none", elsewhere: "The ticket is free: show the card when you buy it and when you get on the bus." },
     balance: "The card's official site (ws-satedni.gobex.es/Cliente_SATE, Consultar tarjeta) says whether the card is valid. The rider types a DNI number and a birth date there (never ask for them) on a page without encryption: better call 927 83 16 43, or at least do not use a public wifi.",
@@ -1926,8 +1927,8 @@ export const CARDS: TransportCard[] = [
       "The new card comes by post if the old one is valid and your address is right. Until it comes, the new ticket machines may not recognise an old card: ask for the temporary QR on 927 83 16 43, or on the card's official site (ws-satedni.gobex.es/Cliente_SATE, Generar QR Temporal), and always show it together with the old card. The QR alone is not valid.",
       "A first or replacement card costs a fee and takes up to 3 months.",
     ],
-    unconfirmed: "What happens after 31 December 2026, when the cards expire: a consumer association says free travel goes on.",
-    checked: "2026-12-26",
+    unconfirmed: "Until when a card issued for 2026 is valid. The Junta's page still describes free travel (1 January 2027) but marks the applications for 2027 as not open yet. The press says that free travel for 2027 was approved on 29 December 2026 and that holders need to do nothing.",
+    checked: "2027-01-02",
   },
   {
     id: "merida-vectalia", name: "Bonobús y bonos mensuales de Mérida (Vectalia)", community: "Extremadura",
@@ -1936,7 +1937,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Mérida (not the special lines)",
     topUp: { how: "in-person", elsewhere: "On the bus or at the Vectalia customer office, calle Cabo Verde. Some special passes: only at the office, which also gives out new cards." },
     notes: [
-      "Topping up the 10-trip and monthly passes is free until 31 December 2026: ask before you pay.",
+      "Topping up the 10-trip and monthly passes was free until 31 December 2026: ask before you pay.",
       "The 10 trips must be used within one year.",
     ],
     unconfirmed: "The operator's site could not be opened: where the card is topped up comes from the council's mobility plan of 2026, the rest from search results. Whether top-ups stay free in 2027: the operator says no, the press says yes. Whether the app Vecticket still tops up Mérida cards by holding them to an Android phone with NFC: its shop page speaks of other passes.",
@@ -1952,7 +1953,7 @@ export const CARDS: TransportCard[] = [
       "A lost card is replaced for a fee; the operator only promises to keep what was left on the monthly card.",
       "For the first monthly card, bring the bus a recent photo and a copy of your DNI.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Galicia
   {
@@ -1968,7 +1969,7 @@ export const CARDS: TransportCard[] = [
       "The plastic card has two separate purses: at the ABANCA machine choose the transport one (5 to 60 euros). Money in the municipal services purse does not pay the bus.",
     ],
     unconfirmed: "ABANCA customers can pay for transport purse cards in its online banking and then load them at a cash machine; it does not say whether this card is included.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "galicia-mobt", name: "MoBT (Xunta de Galicia: QR code on the phone with an online purse)", community: "Galicia",
@@ -1994,14 +1995,14 @@ export const CARDS: TransportCard[] = [
       "The plastic TMG and Xente Nova cards are not topped up here.",
     ],
     unconfirmed: "No official page says how soon the money can be used after paying.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "galicia-tmg", name: "Tarxeta da Mobilidade de Galicia (TMG) and Tarxeta Xente Nova (Xunta de Galicia)", community: "Galicia",
     places: ["A Coruña", "La Coruña", "Santiago de Compostela", "Vigo", "Ferrol", "Lugo", "Pontevedra", "Ourense", "Orense", "Cangas do Morrazo", "Moaña", "Galicia", "Santiago", "Ames", "Arteixo", "Betanzos", "Boiro", "Cambre", "Carballo", "Culleredo", "Fene", "A Laracha", "Narón", "Noia", "Oleiros", "Ordes", "Rianxo", "Ribeira", "Sada", "Teo", "Foz", "Monforte de Lemos", "Ribadeo", "Sarria", "Vilalba", "Viveiro", "Barbadás", "O Barco de Valdeorras", "O Carballiño", "Verín", "Baiona", "Bueu", "Cambados", "A Estrada", "Gondomar", "O Grove", "A Guarda", "Lalín", "Marín", "Mos", "Nigrán", "Poio", "Ponteareas", "O Porriño", "Redondela", "Salvaterra de Miño", "Sanxenxo", "Tomiño", "Tui", "Vilagarcía de Arousa", "Vilanova de Arousa", "As Pontes"],
     aliases: ["TMG", "Tarxeta Metropolitana de Galicia", "Tarjeta Metropolitana de Galicia", "Tarjeta de la Movilidad de Galicia", "Transporte Metropolitano de Galicia", "Tarxeta Xente Nova", "Tarjeta Xente Nova", "Xente Nova", "tarjeta de la Xunta para el bus", "Monbus Galicia"],
     validOn: "Xunta interurban buses, Vigo boats and Renfe trains near Ferrol; the TMG also on city buses of A Coruña, Ferrol, Lugo, Santiago and Pontevedra",
-    topUp: { how: "in-person", elsewhere: "At any ABANCA cash machine: 10 to 60 euros a day, in steps of 10. ABANCA customers can also pay in the bank's website or app, then must put the card in an ABANCA machine to load it. On the Xunta bus lines that have it, MoBT (galicia-mobt) is topped up online, without NFC: it is a separate purse, used with a QR code on the phone." },
+    topUp: { how: "in-person", elsewhere: "At any ABANCA cash machine: 10 to 60 euros a day, in steps of 10. ABANCA customers can also pay in the bank's website or app, then must put the card in an ABANCA machine to load it. On the Xunta bus lines that have it, MoBT (galicia-mobt) is topped up online, without NFC: it is a separate purse, used with a QR code on the phone. As a trial, the money of a TMG can be moved to it at three ABANCA machines: in A Coruña, Cantón Grande 1 and the bus station, and in Arteixo, Avenida Fisterra 163. You first need a MoBT account with the same NIF or NIE, and its QR code." },
     balance: "ABANCA cash machines show it.",
     notes: [
       "Collect refunds (frequent trips, Xente Nova) at an ABANCA machine within 2 months, or they lapse.",
@@ -2009,7 +2010,7 @@ export const CARDS: TransportCard[] = [
       "Credit cards and cards of other banks can pay a commission.",
     ],
     unconfirmed: "Whether the new STELA buses of Santiago take the TMG: the Xunta says city buses there do, the STELA site does not mention it.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "lugo-tarxeta-cidada", name: "Tarxeta Cidadá de Lugo", community: "Galicia",
@@ -2022,7 +2023,7 @@ export const CARDS: TransportCard[] = [
       "The card has two separate purses: at ABANCA choose the transport one (5 to 60 euros). Money put in the municipal services purse pays parking (ORA), not the bus.",
     ],
     unconfirmed: "The council page is old. Whether ABANCA's online banking also pays this top-up, as it does for the Xunta card: ask the bank.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "ourense-milenio", name: "Tarjeta Milenio (city buses of Ourense)", community: "Galicia",
@@ -2052,7 +2053,7 @@ export const CARDS: TransportCard[] = [
       "The site also has an account, with the same user as the Stela Bus app, but it is not needed for a top-up and no official page says what it shows.",
     ],
     unconfirmed: "No official page says whether a card of the old operator (Tussa) works here; the press says those cards are being replaced by new ones.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "vigo-passvigo", name: "Tarxeta PassVigo (city bus card of Vigo)", community: "Galicia",
@@ -2071,8 +2072,8 @@ export const CARDS: TransportCard[] = [
       "Bank cards of other banks pay a commission at the ABANCA machine.",
       "If your student or social profile runs out, the card still works, but each trip costs the full fare until you renew it on that site.",
     ],
-    unconfirmed: "The card's site could not be opened: the amounts, the balance and the expiry date come from search results of its pages. Whether its online top-up page (https://passvigo.vigo.org/recargar-tarxeta) works: its other pages name only ABANCA machines.",
-    checked: "2026-12-26",
+    unconfirmed: "The balance and the expiry date come from search results of the card's site. Whether its online top-up page (https://passvigo.vigo.org/recargar-tarxeta) works: its home page has no link to it, and its help names only ABANCA machines.",
+    checked: "2027-01-02",
   },
   // La Rioja
   {
@@ -2082,7 +2083,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Calahorra",
     topUp: { how: "in-person", elsewhere: "The card: on the bus itself, at least 10 trips each time; it is sold at the bus station. The app Urbano Calahorra (Android and iPhone) also sells the passes and tickets, to use from the app when boarding." },
     unconfirmed: "No page says whether a pass bought in the app can be loaded on the plastic card, or whether the phone needs NFC.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "haro-urbano", name: "Bonobús (Urbano de Haro)", community: "La Rioja",
@@ -2090,7 +2091,7 @@ export const CARDS: TransportCard[] = [
     aliases: ["Urbano Haro", "bonobús Haro", "Jiménez Movilidad"],
     validOn: "city buses of Haro",
     topUp: { how: "in-person", elsewhere: "On the bus, at least 10 trips each time. The card is asked for at the council offices." },
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "larioja-metropolitano", name: "Tarjeta monedero del Transporte Metropolitano de La Rioja", community: "La Rioja",
@@ -2116,7 +2117,7 @@ export const CARDS: TransportCard[] = [
       "This card is not the bonobús of the city buses of Logroño: each has its own top-up page.",
     ],
     unconfirmed: "The operator does not say how long to wait before the first bus. The regional government also lists tobacconists, shops and cash on the bus, seen only in search results.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "logrono-bonobus", name: "Bonobús de Logroño (Logroño Bus)", community: "La Rioja",
@@ -2139,7 +2140,7 @@ export const CARDS: TransportCard[] = [
       note: "You can register on the page, then link the card with its serial number.",
     },
     unconfirmed: "The city does not say how long to wait after paying; the page only says that the balance is updated \"en breve\". Not confirmed that monthly passes can be topped up there.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Comunidad de Madrid
   {
@@ -2156,7 +2157,7 @@ export const CARDS: TransportCard[] = [
       "In the Android app use the part called Tarjeta Física. If you turn the card into a virtual one, the plastic card is blocked for good, and a new plastic card is paid for at a CRTM office. That app does not load single tickets or the 10-trip tickets of Metro Ligero Oeste, TFM and the Parla tram: use a machine.",
       "The visitors' Madrid City Card is another card, not topped up this way.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Región de Murcia
   {
@@ -2194,7 +2195,7 @@ export const CARDS: TransportCard[] = [
       "The top-up waits, for 10 days at most, while the card has no room (20 trips for the 10-trip pass, 40 for the 30-trip pass, 60 for the 50-trip pass) or still has trips of a different pass: use those up first.",
     ],
     unconfirmed: "Whether the checkout asks for an account was not seen. The shop does not say where the TNS number is printed; a ticket from an earlier top-up may show it.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "murcia-alcantarilla-santomera-beniel-monbus", name: "Bono Transbordo Alcantarilla and Bono Transbordo Beniel-Santomera (Monbus)", community: "Región de Murcia",
@@ -2220,9 +2221,9 @@ export const CARDS: TransportCard[] = [
       "While the public discount lasts, you cannot add a new 30-day top-up before the last one ends.",
       "The machines at Los Cubos, Guadalupe, Reyes Católicos and El Portón take no banknotes.",
       "The council has announced free travel inside the municipality of Murcia on the city buses, the district (pedanías) buses and the tram until 6 January 2027, and on the tranvibús until June 2027 (read in the press). Still hold your card to the reader: nothing is taken off. Without a card, ask the bus driver for the free ticket; on the tram none is needed. Do not top up a Unibono before 7 January 2027, because its 30 days start at once.",
-      "The press says that the council also sells, since December 2026, two new 30-day passes (one for students, one for everyone else) for unlimited trips on the buses and the tram, to use from 7 January 2027. The tram's pages do not mention them and where they are sold was not found: ask on 900 909 693 before you top up a Unibono, which works only on the tram.",
+      "The council has announced two new 30-day passes, 12 euros for students and 21 for everyone else, on sale since December 2026 and to use from 7 January 2027; the cards of today stay valid. That they work on the buses and the tram is said only by the press, and where they are sold was not found: ask on 900 909 693 before you top up a Unibono, which works only on the tram.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "murcia-interbus-bono-digital", name: "Bono digital multiviaje (Interbus)", community: "Región de Murcia",
@@ -2248,7 +2249,7 @@ export const CARDS: TransportCard[] = [
       "Interbus says multi-trip passes bought until 31 December 2026 can be used until 31 January 2027: check the expiry date in CONSULTAR BONOS.",
     ],
     unconfirmed: "The operator's guide shows the purchase without an account, but the shop itself was not tried. Which routes have a digital pass is seen only in the shop.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "murcia-interbus-tarjeta", name: "Bono multiviaje on the plastic card (Interbus)", community: "Región de Murcia",
@@ -2262,7 +2263,7 @@ export const CARDS: TransportCard[] = [
       "The price lists of 2026 and 2027 have no such pass for La Unión, Torre-Pacheco, San Javier or San Pedro del Pinatar.",
       "The student pass of the Molina de Segura area is personal: ask for the card at the ticket office of the bus station of Murcia.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Navarra
   {
@@ -2291,7 +2292,7 @@ export const CARDS: TransportCard[] = [
       "If you paid and it never arrives, go with the receipt to the office at Calle Navas de Tolosa 29, Pamplona.",
     ],
     unconfirmed: "Cancelling: the FAQ gives 5 minutes, but the conditions of sale say that a top-up cannot be undone.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "tudela-urbano", name: "Tarjeta Multiviaje (bonobús) de Tudela", community: "Navarra",
@@ -2300,7 +2301,7 @@ export const CARDS: TransportCard[] = [
     validOn: "city buses of Tudela",
     topUp: { how: "in-person", elsewhere: "At the ticket office of Tudela bus station, in steps of 5 euros. The app Urbano Tudela sells separate tickets and passes that are used from the phone." },
     unconfirmed: "No page says that the app can top up the plastic card.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // País Vasco
   {
@@ -2313,7 +2314,7 @@ export const CARDS: TransportCard[] = [
     notes: [
       "The 30-day pass (30D) only goes on a personalised card, and works only on the tram and the city buses of Vitoria-Gasteiz.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "bizkaia-barik", name: "Tarjeta Barik (Bizkaia)", community: "País Vasco",
@@ -2327,7 +2328,7 @@ export const CARDS: TransportCard[] = [
       offers: "money, 5 to 50 euros each time, at most 90 on the card; Bidai and Gazte passes on a personalised card",
       have: "the 13 digits of the card and a bank card",
       after: "The money is NOT on the card yet. Have the card read at a Barik top-up point (machine of Metro Bilbao, Euskotren or the tram, Bilbobus or Bizkaibus booth, tobacconist, kiosk or shop with the Barik sign), or hold it to an NFC phone with the Barik NFC app. Only that loads it: NOT a bus, NOT a station gate. It can take up to 24 hours to be ready at every point.",
-      elsewhere: "In one step: the Barik NFC app, or paying at those same points.",
+      elsewhere: "In one step: the Barik NFC app, on an iPhone 7 or later also the Barik Mobile app, or paying at those same points.",
     },
     account: {
       at: "https://www.ctb.eus/mibarik/",
@@ -2348,7 +2349,7 @@ export const CARDS: TransportCard[] = [
       "The visitors' Bilbao Bizkaia Card is another card, not topped up here.",
     ],
     unconfirmed: "The pages do not say where the 13 digits are on the card.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "gipuzkoa-mugi", name: "Tarjeta MUGI / Lurraldebus (Gipuzkoa)", community: "País Vasco",
@@ -2377,7 +2378,7 @@ export const CARDS: TransportCard[] = [
       "The visitors' San Sebastián Card is another card, not topped up here.",
     ],
     unconfirmed: "No page says that the account shows the balance. Tolosa city buses are in only one of two official lists.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Ceuta
   {
@@ -2391,7 +2392,7 @@ export const CARDS: TransportCard[] = [
       "The student pass does not work on Saturdays from 15:00, Sundays, public holidays or school holidays.",
     ],
     unconfirmed: "Where to top up comes from the local press, not from the operator's site. A top-up on the internet is planned, not available.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // Melilla
   {
@@ -2406,7 +2407,7 @@ export const CARDS: TransportCard[] = [
       "With any COA card the bus is free from 24 December 2026 to 6 January 2027 (hold the card to the reader as always): do not top up the Bono mensual before that ends, because its 30 days start the day you pay.",
     ],
     unconfirmed: "Where the Joven, Estudiantes, COA 60, Familia+ and WINGS cards are topped up is not said. The press says an app, Melilla Go, will sell tickets and passes from January 2027.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   // España
   {
@@ -2434,7 +2435,7 @@ export const CARDS: TransportCard[] = [
       "For only Cercanías, narrow-gauge or Catalan regional trains, buy it at the station, not on renfe.com.",
     ],
     unconfirmed: "Renfe does not say how the PIN arrives after paying. Ask your consortium if it accepts the pass. For 2027, Rodalies in Catalonia and the Cercanías of the Basque Country need the regional government's acceptance: Renfe lists them as included, but no notice of acceptance was found. Ask at the station before buying it only for those trains.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "samar-bono-virtual", name: "Abono recurrente y Bono Virtual de Samar", community: "España",
@@ -2452,7 +2453,7 @@ export const CARDS: TransportCard[] = [
     },
     account: { at: "https://samar-bono.autobusing.es/auth/login", shows: STATE_PASS.shows, can: "get a ticket for a trip and cancel it" },
     unconfirmed: "Nobody has seen the account from inside: this comes from Samar's public pages, already with the rules of 2027, and from its guide of 2023.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "jimenez-dorado-bono-virtual", name: "Bono Virtual de Jiménez Dorado (Madrid, Ávila y Béjar)", community: "España",
@@ -2486,7 +2487,7 @@ export const CARDS: TransportCard[] = [
     },
     account: { at: "https://cevesa-bono.autobusing.es/auth/login", shows: STATE_PASS.shows, can: "get a ticket for a trip and cancel it" },
     unconfirmed: STATE_PASS.old,
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "linecar-bono-virtual", name: "Bono Virtual de Linecar", community: "España",
@@ -2503,7 +2504,7 @@ export const CARDS: TransportCard[] = [
     },
     account: { at: "https://linecar-bono.autobusing.es/auth/login", shows: STATE_PASS.shows, can: "get a ticket for a trip and cancel it" },
     unconfirmed: STATE_PASS.old,
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "basebus-bono-virtual", name: "Abono Multiviaje de Basebus (Badajoz-Sevilla)", community: "España",
@@ -2520,7 +2521,7 @@ export const CARDS: TransportCard[] = [
     },
     account: { at: "https://basebus-bono.autobusing.es/auth/login", shows: STATE_PASS.shows, can: "get a ticket for a trip and cancel it" },
     unconfirmed: STATE_PASS.old,
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "movelia-bonos", name: "Bonos Ministeriales de ALSA en Movelia", community: "España",
@@ -2537,11 +2538,11 @@ export const CARDS: TransportCard[] = [
     },
     account: { at: "https://www.movelia.es/es/app#/bonos-ministerio/bono-home", shows: "the route, the first and last day and, on a 10-trip pass, probably the trips left", can: "get a ticket for a trip and cancel it" },
     notes: [
-      "The first trip with a pass of 2026 must be made by 31 December 2026.",
+      "A 10-trip or monthly pass of 2026 whose first trip was not made in 2026 can no longer be used. A 10-trip pass already started lasts one year from its first trip; the adult monthly ones of 2026 end on 29 January 2027 at the latest. On 2 January 2027 Movelia's conditions still spoke only of the passes of 2026: do not buy one unless it says 2027.",
       "The PIN of a Busbam pass is a secret: do not repeat it in a chat.",
     ],
     unconfirmed: "Nobody has seen the account from inside: what it shows comes from the words in the page itself. The passes of 2027 were not on it on 30 December 2026.",
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "jimenez-movilidad-abonos", name: "Abonos MITMA de Jiménez Movilidad (Logroño, Pamplona, Madrid, Zaragoza)", community: "España",
@@ -2558,7 +2559,7 @@ export const CARDS: TransportCard[] = [
       elsewhere: "By phone, 941 202 777, in office hours.",
     },
     unconfirmed: STATE_PASS.old,
-    checked: "2026-12-30",
+    checked: "2027-01-02",
   },
   {
     id: "abonos-autobuses-estatales", name: "Discounted passes of the other State coach lines (Abono 10 viajes, mensual, joven y niños)", community: "España",
@@ -2575,7 +2576,7 @@ export const CARDS: TransportCard[] = [
       elsewhere: "It depends on the company: ask if its app or ticket offices sell them.",
     },
     notes: [
-      "With a 2026 pass make the first trip by 31 December 2026: ALSA, Interbus and Damas ask for it, not only for a start date. The child pass of 2026 ends that day, and so does the 10-trip pass of some companies (Damas); with others it lasts a year from the first trip or the start date. Look at the last day before buying.",
+      "A 2026 pass had to be used for the first time by 31 December 2026: ALSA, Interbus and Damas ask for it, not only for a start date. The child pass of 2026 ended that day, and so did the 10-trip pass of some companies (Damas); with others it lasts a year from the first trip or the start date. Look at the last day before buying.",
       "The discounts go on in 2027, with new passes and a new code.",
       "A monthly, youth or child pass used by another person is blocked, with no refund, and its owner cannot buy another one for 60 days.",
       "Check when the 30 days start: on movelia.es the day you buy the monthly pass, with Interbus a day you choose, with Jiménez Movilidad the first trip.",
@@ -2619,8 +2620,8 @@ export const CARDS: TransportCard[] = [
     },
     balance: "The same site has a page for passes already bought (Gestiona tus bonos, comprasweb.interbus.es/venta/bonos-info): it asks for the number of the pass and its PIN, without an account.",
     notes: [
-      "The Damas passes of 2026 (Bono Comparte and the child pass) end on 31 December 2026.",
-      "The Navarra passes of 2026 are sold until 31 December 2026 and can be used until 31 January 2027.",
+      "The Damas passes of 2026 (Bono Comparte and the child pass) ended on 31 December 2026.",
+      "The Navarra passes of 2026 were sold until 31 December 2026 and can be used until 31 January 2027. On 2 January 2027 the company's page showed none for 2027 yet: look at the last day of the pass before paying.",
     ],
     unconfirmed: "The shop could not be read: the step after paying is the one Interbus publishes for its digital pass in Murcia, sold on the same page. The passes for 2027 were not found.",
     checked: "2026-12-30",
@@ -2646,10 +2647,10 @@ export const CARDS: TransportCard[] = [
     },
     notes: [
       "In La Unión's pass for December to February, January and February are sold without the public discount for now; the company says it will pay back the difference if the aid goes on. The yearly pass is sold without that discount too, and no refund is announced for it.",
-      "The passes of La Burundesa bought in 2026 end on 31 December 2026.",
+      "The passes of La Burundesa bought in 2026 ended on 31 December 2026.",
       "On La Unión buses a booked trip cannot be changed or cancelled in the last 2 hours, and from the sixth cancellation or change in a month there is a charge. On La Burundesa buses cancel at least 24 hours before: after more than six trips booked and not made it can take the pass away.",
     ],
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "monbus-bonos", name: "Tarjeta Bono Monbus y bonos digitales (Monbus)", community: "España",
@@ -2672,7 +2673,7 @@ export const CARDS: TransportCard[] = [
       "On the long-distance lines a digital pass must be activated within 30 days of buying it and by 31 December of the same year: for trips in January, buy it in January.",
       "Cancel a booked seat more than 24 hours before departure if you will not travel: after three unused seats the pass is blocked with no refund, and no new one is sold for 60 days.",
       "The monthly passes of Galicia and the passes of the Aragón lines run for a calendar month, not for 30 days: check which month you are buying.",
-      "The digital pass for children (Bono Ilimitado Digital Niño) runs for the calendar year: the one of 2026 ends on 31 December.",
+      "The digital pass for children (Bono Ilimitado Digital Niño) runs for the calendar year: the one of 2026 ended on 31 December 2026.",
     ],
     unconfirmed: "The top-up form was not seen: what it asks for, and whether a plastic card needs an account or only the card, is not published.",
     checked: "2026-12-26",
@@ -2701,7 +2702,7 @@ export const CARDS: TransportCard[] = [
       "Renfe announces new conditions for its tickets for trips from 25 January 2027: read them before you buy.",
     ],
     unconfirmed: "Renfe does not say if the account shows the trips left. For tickets bought on renfe.com it gives 15 minutes before departure as the last moment to cancel, without naming these passes: cancel earlier.",
-    checked: "2026-12-27",
+    checked: "2027-01-02",
   },
   {
     id: "renfe-cercanias-renfe-tu", name: "Tarjeta Renfe&Tú and passes of Renfe Cercanías and Rodalies", community: "España",
@@ -2721,11 +2722,11 @@ export const CARDS: TransportCard[] = [
       "On the card, loading a different kind of pass cancels the one still valid: wait until that one ends.",
       "A monthly pass of 2026 cannot be used after 31 January 2027. The passes of 2027 are on sale since 23 December 2026: choose a first day from 1 January on, within 30 days of buying.",
       "For narrow-gauge trains (Ancho Métrico), Renfe says to buy the pass at the station.",
-      "The free child pass of 2026 ends on 31 December 2026: get the one of 2027 before travelling. It is for children born since 2013; those born in 2012 now need the youth pass.",
+      "The free child pass of 2026 ended on 31 December 2026: get the one of 2027 before travelling. It is for children born since 2013; those born in 2012 now need the youth pass.",
       "The free pass of Asturias and Cantabria runs by four-month periods that end on 30 April, 31 August and 31 December: get a new one for each. A deposit paid by bank card comes back by itself; one paid in cash must be asked for at a station within three months (for the pass of September to December 2026, by 31 March 2027): keep the pass and the receipt.",
     ],
     unconfirmed: "Renfe does not list renfe.com as a place to buy these passes, but no page rules it out. Which gates read the QR code is not published.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "renfe-regional-avant", name: "Renfe passes for Regional and Avant trains (abonos)", community: "España",
@@ -2749,10 +2750,10 @@ export const CARDS: TransportCard[] = [
     notes: [
       "After three trips booked and not made, or cancelled late, a Regional pass is cancelled without refund and no discounted pass is sold for 60 days.",
       "The Pase Vía runs by calendar quarter: sign up again for each one, from 30 days before, and do not start one in its last days. A trip not cancelled in time is charged, and once used it must reach 20 trips in that quarter (10 if all within 45 days) or the rest is charged.",
-      "The free child pass of 2026 ends on 31 December 2026, and a monthly or youth Regional pass of 2026 on 31 January 2027 at the latest. Those of 2027 are on sale: choose a first day from 1 January on, within 30 days of buying. Children born in 2012 now need the youth pass, not the free one.",
+      "The free child pass of 2026 ended on 31 December 2026, and a monthly or youth Regional pass of 2026 ends on 31 January 2027 at the latest. Those of 2027 are on sale: choose a first day from 1 January on, within 30 days of buying. Children born in 2012 now need the youth pass, not the free one.",
     ],
     unconfirmed: "Renfe does not say if the account shows the trips left.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
   {
     id: "terres-ebre-hife-bono-virtual", name: "Bono Virtual HifeClass (HIFE)", community: "España",
@@ -2778,6 +2779,6 @@ export const CARDS: TransportCard[] = [
       "It does not top up the plastic HIFE cards (T10/120 and discount card), and city buses are paid on board.",
     ],
     unconfirmed: "Where exactly the top-up is inside the account was not seen.",
-    checked: "2026-12-26",
+    checked: "2027-01-02",
   },
 ];
