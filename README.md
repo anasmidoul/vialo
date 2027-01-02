@@ -61,6 +61,15 @@ vialo close            # signs out, closes the window and deletes its data
 
 `vialo help` has the rest.
 
+### Your first top-up
+
+1. Ask for a small amount: "Top up my Bonobur with 5 euros", or "Recárgame 5 euros en la Bonobur". Any language works.
+2. A Chrome window opens at the operator's page. Type your card number there, or sign in where the card needs an account.
+3. Vialo chooses the amount and goes on as far as the payment. **Check the card and the amount**, then press "pay" yourself.
+4. Do what it tells you next. On many cards the money is only there after you wait a while and hold the card to the reader on the bus.
+
+These can be topped up without an account, with the number of the card: Sevilla (TUSSAM), Málaga metro, Córdoba, Marbella, Zaragoza (Lazo), Fraga, Mallorca, Gran Canaria, Las Palmas, Cantabria, Burgos, Ávila, Segovia, Santiago, Pamplona, Bizkaia (Barik) and La Rioja's metropolitan buses. Toledo, Valencia (EMT) and Lorca open without one too, but whether they ask for it before paying is not known.
+
 **What Vialo does, and what stays yours**
 
 | Vialo | Only you |
@@ -102,7 +111,13 @@ vialo close            # signs out, closes the window and deletes its data
 | Región de Murcia | `murcia-interbus-bono-digital` | none | `lorca-limusa` |
 | **Coaches between cities** | `samar-bono-virtual`, `jimenez-dorado-bono-virtual`, `cevesa-bono-virtual`, `linecar-bono-virtual`, `basebus-bono-virtual`, `movelia-bonos`, `interbus-bonos-navarra-toledo`, `la-union-burundesa-bono-virtual`, `monbus-bonos`, `terres-ebre-hife-bono-virtual` | none | `jimenez-movilidad-abonos`, `avanza-bono-madrid-segovia` |
 
-**This is new.** It was tested on an invented operator and an invented bank, and on the first public page of some sixty real ones, up to the sign-in. What stands behind each sign-in was only tried on invented pages with the words of that site. One rider has signed in with a real card (T-mobilitat, 30 December 2026) and got the end date of the pass. Nobody has topped up a real card with it yet. On 2 January 2027, 48 of the 52 top-up pages opened in Vialo as far as the card number or the sign-in; the other four (Salamanca, Cáceres, Costa del Sol and Avanza's Madrid–Segovia pass) turn automated readers away, so they are not checked. Check the amount and the card before you pay. How it works, and its limits: [docs/cards.md](docs/cards.md).
+**This is new: nobody has paid for a real top-up with it yet.** Check the card and the amount before you pay. What was checked, last on 2 January 2027:
+
+- **Real pages:** 48 of the 52 top-up pages opened in Vialo as far as the card number or the sign-in. The other four (Salamanca, Cáceres, Costa del Sol and Avanza's Madrid–Segovia pass) turn automated readers away, so they are not checked.
+- **Whole top-ups:** tried with Claude for cards of every community where Vialo can top up, but on an invented operator and an invented bank.
+- **Behind the sign-in:** one rider has signed in with a real card (T-mobilitat) and got the end date of the pass. For every other account, only invented pages with the words of that site were tried.
+
+How it works, and its limits: [docs/cards.md](docs/cards.md).
 
 ## Where it works today
 
@@ -139,7 +154,7 @@ It then works in Claude on the web, on the computer and in the phone apps. The f
 
 About half of the 149 cards are topped up only in person, and a few only in the operator's app; the answer says so.
 
-The steps come from public pages read in December 2026: the operator's own where it could be opened, otherwise the council, the press or search results. Each answer says what is not confirmed. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
+The steps come from public pages read in December 2026 and, for 106 of the 149 cards, again on 2 January 2027, when the fares of the new year had started: the operator's own where it could be opened, otherwise the council, the press or search results. Each answer says what is not confirmed. A wrong or outdated step? [Tell us](docs/cards.md#correcting-or-adding-a-card).
 
 ## Privacy
 
@@ -193,7 +208,7 @@ The public endpoint has less: FGC's live feed is switched off there until its re
 |---|---|---|
 | **Valladolid city buses (AUVASA)** | Live arrivals and alerts on departure boards; journeys use the timetable | Live |
 | **Cercanías León (Renfe)** | Live trip updates and alerts | Live |
-| **Salamanca, Ávila and Soria city buses; Viagón, Autos Álvarez and Ancebus coaches** | Timetables only. All but Salamanca's end on 2026-12-31 until their publishers renew them; after that date Vialo says the timetable has ended | Scheduled only |
+| **Salamanca, Ávila and Soria city buses; Viagón, Autos Álvarez and Ancebus coaches** | Timetables only. When last checked, all but Salamanca's had dates only until 2026-12-31: until their publishers renew them, Vialo says that the timetable has ended | Scheduled only |
 
 What is missing and why (Burgos, León, Segovia…): [docs/castilla-y-leon.md](docs/castilla-y-leon.md).
 
